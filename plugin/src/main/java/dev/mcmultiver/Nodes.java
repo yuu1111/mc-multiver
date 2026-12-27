@@ -3,11 +3,31 @@ package dev.mcmultiver;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import org.gradle.api.Action;
 import org.gradle.api.GradleException;
 
 public final class Nodes {
     record Target(String minecraft, Loader loader, int javaVersion, String dependency, String dataType) {
-        String id() { return minecraft + "-" + loader.name().toLowerCase(Locale.ROOT); }
+        String id() { return Nodes.id(minecraft, loader); }
+    }
+
+    static String id(String minecraft, Loader loader) {
+        return minecraft + "-" + loader.name().toLowerCase(Locale.ROOT);
+    }
+
+    private final Map<String, Compat> apis = new LinkedHashMap<>();
+
+    public void compat(String api, Action<Compat> configure) {
+        var binding = new Compat();
+        if (apis.putIfAbsent(Compat.type(api), binding) != null)
+            throw new GradleException("Duplicate compatibility API: " + api);
+        configure.execute(binding);
+    }
+
+    Map<String, String> bindings(String id) {
+        var result = new LinkedHashMap<String, String>();
+        apis.forEach((api, binding) -> result.put(api, binding.select(api, id)));
+        return result;
     }
 
     final Map<String, Target> targets = new LinkedHashMap<>();

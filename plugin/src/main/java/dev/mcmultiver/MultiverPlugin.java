@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.LinkedHashMap;
+import java.util.Map;
 import net.neoforged.moddevgradle.dsl.NeoForgeExtension;
 import org.gradle.api.GradleException;
 import org.gradle.api.Plugin;
@@ -66,13 +67,13 @@ public final class MultiverPlugin implements Plugin<Settings> {
             } else if (project.getParent() == project.getRootProject()) {
                 var target = nodes.targets.get(project.getName());
                 if (target != null) configure(project, target, selected.equals(target.id()), nodes.getModId(),
-                        latest, renames.rows(target.minecraft(), latest.minecraft()));
+                        latest, renames.rows(target.minecraft(), latest.minecraft()), nodes.bindings(target.id()));
             }
         });
     }
 
     private void configure(Project project, Nodes.Target target, boolean active, String modId,
-                           Nodes.Target latest, List<String> rows) {
+                           Nodes.Target latest, List<String> rows, Map<String, String> bindings) {
         project.getPluginManager().apply("java");
         project.getPluginManager().apply("net.neoforged.moddev");
         project.getRepositories().mavenCentral();
@@ -89,6 +90,18 @@ public final class MultiverPlugin implements Plugin<Settings> {
                 : project.getObjects().sourceDirectorySet("overlayJava", "Overlay Java");
         overlay.apply(sources, "java");
         sources.include("**/*.java");
+        if (!bindings.isEmpty()) {
+            var factory = project.getTasks().register("generateCompat", GenerateCompat.class, task -> {
+                task.getBindings().set(bindings);
+                task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/compat/java"));
+            });
+            sources.srcDir(root.file("src/compat/" + target.id() + "/java"));
+            sources.srcDir(factory.flatMap(GenerateCompat::getOutput));
+            if (active) {
+                neo.ideSyncTask(factory);
+                root.getTasks().named("switchNode", task -> task.dependsOn(factory));
+            }
+        }
         if (active) {
             overlay.apply(main.getResources(), "resources");
         } else {

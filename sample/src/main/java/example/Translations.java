@@ -1,15 +1,12 @@
 package example;
 
-import net.neoforged.neoforge.common.data.LanguageProvider;
-import net.neoforged.neoforge.data.event.GatherDataEvent;
+import net.neoforged.bus.api.IEventBus;
 
-final class Translations {
-    static void generate(GatherDataEvent event) {
-        Hello.logDatagenRuntime();
-        event.createProvider(output -> new LanguageProvider(output, "hello_multiver", "en_us") {
-            @Override protected void addTranslations() {
-                add("hello_multiver.greeting", "Hello from Minecraft 1.21.1!");
-            }
-        });
+interface Translations {
+    static void install(IEventBus bus) {
+        TranslationsBinding.create().register(bus, "hello_multiver.greeting",
+                "Hello from Minecraft %s!", Hello::logDatagenRuntime);
     }
+
+    void register(IEventBus bus, String key, String value, Runnable onGenerate);
 }

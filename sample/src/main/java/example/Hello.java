@@ -13,7 +13,7 @@ public final class Hello {
     }
 
     public Hello(IEventBus bus) {
-        bus.addListener(Translations::generate);
+        Translations.install(bus);
         var key = ResourceKey.createRegistryKey(Identifier.parse("hello_multiver:example"));
         Identifier id = key.identifier();
         System.getLogger("hello_multiver").log(System.Logger.Level.INFO, "Hello from " + id);

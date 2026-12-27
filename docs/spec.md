@@ -27,6 +27,10 @@ nodes {
     node("1.21.1", Loader.NEOFORGE)
     node("26.4.1", Loader.NEOFORGE)
     active = "26.4.1-neoforge"
+    compat("example.Translations") {
+        bind("1.21.1", Loader.NEOFORGE, "example.LegacyTranslations")
+        bind("26.4.1", Loader.NEOFORGE, "example.ClientTranslations")
+    }
 }
 
 renames {
@@ -77,11 +81,51 @@ Gradle を再同期し、IDE のモジュール設定で Java とリソースの
 
 上位ファイルを削除すると下位のファイルに戻る。Java の置換ではパッケージと相対パスを揃える。異なるパスに同じ完全修飾名のクラスを置いても置換しない。active は IDE に公開するルートとスタブの有無を変えるが、ビルド時の優先順位は変えない。IDE によっては下位の同名ソースも表示される。
 
-サンプルは `example/Translations.java` を 26.4.1 で差し替え、`assets/hello_multiver/lang/ja_jp.json` は 26.4.1-neoforge で差し替える。データ生成イベント、登録方法、コンストラクターの引数が異なるため、言語 Provider の差分は名前だけの変換には含めない。
+サンプルでは `assets/hello_multiver/lang/ja_jp.json` を 26.4.1-neoforge で差し替える。26.4.1 固有の `ServerRecipes` は版別の追加ファイルとし、両版で同じ目的を持つ言語データ生成には次の互換 API を使う。
+
+## 利用者が持つ互換 API
+
+`nodes` 内で `compat("契約の完全修飾名")` を宣言し、各 `bind(Minecraft版, Loader, 実装の完全修飾名)` で実装を 1 つ指定する。API は複数宣言できる。契約、実装、呼び出しコードはすべて Mod プロジェクトが持つ。プラグインは Minecraft 固有の互換ライブラリを提供しない。
+
+| 配置 | サンプル |
+|---|---|
+| `src/main/java/` | [共通の契約と入口](../sample/src/main/java/example/Translations.java)、[呼び出し元](../sample/src/main/java/example/Hello.java) |
+| `src/compat/1.21.1-neoforge/java/` | [旧版の登録処理](../sample/src/compat/1.21.1-neoforge/java/example/LegacyTranslations.java) |
+| `src/compat/26.4.1-neoforge/java/` | [新版の登録処理](../sample/src/compat/26.4.1-neoforge/java/example/ClientTranslations.java) |
+| `.multiver/nodes/<ID>/build/generated/compat/java/` | `generateCompat` が出力する `example/TranslationsBinding.java` |
+
+各ノードは自分の `src/compat/<ID>/java/` 全体だけを追加の実装ルートとして使う。別ノードの実装は入力にしない。通常のオーバーレイと同じ相対パスを使わず、生成クラス名も手書き用に使わない。`active` は実装を選ばない。契約の重複、同じ契約とノードの重複、構成対象ノードへの割り当て漏れは設定エラーにする。互換 API を宣言しないプロジェクトには生成タスクも実装ルートも追加しない。
+
+[サンプル設定](../sample/settings.gradle.kts) では、Mod 本体は `Translations.install(bus)` を呼ぶ。共通の契約が `TranslationsBinding.create()` で実装を取得し、言語キー、メッセージ書式、生成時のコールバックを渡す。1.21.1 向けには次のコードを生成する。
+
+```java
+package example;
+
+public final class TranslationsBinding {
+    private TranslationsBinding() {}
+    public static example.Translations create() { return new example.LegacyTranslations(); }
+}
+```
+
+26.4.1 の `create()` は `new example.ClientTranslations()` を返す。実行時の版判定、リフレクション、サービス探索はない。ファクトリーはトップレベルの契約と同じパッケージに `<契約名>Binding` として生成する。`create()` は呼ぶたびにインスタンスを作るため、実装にはそこから引数なしで呼べるコンストラクターが必要。実装の存在、可視性、契約への代入可否は Java コンパイラが検査する。引数が必要な処理は利用者の API メソッドで受け取れる。
+
+| 差分 | 1.21.1 | 26.4.1 |
+|---|---|---|
+| イベント | `GatherDataEvent` | `GatherDataEvent.Client` |
+| Provider 登録 | `createProvider` | `addProvider` |
+| `LanguageProvider` の引数 | 出力先、Mod ID、言語 | 出力先、言語 |
+
+クライアント専用イベントへの登録と引数の削除は単純な改名ではない。実装側がリスナーを登録し、共通コードにイベントのサブタイプを公開しない。生成コードも通常のコンパイル入力に含め、旧版ではリネーム解析の前に生成する。選択中のノードでは `switchNode` と IDE 同期でも生成する。同期タスクを実行しないクライアントでは `./gradlew -p sample generateCompat` を先に実行する。
+
+### 置換表と互換 API の使い分け
+
+- **メソッド宣言と override**：1.21.1 の `Screen.render(GuiGraphics, int, int, float)` と 26.4.1 の `Screen.extractRenderState(GuiGraphicsExtractor)` は引数も処理の段階も異なる。名前の置換ではマウス座標や部分 tick の扱いを決められない。実クラスの継承と `@Override` は各実装側に置き、共通の描画処理には必要な情報を契約で渡す。参照だけを変える置換表で宣言を一律に改名しない。
+- **パッケージ移動**：実 JAR の `net.minecraft.data.models.ModelProvider` は新版では `net.minecraft.client.data.models.ModelProvider` にあり、両方に `ModelProvider(PackOutput)` がある。単純名が同じなので識別子の末尾だけを変えても import は直らない。現行表は同一パッケージ内の改名に使い、移動した型の import と生成は実装側に置く。純粋な移動を将来表で扱うには、完全修飾参照と import の更新、同名型の衝突処理が必要になる。
+- **合併スタブの曖昧さ**：例えば `ResourceKey.createRegistryKey(null)` の新旧オーバーロードを共通 API にそのまま並べない。共通側では文字列など意味の定まる値を 1 種類だけ受け、実装で `ResourceLocation` または `Identifier` に変換してから型の明確な引数を渡す。スタブは実行時の変換や引数の補完を行わない。
 
 ## リネーム置換
 
-共有 Java ソースは宣言したノードのうち最も新しい Minecraft 版の API 名で書く。`active` は基準版を変えない。順序は **共有ソース → ファイルオーバーレイ → リネーム置換 → ノード別コンパイル**。対象版より新しく基準版以下の境界だけを、版番号の数値順で新しい方から適用する。境界に一致するノードではその境界の新名を維持する。
+共有 Java ソースは宣言したノードのうち最も新しい Minecraft 版の API 名で書く。`active` は基準版を変えない。順序は **共有ソース → ファイルオーバーレイ → ノード別実装と生成ファクトリーの追加 → リネーム置換 → ノード別コンパイル**。対象版より新しく基準版以下の境界だけを、版番号の数値順で新しい方から適用する。境界に一致するノードではその境界の新名を維持する。
 
 ```kotlin
 renames {
@@ -99,7 +143,7 @@ renames {
 
 `renameSources` は最新ノードのコンパイルクラスパスと選択済みソースを JDK の `JavacTask` に渡す。アノテーション処理は実行しない。`Trees` が解決した型、フィールド、メソッドの参照に対し、AST の識別子位置だけを編集する。文字列、コメント、ローカル変数、別の所有者、異なる記述子は対象外。旧版でしか成立しないオーバーレイがあるため、解析時の未解決名は推測で置換せず、最終的な型検査は対象ノードのコンパイラで行う。構文エラーや複数の置換先がある静的 import では停止する。後者は所有者を明示して呼び出す。
 
-変換結果は `.multiver/nodes/<ID>/build/generated/renames/java/` に相対パスを保って出力する。元ファイルは書き換えない。適用行のないノードは元の入力を直接コンパイルする。旧版だけをビルドする場合も最新のクラスパスを準備する。IDE には編集用の元ソースを公開する。メソッド宣言・override の改名とパッケージ移動は互換 API の検討時に扱う。引数・処理の変更、互換 API、Mixin の文字列・AW/AT 変換、インライン分岐は対象外。
+変換結果は `.multiver/nodes/<ID>/build/generated/renames/java/` に相対パスを保って出力する。元ファイルは書き換えない。適用行のないノードは元の入力を直接コンパイルする。旧版だけをビルドする場合も最新のクラスパスを準備する。IDE には編集用の元ソースを公開する。メソッド宣言・override、パッケージ移動、引数や処理の変更は上記の互換 API 側で扱い、リネーム置換では変換しない。Mixin の文字列・AW/AT 変換とインライン分岐は対象外。
 
 ### 同梱表と候補の生成
 
@@ -136,7 +180,7 @@ JDK 25 の `javap` を PATH に置くか `--javap` で指定する。型の入�
 
 ### IDE モデルの確認
 
-旧版選択後、Gradle Tooling API の `IdeaProject` で旧版モジュールのソースルートと `IdeaSingleEntryLibraryDependency` を取得する。`COMPILE` と `PROVIDED` を列挙順のまま使い、サンプルの共通ソースと、`GuiGraphicsExtractor.guiWidth()`、`ResourceKey<?>` の `identifier()` と `location()` を呼ぶ検査用コードを `javac --release 21 -proc:none` でコンパイルする。最新ノードの実 JAR を検査に足したり、検査側で依存順を変えたりしない。
+旧版選択後、Gradle Tooling API の `IdeaProject` で旧版モジュールのソースルートと `IdeaSingleEntryLibraryDependency` を取得する。`COMPILE` と `PROVIDED` を列挙順のまま使い、サンプルの共通ソース、選択した実装、生成したファクトリーと、`GuiGraphicsExtractor.guiWidth()`、`ResourceKey<?>` の `identifier()` と `location()` を呼ぶ検査用コードを `javac --release 21 -proc:none` でコンパイルする。最新ノードの実 JAR を検査に足したり、検査側で依存順を変えたりしない。
 
 ## ノード別 datagen
 
