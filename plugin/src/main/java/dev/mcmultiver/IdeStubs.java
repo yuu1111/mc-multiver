@@ -54,15 +54,7 @@ public abstract class IdeStubs extends DefaultTask {
                 requests.computeIfAbsent(key.owner().replace('.', '/'), ignored -> new ArrayList<>()).add(key);
             }
         }
-        var versions = new ClassNode();
-        versions.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
-                InlineBranches.MARKER.replace('.', '/'), null, "java/lang/Object", null);
-        versions.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "since",
-                "(Ljava/lang/String;)Z", null, null).visitEnd();
-        var marker = output.resolve(versions.name + ".class");
-        Files.createDirectories(marker.getParent());
-        Files.write(marker, header(versions));
-        if (requests.isEmpty()) return;
+        Files.createDirectories(output);
         try (var newer = index(latest); var older = index(target)) {
             var pending = new ArrayDeque<>(requests.keySet());
             var seen = new HashSet<String>();

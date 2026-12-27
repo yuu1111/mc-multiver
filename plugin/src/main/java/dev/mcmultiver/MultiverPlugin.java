@@ -98,8 +98,8 @@ public final class MultiverPlugin implements Plugin<Settings> {
             test.setCompileClasspath(test.getCompileClasspath().plus(main.getCompileClasspath()));
             test.setRuntimeClasspath(test.getRuntimeClasspath().plus(main.getCompileClasspath()));
         }
-        var ide = active ? java.getSourceSets().create("multiverIde") : null;
-        var sources = active ? ide.getJava()
+        var ide = active && !rows.isEmpty() ? java.getSourceSets().create("multiverIde") : null;
+        var sources = ide != null ? ide.getJava() : active ? main.getJava()
                 : project.getObjects().sourceDirectorySet("overlayJava", "Overlay Java");
         overlay.apply(sources, "java");
         sources.include("**/*.java");
@@ -125,43 +125,45 @@ public final class MultiverPlugin implements Plugin<Settings> {
             overlay.apply(resources, "resources");
             project.getTasks().named("processResources", ProcessResources.class, task -> task.from(resources));
         }
-        var reference = root.project(":" + latest.id());
-        var latestClasspath = project.files(project.provider(() -> reference.getExtensions()
-                .getByType(JavaPluginExtension.class).getSourceSets().getByName("main").getCompileClasspath()));
-        if (active) {
-            var stubs = project.getTasks().register("generateIdeStubs", IdeStubs.class, task -> {
+        if (!rows.isEmpty()) {
+            var reference = root.project(":" + latest.id());
+            var latestClasspath = project.files(project.provider(() -> reference.getExtensions()
+                    .getByType(JavaPluginExtension.class).getSourceSets().getByName("main").getCompileClasspath()));
+            if (active) {
+                var stubs = project.getTasks().register("generateIdeStubs", IdeStubs.class, task -> {
+                    task.getRows().set(rows);
+                    task.getLatest().from(latestClasspath);
+                    task.getTarget().from(main.getCompileClasspath());
+                    task.getOutput().set(project.getLayout().getBuildDirectory().dir("ide/multiver-stubs"));
+                });
+                if (!fabric) neo.ideSyncTask(stubs);
+                root.getTasks().named("switchNode", task -> task.dependsOn(stubs));
+                main.getJava().setSrcDirs(List.of());
+                var headers = project.files(stubs.flatMap(IdeStubs::getOutput));
+                ide.setCompileClasspath(headers.plus(main.getCompileClasspath()));
+                project.getDependencies().add(ide.getCompileOnlyConfigurationName(), headers);
+                project.getConfigurations().getByName(ide.getCompileClasspathConfigurationName())
+                        .extendsFrom(project.getConfigurations().getByName(main.getCompileClasspathConfigurationName()));
+                project.getPluginManager().apply("idea");
+                var module = project.getExtensions().getByType(IdeaModel.class).getModule();
+                module.setSourceDirs(sources.getSrcDirs());
+                // Ordinary scope dependencies follow Minecraft and would hide merged owners.
+                var libraries = new LinkedHashMap<String, Iterable<File>>();
+                if (module.getSingleEntryLibraries() != null) libraries.putAll(module.getSingleEntryLibraries());
+                libraries.put("PROVIDED", headers.plus(project.files(libraries.getOrDefault("PROVIDED", List.of()))));
+                module.setSingleEntryLibraries(libraries);
+            }
+            var transform = project.getTasks().register("renameSources", RenameSources.class, task -> {
+                task.getSources().from(sources);
                 task.getRows().set(rows);
-                task.getLatest().from(latestClasspath);
-                task.getTarget().from(main.getCompileClasspath());
-                task.getOutput().set(project.getLayout().getBuildDirectory().dir("ide/multiver-stubs"));
+                task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/renames/java"));
+                task.getReferenceClasspath().from(latestClasspath);
             });
-            if (!fabric) neo.ideSyncTask(stubs);
-            root.getTasks().named("switchNode", task -> task.dependsOn(stubs));
-            main.getJava().setSrcDirs(List.of());
-            var headers = project.files(stubs.flatMap(IdeStubs::getOutput));
-            ide.setCompileClasspath(headers.plus(main.getCompileClasspath()));
-            project.getDependencies().add(ide.getCompileOnlyConfigurationName(), headers);
-            project.getConfigurations().getByName(ide.getCompileClasspathConfigurationName())
-                    .extendsFrom(project.getConfigurations().getByName(main.getCompileClasspathConfigurationName()));
-            project.getPluginManager().apply("idea");
-            var module = project.getExtensions().getByType(IdeaModel.class).getModule();
-            module.setSourceDirs(sources.getSrcDirs());
-            // Ordinary scope dependencies follow Minecraft and would hide merged owners.
-            var libraries = new LinkedHashMap<String, Iterable<File>>();
-            if (module.getSingleEntryLibraries() != null) libraries.putAll(module.getSingleEntryLibraries());
-            libraries.put("PROVIDED", headers.plus(project.files(libraries.getOrDefault("PROVIDED", List.of()))));
-            module.setSingleEntryLibraries(libraries);
+            project.getTasks().named("compileJava", JavaCompile.class, task ->
+                    task.setSource(transform.flatMap(RenameSources::getOutput)));
+        } else if (!active) {
+            project.getTasks().named("compileJava", JavaCompile.class, task -> task.source(sources));
         }
-        var transform = project.getTasks().register("renameSources", RenameSources.class, task -> {
-            task.getSources().from(sources);
-            task.getRows().set(rows);
-            task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/renames/java"));
-            task.getMinecraft().set(target.minecraft());
-            task.getTargetClasspath().from(main.getCompileClasspath());
-            if (!rows.isEmpty()) task.getReferenceClasspath().from(latestClasspath);
-        });
-        project.getTasks().named("compileJava", JavaCompile.class, task ->
-                task.setSource(transform.flatMap(RenameSources::getOutput)));
         if (fabric && modId != null) {
             FabricAdapter.metadata(project, target, modId);
             FabricDatagen.configure(project, target, modId);
