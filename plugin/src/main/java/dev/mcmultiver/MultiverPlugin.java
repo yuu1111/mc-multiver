@@ -16,7 +16,7 @@ import org.gradle.api.initialization.Settings;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.tasks.Delete;
 import org.gradle.api.tasks.JavaExec;
-import org.gradle.api.tasks.bundling.Jar;
+import org.gradle.jvm.tasks.Jar;
 import org.gradle.api.tasks.compile.JavaCompile;
 import org.gradle.jvm.toolchain.JavaLanguageVersion;
 import org.gradle.jvm.toolchain.JavaToolchainService;
@@ -52,7 +52,7 @@ public final class MultiverPlugin implements Plugin<Settings> {
         var latest = nodes.targets.values().stream().max(java.util.Comparator.comparing(
                 n -> Renames.Version.parse(n.minecraft()))).orElseThrow();
         settings.getGradle().beforeProject(project -> {
-            if (project == project.getRootProject()) {
+            if (project.getPath().equals(":")) {
                 project.getTasks().register("switchNode", task -> task.doLast(t -> {
                     if (request == null) throw new GradleException("Pass -Pmultiver.active=<node>");
                     try {
@@ -64,10 +64,11 @@ public final class MultiverPlugin implements Plugin<Settings> {
                 }));
                 project.getTasks().register("activeNode", task -> task.doLast(t ->
                         t.getLogger().lifecycle("Active node: {}", selected)));
-            } else if (project.getParent() == project.getRootProject()) {
+            } else if (project.getDepth() == 1) {
                 var target = nodes.targets.get(project.getName());
                 if (target != null) configure(project, target, selected.equals(target.id()), nodes.getModId(),
-                        latest, renames.rows(target.minecraft(), latest.minecraft()), nodes.bindings(target.id()));
+                        nodes.targets.getOrDefault(Nodes.id(latest.minecraft(), target.loader()), latest),
+                        renames.rows(target.minecraft(), latest.minecraft()), nodes.bindings(target.id()));
             }
         });
     }
@@ -75,15 +76,17 @@ public final class MultiverPlugin implements Plugin<Settings> {
     private void configure(Project project, Nodes.Target target, boolean active, String modId,
                            Nodes.Target latest, List<String> rows, Map<String, String> bindings) {
         project.getPluginManager().apply("java");
-        project.getPluginManager().apply("net.neoforged.moddev");
+        boolean fabric = target.loader() == Loader.FABRIC;
+        if (fabric) FabricAdapter.apply(project, target);
+        else project.getPluginManager().apply("net.neoforged.moddev");
         project.getRepositories().mavenCentral();
         var java = project.getExtensions().getByType(JavaPluginExtension.class);
         java.getToolchain().getLanguageVersion().set(JavaLanguageVersion.of(target.javaVersion()));
-        var neo = project.getExtensions().getByType(NeoForgeExtension.class);
-        neo.setVersion(target.dependency());
+        var neo = fabric ? null : project.getExtensions().getByType(NeoForgeExtension.class);
+        if (!fabric) neo.setVersion(target.dependency());
 
         var root = project.getRootProject();
-        configureAccess(project, neo, rows);
+        configureAccess(project, neo, rows, fabric && !FabricAdapter.remap(target));
         var overlay = new Overlay(root.file("src"), target);
         var main = java.getSourceSets().getByName("main");
         var ide = active && !rows.isEmpty() ? java.getSourceSets().create("multiverIde") : null;
@@ -99,7 +102,7 @@ public final class MultiverPlugin implements Plugin<Settings> {
             sources.srcDir(root.file("src/compat/" + target.id() + "/java"));
             sources.srcDir(factory.flatMap(GenerateCompat::getOutput));
             if (active) {
-                neo.ideSyncTask(factory);
+                if (!fabric) neo.ideSyncTask(factory);
                 root.getTasks().named("switchNode", task -> task.dependsOn(factory));
             }
         }
@@ -124,7 +127,7 @@ public final class MultiverPlugin implements Plugin<Settings> {
                     task.getTarget().from(main.getCompileClasspath());
                     task.getOutput().set(project.getLayout().getBuildDirectory().dir("ide/multiver-stubs"));
                 });
-                neo.ideSyncTask(stubs);
+                if (!fabric) neo.ideSyncTask(stubs);
                 root.getTasks().named("switchNode", task -> task.dependsOn(stubs));
                 main.getJava().setSrcDirs(List.of());
                 var headers = project.files(stubs.flatMap(IdeStubs::getOutput));
@@ -152,7 +155,8 @@ public final class MultiverPlugin implements Plugin<Settings> {
         } else if (!active) {
             project.getTasks().named("compileJava", JavaCompile.class, task -> task.source(sources));
         }
-        if (modId != null) {
+        if (fabric && modId != null) FabricAdapter.metadata(project, target, modId);
+        if (!fabric && modId != null) {
             neo.getMods().create(modId, mod -> mod.sourceSet(main));
             configureDatagen(project, target, modId, neo, java);
         }
@@ -164,25 +168,33 @@ public final class MultiverPlugin implements Plugin<Settings> {
         String archive = root.getName() + "-" + target.id() + ".jar";
         project.getTasks().named("clean", Delete.class, task ->
                 task.delete(root.getLayout().getBuildDirectory().file("libs/" + archive)));
-        project.getTasks().named("jar", Jar.class, task -> {
+        String artifact = fabric && FabricAdapter.remap(target) ? "remapJar" : "jar";
+        project.getTasks().named(artifact, Jar.class, task -> {
             task.getArchiveFileName().set(archive);
             task.getDestinationDirectory().set(root.getLayout().getBuildDirectory().dir("libs"));
         });
     }
 
-    private void configureAccess(Project project, NeoForgeExtension neo, List<String> rows) {
+    private void configureAccess(Project project, NeoForgeExtension neo, List<String> rows, boolean official) {
         var root = project.getRootProject();
         var aw = root.file("src/access/mod.accesswidener");
         var at = root.file("src/access/accesstransformer.cfg");
         if (!aw.isFile() && !at.isFile()) return;
         if (aw.isFile() && at.isFile()) throw new GradleException("Choose one access file: " + aw + " or " + at);
         var generate = project.getTasks().register("generateAccess", GenerateAccess.class, task -> {
+            task.getOfficial().set(official);
             task.getSource().set(aw.isFile() ? aw : at);
             task.getRows().set(rows);
             var output = project.getLayout().getBuildDirectory().dir("generated/access");
             task.getTransformer().set(output.map(dir -> dir.file("META-INF/accesstransformer.cfg")));
             task.getWidener().set(output.map(dir -> dir.file("mod.accesswidener")));
         });
+        if (neo == null) {
+            FabricAdapter.access(project, aw.isFile() ? aw : at, rows, official);
+            project.getTasks().named("processResources", ProcessResources.class, task ->
+                    task.from(generate.flatMap(GenerateAccess::getWidener)));
+            return;
+        }
         var transformer = generate.flatMap(GenerateAccess::getTransformer);
         neo.getAccessTransformers().from(transformer);
         project.getTasks().named("processResources", ProcessResources.class, task ->

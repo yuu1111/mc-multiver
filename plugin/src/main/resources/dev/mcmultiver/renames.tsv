@@ -13,3 +13,7 @@
 26.1	method	net.minecraft.util.RandomSource	createThreadLocalInstance	()Lnet/minecraft/util/RandomSource;	createNewThreadLocalInstance
 26.2	method	net.minecraft.client.gui.screens.Overlay	isPausing	()Z	isPauseScreen
 26.2	method	net.minecraft.world.level.chunk.ChunkAccess	markPosForPostProcessing	(Lnet/minecraft/core/BlockPos;)V	markPosForPostprocessing
+26.1	method	net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry	clientboundPlay	()Lnet/fabricmc/fabric/api/networking/v1/PayloadTypeRegistry;	playS2C
+26.1	method	net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry	serverboundPlay	()Lnet/fabricmc/fabric/api/networking/v1/PayloadTypeRegistry;	playC2S
+26.1	method	net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry	clientboundConfiguration	()Lnet/fabricmc/fabric/api/networking/v1/PayloadTypeRegistry;	configurationS2C
+26.1	method	net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry	serverboundConfiguration	()Lnet/fabricmc/fabric/api/networking/v1/PayloadTypeRegistry;	configurationC2S

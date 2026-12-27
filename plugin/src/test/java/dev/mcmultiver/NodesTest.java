@@ -23,6 +23,9 @@ class NodesTest {
         var nodes = new Nodes();
         nodes.node("1.21.1", NEOFORGE);
         assertThrows(GradleException.class, () -> nodes.node("1.21.1", NEOFORGE));
+        nodes.node("1.21.1", FABRIC);
+        nodes.node("26.4.1", FABRIC);
+        assertEquals("1.21.1-fabric", nodes.select("1.21.1-fabric"));
         assertThrows(GradleException.class, () -> nodes.node("26.4.1", FABRIC));
         assertThrows(GradleException.class, () -> nodes.node("unknown", NEOFORGE));
     }

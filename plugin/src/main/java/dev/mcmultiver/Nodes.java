@@ -44,12 +44,10 @@ public final class Nodes {
     public void setActive(String id) { active = id; }
 
     public void node(String minecraft, Loader loader) {
-        if (loader == Loader.FABRIC) {
-            throw new GradleException("Fabric requires the Loom adapter, which is not available yet");
-        }
+        boolean fabric = loader == Loader.FABRIC;
         Target target = switch (minecraft) {
-            case "1.21.1" -> new Target(minecraft, loader, 21, "21.1.269", "data");
-            case "26.4.1" -> new Target(minecraft, loader, 25, "26.4.1.7-beta", "clientData");
+            case "1.21.1" -> new Target(minecraft, loader, 21, fabric ? "0.116.19+1.21.1" : "21.1.269", "data");
+            case "26.4.1" -> new Target(minecraft, loader, 25, fabric ? "0.170.1+26.4.1" : "26.4.1.7-beta", "clientData");
             default -> throw new GradleException("No toolchain profile for " + minecraft + " / " + loader);
         };
         if (targets.putIfAbsent(target.id(), target) != null) {

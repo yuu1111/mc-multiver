@@ -4,9 +4,9 @@
 
 ## 導入
 
-Gradle 9.2.1 と JDK 21・25 を用意する。26 系のシンボル解析には JDK 25 を使うため、`JAVA_HOME` と IDE の Gradle JVM を JDK 25 に設定し、`./gradlew -q javaToolchains` などで検出を確認する。初回は Maven と Minecraft の配布物の取得にネットワークが必要。プラグイン本体は Java 21 でビルドする。
+Gradle 9.9.4 と JDK 21・25 を用意する。26 系のシンボル解析には JDK 25 を使うため、`JAVA_HOME` と IDE の Gradle JVM を JDK 25 に設定し、`./gradlew -q javaToolchains` などで検出を確認する。初回は Maven と Minecraft の配布物の取得にネットワークが必要。プラグイン本体は Java 25 でビルドする。
 
-Mod プロジェクトには [サンプル](../sample/settings.gradle.kts) と同じ `settings.gradle.kts` を 1 つ置く。`includeBuild` は mc-multiver のルートへの相対パスに変更する。例えば兄弟プロジェクトからは `includeBuild("../mc-multiver")`。別の Gradle プロジェクトとして `sample` を開くときは Gradle 9.2.1 を選択する。
+Mod プロジェクトには [サンプル](../sample/settings.gradle.kts) と同じ `settings.gradle.kts` を 1 つ置く。`includeBuild` は mc-multiver のルートへの相対パスに変更する。例えば兄弟プロジェクトからは `includeBuild("../mc-multiver")`。別の Gradle プロジェクトとして `sample` を開くときは Gradle 9.9.4 を選択する。
 
 ```kotlin
 import dev.mcmultiver.Loader
@@ -14,6 +14,7 @@ import dev.mcmultiver.Loader
 pluginManagement {
     includeBuild("..")
     repositories {
+        maven("https://maven.fabricmc.net/") { content { includeGroupByRegex("net[.]fabricmc.*") } }
         gradlePluginPortal()
         maven("https://maven.neoforged.net/releases")
     }
@@ -26,12 +27,24 @@ nodes {
     modId = "hello_multiver"
     node("1.21.1", Loader.NEOFORGE)
     node("26.4.1", Loader.NEOFORGE)
+    node("1.21.1", Loader.FABRIC)
+    node("26.4.1", Loader.FABRIC)
     active = "26.4.1-neoforge"
+    compat("example.LoaderInfo") {
+        bind("1.21.1", Loader.NEOFORGE, "example.NeoForgeInfo")
+        bind("26.4.1", Loader.NEOFORGE, "example.NeoForgeInfo")
+        bind("1.21.1", Loader.FABRIC, "example.FabricInfo")
+        bind("26.4.1", Loader.FABRIC, "example.FabricInfo")
+    }
     compat("example.GreetingScreen") {
+        bind("1.21.1", Loader.FABRIC, "example.LegacyGreetingScreen")
+        bind("26.4.1", Loader.FABRIC, "example.ClientGreetingScreen")
         bind("1.21.1", Loader.NEOFORGE, "example.LegacyGreetingScreen")
         bind("26.4.1", Loader.NEOFORGE, "example.ClientGreetingScreen")
     }
     compat("example.Translations") {
+        bind("1.21.1", Loader.FABRIC, "example.FabricTranslations")
+        bind("26.4.1", Loader.FABRIC, "example.FabricTranslations")
         bind("1.21.1", Loader.NEOFORGE, "example.LegacyTranslations")
         bind("26.4.1", Loader.NEOFORGE, "example.ClientTranslations")
     }
@@ -47,14 +60,18 @@ renames {
 
 ## ノードと成果物
 
-| Minecraft | Loader | NeoForge | Java | 名前の解決 |
+| Minecraft | Loader | NeoForge または Fabric API | Java | 名前の解決 |
 |---|---|---|---|---|
 | 1.21.1 | NEOFORGE | 21.1.269 | 21 | NeoForm の公式マッピングを使用 |
 | 26.4.1 | NEOFORGE | 26.4.1.7-beta | 25 | 非難読化済みの名前を使用 |
+| 1.21.1 | FABRIC | 0.116.19+1.21.1 | 21 | Mojang 公式名でコンパイルし、配布時に intermediary に変換 |
+| 26.4.1 | FABRIC | 0.170.1+26.4.1 | 25 | 非難読化済みの official 名を使用 |
 
-対応表は固定し、ネットワークから最新版を自動選択しない。`net.neoforged.moddev` 2.0.152 にノードごとの NeoForge バージョンを渡す。依存座標とマッピング処理は ModDevGradle と NeoForm に任せる。Fabric は `Loader.FABRIC` で表現できるが、Loom アダプターがないため設定時に拒否する。空の宣言、同一ノードの重複、未対応の版、未宣言の選択もエラーにする。
+対応表は固定し、ネットワークから最新版を自動選択しない。`net.neoforged.moddev` 2.0.152 にノードごとの NeoForge バージョンを渡す。依存座標とマッピング処理は ModDevGradle と NeoForm に任せる。Fabric は Loom 1.20.2 と Fabric Loader 0.20.1 を使う。1.21.1 では `net.fabricmc.fabric-loom-remap` と `modImplementation`、26.4.1 では `net.fabricmc.fabric-loom` と `implementation` を使う。空の宣言、同一ノードの重複、未対応の版、未宣言の選択もエラーにする。
 
 ID は `<Minecraft版>-<小文字のローダー>`。設定評価後に `.multiver/nodes/<ID>` を作成し、`:<ID>` として Gradle に登録する。ビルドスクリプトを複製しない。通常の `src/main/java` と `src/main/resources` を共有する。`META-INF/neoforge.mods.toml` 内の `${minecraft}` だけを出力時に置換する。サンプルの Mod ID と Mod バージョンは共通。JAR は Mod プロジェクトの `build/libs/<rootProject.name>-<ID>.jar` に出力する。
+
+Fabric では `nodes.modId` を指定し、[fabric.mod.json のテンプレート](../sample/src/loaders/fabric/resources/fabric.mod.json) をローダー別リソースに置く。`processResources` が `${modId}`、`${minecraft}`、`${loader}`、`${api}`、`${java}`、`${version}`（ルートプロジェクトの版）を展開する。エントリーポイント、Mixin、AW は使用するものだけをテンプレートに記す。旧版の配布物は `remapJar` の出力で、`jar` の出力は開発用。新版は `jar` の出力をそのまま配布する。
 
 ## 切替と確認
 
@@ -72,7 +89,7 @@ ID は `<Minecraft版>-<小文字のローダー>`。設定評価後に `.multiv
 
 選択の優先順位は `-Pmultiver.active`、`.multiver/active`、DSL の `active`、先頭ノード。`switchNode` のみ選択を保存する。保存したノードを宣言から外した場合は有効な ID を指定して切り替え直す。`.multiver/` はローカル専用で Git 管理しない。
 
-Gradle を再同期し、IDE のモジュール設定で Java とリソースのルートが選択先にだけ属することを確認する。Gradle Tooling API では `IdeaProject.getModules()` から各 `IdeaModule.getContentRoots()` の `getSourceDirectories()` と `getResourceDirectories()` を調べる。非選択ノードもプロジェクト一覧には残る。非選択側のコンパイルとリソース処理はタスク入力として同じディレクトリを直接参照するため、選択にかかわらず両方をビルドできる。
+Gradle を再同期し、IDE のモジュール設定で Java とリソースのルートが選択先にだけ属することを確認する。Gradle Tooling API では `IdeaProject.getModules()` から各 `IdeaModule.getContentRoots()` の `getSourceDirectories()` と `getResourceDirectories()` を調べる。非選択ノードもプロジェクト一覧には残る。非選択側のコンパイルとリソース処理はタスク入力として同じディレクトリを直接参照するため、選択にかかわらず全ノードをビルドできる。
 
 ## ファイルオーバーレイ
 
@@ -85,7 +102,7 @@ Gradle を再同期し、IDE のモジュール設定で Java とリソースの
 
 上位ファイルを削除すると下位のファイルに戻る。Java の置換ではパッケージと相対パスを揃える。異なるパスに同じ完全修飾名のクラスを置いても置換しない。active は IDE に公開するルートとスタブの有無を変えるが、ビルド時の優先順位は変えない。IDE によっては下位の同名ソースも表示される。
 
-サンプルでは `assets/hello_multiver/lang/ja_jp.json` を 26.4.1-neoforge で差し替える。26.4.1 固有の `ServerRecipes` は版別の追加ファイルとし、両版で同じ目的を持つ言語データ生成には次の互換 API を使う。
+サンプルでは `assets/hello_multiver/lang/ja_jp.json` を 26.4.1-neoforge で差し替える。`ServerRecipes` は 26.4.1-neoforge 固有の追加ファイルとし、両版で同じ目的を持つ言語データ生成には次の互換 API を使う。
 
 ## 利用者が持つ互換 API
 
@@ -93,7 +110,9 @@ Gradle を再同期し、IDE のモジュール設定で Java とリソースの
 
 | 配置 | サンプル |
 |---|---|
-| `src/main/java/` | [共通の契約と入口](../sample/src/main/java/example/Translations.java)、[呼び出し元](../sample/src/main/java/example/Hello.java) |
+| `src/main/java/` | [ローダー共通の契約](../sample/src/main/java/example/LoaderInfo.java) |
+| `src/loaders/neoforge/java/` | [生成イベントの契約](../sample/src/loaders/neoforge/java/example/Translations.java)、[呼び出し元](../sample/src/loaders/neoforge/java/example/Hello.java) |
+| `src/loaders/fabric/java/` | [Fabric の入口](../sample/src/loaders/fabric/java/example/Hello.java) |
 | `src/compat/1.21.1-neoforge/java/` | [旧版の登録処理](../sample/src/compat/1.21.1-neoforge/java/example/LegacyTranslations.java) |
 | `src/compat/26.4.1-neoforge/java/` | [新版の登録処理](../sample/src/compat/26.4.1-neoforge/java/example/ClientTranslations.java) |
 | `.multiver/nodes/<ID>/build/generated/compat/java/` | `generateCompat` が出力する `example/TranslationsBinding.java` |
@@ -119,11 +138,13 @@ public final class TranslationsBinding {
 | Provider 登録 | `createProvider` | `addProvider` |
 | `LanguageProvider` の引数 | 出力先、Mod ID、言語 | 出力先、言語 |
 
-クライアント専用イベントへの登録と引数の削除は単純な改名ではない。実装側がリスナーを登録し、共通コードにイベントのサブタイプを公開しない。生成コードも通常のコンパイル入力に含め、旧版ではリネーム解析の前に生成する。選択中のノードでは `switchNode` と IDE 同期でも生成する。同期タスクを実行しないクライアントでは `./gradlew -p sample generateCompat` を先に実行する。
+クライアント専用イベントへの登録と引数の削除は単純な改名ではない。実装側がリスナーを登録し、共通コードにイベントのサブタイプを公開しない。生成コードも通常のコンパイル入力に含め、旧版ではリネーム解析の前に生成する。選択中のノードでは `switchNode` でも生成する。NeoForge では ModDevGradle の IDE 同期にも登録する。Fabric や同期タスクを実行しないクライアントでは `./gradlew -p sample generateCompat` を先に実行する。
 
 ### 引数を渡す描画実装
 
-クライアントから [GreetingScreen.create(title, color)](../sample/src/main/java/example/GreetingScreen.java) を呼ぶと、生成ファクトリーが実装を選び、`build(Component, int)` が画面を返す。[1.21.1](../sample/src/compat/1.21.1-neoforge/java/example/LegacyGreetingScreen.java) は `render` から `super.render` と `drawCenteredString` を呼ぶ。[26.4.1](../sample/src/compat/26.4.1-neoforge/java/example/ClientGreetingScreen.java) は `extractRenderState` から `super.extractRenderState` と `centeredText` を呼ぶ。どちらも `new Screen(title)` にタイトルを渡し、色は匿名クラスで保持する。自動で画面を表示せず、専用サーバーの初期化経路からも呼ばない。
+`LoaderInfo.installed(id)` は [NeoForge](../sample/src/loaders/neoforge/java/example/NeoForgeInfo.java) では `ModList`、[Fabric](../sample/src/loaders/fabric/java/example/FabricInfo.java) では `FabricLoader` に問い合わせる。生成した `LoaderInfoBinding` はノードに対応する片方だけを参照する。
+
+クライアントから [GreetingScreen.create(title, color)](../sample/src/main/java/example/GreetingScreen.java) を呼ぶと、生成ファクトリーが実装を選び、`build(Component, int)` が画面を返す。[1.21.1](../sample/src/versions/1.21.1/java/example/LegacyGreetingScreen.java) は `render` から `super.render` と `drawCenteredString` を呼ぶ。[26.4.1](../sample/src/versions/26.4.1/java/example/ClientGreetingScreen.java) は `extractRenderState` から `super.extractRenderState` と `centeredText` を呼ぶ。どちらも `new Screen(title)` にタイトルを渡し、色は匿名クラスで保持する。自動で画面を表示せず、専用サーバーの初期化経路からも呼ばない。
 
 生成側の `create()` は引数なしを維持する。画面ごとの値は呼び出し時に決まり、実際にコンストラクターを呼ぶ実装側で検査できる。言語生成のコールバックも同じ方法で渡せる。生成 DSL にコンストラクターの型や式を重ねて宣言する必要はない。実装自身を引数なしで構築できない場合は、引数なしのアダプターを用意し、そのメソッド内で必要な依存を渡す。生成側での依存注入やインスタンスの共有は行わない。
 
@@ -151,13 +172,13 @@ renames {
 
 `type(旧型, 新型)`、`method(新側の宣言型#旧名, 新名, 新側の JVM 記述子)`、`field(新側の宣言型#旧名, 新名, 新側の JVM 記述子)` を使う。型は完全修飾バイナリ名（内部クラスは `$`）。記述子は型消去後で、メソッドの戻り値も含める。例：`(I)Ljava/lang/String;`。オーバーロードを区別するため記述子を省略しない。境界、種別、新側の所有者・名前・記述子が同じ行は最後の指定が勝つ。異なるキーは追加となる。多段変換では次の境界を調べる前に所有者と記述子の参照型も旧名に戻す。
 
-`renameSources` は最新ノードのコンパイルクラスパスと選択済みソースを JDK の `JavacTask` に渡す。アノテーション処理は実行しない。`Trees` が解決した型、フィールド、メソッドの参照に対し、AST の識別子位置だけを編集する。後述の Mixin 属性以外の文字列、コメント、ローカル変数、別の所有者、異なる記述子は対象外。旧版でしか成立しないオーバーレイがあるため、解析時の未解決名は推測で置換せず、最終的な型検査は対象ノードのコンパイラで行う。構文エラーや複数の置換先がある静的 import では停止する。後者は所有者を明示して呼び出す。
+`renameSources` は最新の Minecraft 版に同じローダーがあればそのノードを、なければ最新の版で先に宣言したノードを参照する。参照ノードのコンパイルクラスパスと選択済みソースを JDK の `JavacTask` に渡す。アノテーション処理は実行しない。`Trees` が解決した型、フィールド、メソッドの参照に対し、AST の識別子位置だけを編集する。後述の Mixin 属性以外の文字列、コメント、ローカル変数、別の所有者、異なる記述子は対象外。旧版でしか成立しないオーバーレイがあるため、解析時の未解決名は推測で置換せず、最終的な型検査は対象ノードのコンパイラで行う。構文エラーや複数の置換先がある静的 import では停止する。後者は所有者を明示して呼び出す。
 
 変換結果は `.multiver/nodes/<ID>/build/generated/renames/java/` に相対パスを保って出力する。元ファイルは書き換えない。適用行のないノードは元の入力を直接コンパイルする。旧版だけをビルドする場合も最新のクラスパスを準備する。IDE には編集用の元ソースを公開する。メソッド宣言・override、パッケージ移動、引数や処理の変更は上記の互換 API 側で扱い、リネーム置換では変換しない。インライン分岐は対象外。
 
 ### 同梱表と候補の生成
 
-[同梱 TSV](../plugin/src/main/resources/dev/mcmultiver/renames.tsv) は UTF-8、タブ区切りの `since / kind / owner-or-new-type / new-name / new-descriptor / old-name-or-type`。`type` では名前・記述子の列を `-` とする。IDE 用スタブ、Mixin、AW/AT も同じ表を使う。型 2 件、メソッド 9 件、フィールド 3 件の計 14 件。1.21.11 の `ResourceKey` では同じ名前のフィールドとメソッドを種別で区別する。
+[同梱 TSV](../plugin/src/main/resources/dev/mcmultiver/renames.tsv) は UTF-8、タブ区切りの `since / kind / owner-or-new-type / new-name / new-descriptor / old-name-or-type`。`type` では名前・記述子の列を `-` とする。IDE 用スタブ、Mixin、AW/AT も同じ表を使う。型 2 件、メソッド 13 件、フィールド 3 件の計 18 件。1.21.11 の `ResourceKey` では同じ名前のフィールドとメソッドを種別で区別する。
 
 [NeoForge 1.21.11](https://docs.neoforged.net/primer/docs/1.21.11/)、[26.1](https://docs.neoforged.net/primer/docs/26.1/)、[26.2](https://docs.neoforged.net/primer/docs/26.2/) の移行ガイドから境界と旧名・新名を確認し、[候補一覧](../scripts/rename_hints.txt) に記入する。26.4.1 の [公式配布情報](https://piston-meta.mojang.com/v1/packages/2e78ccd27d8b41f8450ba452a9d47689ee544578/26.4.1.json) には 1.21.1 と同じ `client_mappings` がなく、ガイドの短い名前だけでは宣言型や引数変更を一意に決められない。`Screen.render` と `extractRenderState` は引数が異なるため含めない。
 
@@ -165,6 +186,8 @@ renames {
 ./gradlew -p sample build
 python scripts/rename_candidates.py sample/.multiver/nodes/1.21.1-neoforge/build/moddev/artifacts/neoforge-21.1.269.jar sample/.multiver/nodes/26.4.1-neoforge/build/moddev/artifacts/minecraft-patched-26.4.1.7-beta.jar scripts/rename_hints.txt > candidates.tsv
 ```
+
+Fabric API の [1.21.11](https://maven.fabricmc.net/docs/fabric-api-0.141.7+1.21.11/net/fabricmc/fabric/api/networking/v1/PayloadTypeRegistry.html) と [26.1](https://maven.fabricmc.net/docs/fabric-api-0.145.1+26.1/net/fabricmc/fabric/api/networking/v1/PayloadTypeRegistry.html) の境界では、`PayloadTypeRegistry` の送信方向が S2C/C2S から clientbound/serverbound に変わる。play と configuration の計 4 件を確認するには、両版の Fabric API 配布物から `META-INF/jars/fabric-networking-api-v1-*.jar` を取り出し、`python scripts/rename_candidates.py OLD_NETWORKING_JAR NEW_NETWORKING_JAR scripts/fabric_hints.txt` を実行する。Minecraft 用の 14 件とは入力 JAR が異なる。
 
 保存済みのガイドから候補を増やすには `python -B scripts/primer_hints.py OLD_JAR NEW_JAR 26.1 primer.html > unreviewed.txt` を使う。HTML のリスト項目またはテキスト行の `Owner#old -> new` と同一パッケージの `OldType -> NewType` を拾う。短名が一意でない型は除く。出力を人が確認し、必要に応じて宣言側と override 側を別々に記入する。ヒントの形式は `境界 旧完全修飾型名[#旧メンバー] 新型名または新メンバー [method|field]`。
 
@@ -186,7 +209,7 @@ JDK 25 の `javap` を PATH に置くか `--javap` で指定する。`-p -s` で
 
 ## Access Widener と Access Transformer
 
-Mod ルートの `src/access/mod.accesswidener`（AW、v1/v2 named）または `src/access/accesstransformer.cfg`（AT）を **片方だけ** 置く。両方あれば設定エラー、どちらもなければ生成しない。入力には最新ノードの名前を使う。`./gradlew -p sample generateAccess` で各ノードの `.multiver/nodes/<ID>/build/generated/access/` に `mod.accesswidener` と `META-INF/accesstransformer.cfg` を生成する。所有者、メンバー名と記述子内の型はリネーム表で変換する。NeoForge には生成 AT を ModDevGradle の開発依存生成と `processResources` の両方に渡す。配布 JAR に収録するのは AT だけ。AW の生成は Fabric での動作確認を意味しない。
+Mod ルートの `src/access/mod.accesswidener`（AW、v1/v2 named）または `src/access/accesstransformer.cfg`（AT）を **片方だけ** 置く。両方あれば設定エラー、どちらもなければ生成しない。入力には最新ノードの名前を使う。`./gradlew -p sample generateAccess` で各ノードの `.multiver/nodes/<ID>/build/generated/access/` に `mod.accesswidener` と `META-INF/accesstransformer.cfg` を生成する。所有者、メンバー名と記述子内の型はリネーム表で変換する。NeoForge には生成 AT を ModDevGradle の開発依存生成と `processResources` の両方に渡す。NeoForge の配布 JAR には AT だけを、Fabric には AW だけを収録する。Loom は構成時に AW を読むため、同じ変換で `build/loom-input/mod.accesswidener` を先に用意する。1.21.1 は開発時に named、配布時に intermediary、26.4.1 はどちらも official を使う。
 
 | AW | AT |
 |---|---|
@@ -196,7 +219,7 @@ Mod ルートの `src/access/mod.accesswidener`（AW、v1/v2 named）または `
 | `accessible` と `extendable` を同じメソッドに指定 | `public-f` |
 | `accessible` と `mutable` を同じフィールドに指定 | `public-f` |
 
-逆方向は v2 named を生成する。AT ではフィールドの記述子が省略されるため、`public net.minecraft.resources.ResourceKey identifier # descriptor=Lnet/minecraft/resources/Identifier;` のように型をコメントで補う。AW から生成する AT にもこのコメントを付ける。省略できるのは対象ノードに適用する表から所有者とフィールド名に対応する型を一意に決められるときだけ。最新ノードは適用行がないので明示が必要。
+逆方向は非難読化版 Fabric で v2 official、それ以外で v2 named を生成する。AT ではフィールドの記述子が省略されるため、`public net.minecraft.resources.ResourceKey identifier # descriptor=Lnet/minecraft/resources/Identifier;` のように型をコメントで補う。AW から生成する AT にもこのコメントを付ける。省略できるのは対象ノードに適用する表から所有者とフィールド名に対応する型を一意に決められるときだけ。最新ノードは適用行がないので明示が必要。
 
 両形式を生成できない指定は失敗させる。例は `mutable` 単独、`transitive-`、ワイルドカード、`+f`、対応のない可視性、識別不能な同名フィールド。変換するのは明示した規則であり、実クラスのフラグから権限を推測しない。AW が暗黙に所有クラスを公開したり private メソッドに final を付けたりする効果までは再現しない。必要な所有クラスの公開は明記する。コメントの位置や空白は保存しない。
 
@@ -232,7 +255,7 @@ IntelliJ IDEA GUI での目視確認は未実施。Tooling API での依存順�
 
 ## ノード別 datagen
 
-`nodes` で Mod 登録と同じ `modId` を指定すると各ノードに `datagen` を登録する。未指定なら通常のビルドだけを構成する。ModDevGradle の各起動にはノードの Java toolchain を使う。1.21.1 は `runData`（`data`、Java 21）、26.4.1 は `runData`（`clientData`）と `runServerData`（`serverData`）を別々の Java 25 プロセスで実行する。26.4.1 の `datagen` は両方を起動する。
+`nodes` で Mod 登録と同じ `modId` を指定すると各 NeoForge ノードに `datagen` を登録する。未指定なら通常のビルドだけを構成する。ModDevGradle の各起動にはノードの Java toolchain を使う。1.21.1 は `runData`（`data`、Java 21）、26.4.1 は `runData`（`clientData`）と `runServerData`（`serverData`）を別々の Java 25 プロセスで実行する。26.4.1 の `datagen` は両方を起動する。
 
 ```sh
 ./gradlew -p sample :1.21.1-neoforge:datagen
@@ -241,18 +264,18 @@ IntelliJ IDEA GUI での目視確認は未実施。Tooling API での依存順�
 ./gradlew -p sample datagen build
 ```
 
-最後のコマンドは両ノードで生成し、それぞれの JAR に収録する。`.multiver/nodes/<ID>/build/` の下で `runData` は `run/datagen/` と `generated/datagen/`、`runServerData` は `run/serverData/` と `generated/serverData/` を作業場所と出力先に使う。生成キャッシュを共有しない。`.cache/` は収録せず、手書きのリソースと生成物が同じパスならビルドを失敗させる。通常の `build` は生成処理を起動せず、すでに存在する生成物を使う。Provider を変更した場合は再生成する。`clean` で生成物も削除される。
+最後のコマンドは NeoForge の両ノードで生成し、それぞれの JAR に収録する。`.multiver/nodes/<ID>/build/` の下で `runData` は `run/datagen/` と `generated/datagen/`、`runServerData` は `run/serverData/` と `generated/serverData/` を作業場所と出力先に使う。生成キャッシュを共有しない。`.cache/` は収録せず、手書きのリソースと生成物が同じパスならビルドを失敗させる。通常の `build` は生成処理を起動せず、すでに存在する生成物を使う。Provider を変更した場合は再生成する。`clean` で生成物も削除される。
 
 検証では `--info` の daemon PID・起動コマンドと、サンプルの生成イベントで出力する `hello_multiver datagen` の PID・Java 版・Java ホームを照合する。両ノードの出力と JAR の `assets/hello_multiver/lang/en_us.json` に対象の Minecraft 版だけが含まれることを確認する。サンプルの `GatherDataEvent.Server` が出力する `data/hello_multiver/recipe/sticks_from_bamboo.json` は 26.4.1 の JAR だけに収録され、出力ファイルと一致することを確認する。
 
 ## 単一ビルドの合格条件
 
-サンプルの 2 ノードを、同じ Gradle daemon が管理する 1 回の `build` で生成できること。プラグインのコンパイル対象が Java 21 でも、設定スクリプトとプラグインは daemon の JVM 上で動く。各ノードの Java toolchain はコンパイラなどの実行環境を選ぶもので、daemon を切り替えるものではない。
+サンプルの 4 ノードを、同じ Gradle daemon が管理する 1 回の `build` で生成できること。設定スクリプトとプラグインは daemon の JVM 上で動く。各ノードの Java toolchain はコンパイラなどの実行環境を選ぶもので、daemon を切り替えるものではない。
 
 1. 追跡ファイルだけを新しいディレクトリに展開する。JDK 21 と 25 を Gradle から検出できるようにし、`JAVA_HOME` は開始前に JDK 25 に設定して最後まで変えない。依存の生成から検証する場合は新しい `GRADLE_USER_HOME` を使う。
-2. ルートから `./gradlew -p sample build --no-build-cache --no-configuration-cache --info` を 1 回実行する。`-p sample` は Mod プロジェクトを選択する。ルートの `./gradlew build` だけではプラグイン本体しか検証できない。`includeBuild("..")` は開発中のプラグインの解決用であり、2 ノードはどちらも `sample` のサブプロジェクトとする。
-3. daemon の PID と JVM バージョン、両ノードの `createMinecraftArtifacts`、`compileJava`、`jar` の実行結果、`compileJava` の実際のコンパイラを記録する。外部ツールやコンパイラの子 JVM は daemon と区別する。
-4. `sample/build/libs` の両 JAR に `example/Hello.class` があることを確認する。1.21.1 は Java 21（class major 65）、26.4.1 は Java 25（69）とし、Mod メタデータの Minecraft 要求版も照合する。
+2. ルートから `./gradlew -p sample build --no-build-cache --no-configuration-cache --info` を 1 回実行する。`-p sample` は Mod プロジェクトを選択する。ルートの `./gradlew build` だけではプラグイン本体しか検証できない。`includeBuild("..")` は開発中のプラグインの解決用であり、4 ノードはすべて `sample` のサブプロジェクトとする。
+3. daemon の PID と JVM バージョン、NeoForge の `createMinecraftArtifacts`、旧版 Fabric の `remapJar`、全ノードの `compileJava`、`jar` の実行結果、`compileJava` の実際のコンパイラを記録する。外部ツールやコンパイラの子 JVM は daemon と区別する。
+4. `sample/build/libs` の 4 JAR に `example/Hello.class` があることを確認する。1.21.1 は Java 21（class major 65）、26.4.1 は Java 25（69）とし、Mod メタデータの Minecraft 要求版も照合する。
 
 ノード別に Gradle を起動した結果の合算は不可。両立しない場合は失敗したタスク、JVM、エラーを記録し、構成変更の判断を待つ。この判定にゲーム起動や datagen は含まない。
 
@@ -260,3 +283,4 @@ IntelliJ IDEA GUI での目視確認は未実施。Tooling API での依存順�
 
 - [Minecraft バージョン一覧](https://piston-meta.mojang.com/mc/game/version_manifest_v2.json)、[1.21.1 の Java 要件](https://piston-meta.mojang.com/v1/packages/467f556e32880aa59b8eb2d209e83d96202cf94a/1.21.1.json)、[26.4.1 の Java 要件](https://piston-meta.mojang.com/v1/packages/2e78ccd27d8b41f8450ba452a9d47689ee544578/26.4.1.json)
 - [NeoForge Maven](https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml)、[ModDevGradle](https://plugins.gradle.org/plugin/net.neoforged.moddev)、[Fabric Loader](https://meta.fabricmc.net/v2/versions/loader)
+- [Gradle](https://services.gradle.org/versions/current)、[Loom の使い分け](https://docs.fabricmc.net/develop/loom/)、[Loom 配布版](https://maven.fabricmc.net/net/fabricmc/fabric-loom/maven-metadata.xml)、[Fabric API](https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml)

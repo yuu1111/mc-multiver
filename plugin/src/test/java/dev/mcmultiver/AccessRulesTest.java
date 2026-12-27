@@ -12,6 +12,12 @@ class AccessRulesTest {
             "26.1\tmethod\tapi.Modern\tget\t([Lapi/Modern;)Lapi/Modern;\tread",
             "26.1\tfield\tapi.Modern\tid\tLapi/Modern;\tkey");
 
+    @Test void officialNamespaceOnlyReplacesTheHeader() {
+        String text = "# named\n" + HEADER + "accessible class api/named\n";
+        assertEquals(text, GenerateAccess.widener(text, true, ROWS, false));
+        assertEquals(text.replace("v2 named", "v2 official"), GenerateAccess.widener(text, true, ROWS, true));
+    }
+
     @Test void sameAwFormatKeepsTransitivityAndOnlyRenamesTheMatchingOverload() {
         assertEquals("""
                 accessWidener v2 named

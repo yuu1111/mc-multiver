@@ -1,0 +1,4 @@
+26.1 net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry#playS2C clientboundPlay method
+26.1 net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry#playC2S serverboundPlay method
+26.1 net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry#configurationS2C clientboundConfiguration method
+26.1 net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry#configurationC2S serverboundConfiguration method
