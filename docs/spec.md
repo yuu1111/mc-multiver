@@ -12,7 +12,7 @@ Mod プロジェクトには [サンプル](../sample/settings.gradle.kts) と�
 import dev.mcmultiver.Loader
 
 pluginManagement {
-    includeBuild("..")
+    includeBuild("..") { name = "mc-multiver" }
     repositories {
         maven("https://maven.fabricmc.net/") { content { includeGroupByRegex("net[.]fabricmc.*") } }
         gradlePluginPortal()
@@ -193,6 +193,26 @@ Fabric API の [1.21.11](https://maven.fabricmc.net/docs/fabric-api-0.141.7+1.21
 
 JDK 25 の `javap` を PATH に置くか `--javap` で指定する。`-p -s` で型の入れ替わりと、private を含む宣言の static 有無、型対応を適用した記述子を照合する。一意の対応がない候補があれば非ゼロで終了する。出力は候補であり、意味の一致と中間版の境界をレビューしてから同梱表に反映する。ビルド中の自動取得や自動採用は行わない。
 
+### バージョン更新時の回帰検証
+
+1. Minecraft のリリース情報、各 Maven のメタデータ、Loom と ModDevGradle の対応 Gradle/JDK を確認する。`Nodes` の依存版、`FabricAdapter` の Loader、必要に応じて Java の版と remap の境界を見直す。サンプル、ノード選択の試験、CI の座標もそろえる。
+2. 旧版と新版のプロファイルを宣言し、`./gradlew -p sample verifyAll` で各版の実 JAR を用意する。NeoForge の `build/moddev/artifacts/` から下記の本体を使い、sources、merged、resources は使わない。Fabric API は配布用の一式を使う。
+3. 公式の移行ガイド、Javadoc、前後の版の配布物で改名の境界を確認し、[Minecraft](../scripts/rename_hints.txt) と [Fabric](../scripts/fabric_hints.txt) のヒントを更新する。JDK 25 の `javap` を PATH に置き、次の例の版を置き換えて実行する。
+
+```bash
+nodes=sample/.multiver/nodes
+api="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-api"
+python3 scripts/check_renames.py \
+  "$nodes"/1.21.1-neoforge/build/moddev/artifacts/neoforge-21.1.269.jar \
+  "$nodes"/26.4.1-neoforge/build/moddev/artifacts/minecraft-patched-26.4.1.7-beta.jar \
+  "$api"/0.116.19+1.21.1/*/fabric-api-0.116.19+1.21.1.jar \
+  "$api"/0.170.1+26.4.1/*/fabric-api-0.170.1+26.4.1.jar \
+  --output candidates.tsv
+```
+
+4. [照合スクリプト](../scripts/check_renames.py) は Fabric の networking モジュールを一時展開し、両表を順に再生成する。候補が一意にならない場合や同梱表と差がある場合は失敗する。候補ファイルで同梱表を自動上書きしない。差分を確認し、引数や振る舞いの変更は互換実装に分ける。承認した行だけを同梱表に反映して再照合する。
+5. 新しい作業ディレクトリで `verifyAll` を再実行する。旧版 active の `compileMultiverIdeJava`、`datagen verifyAll`、実機の起動と Mixin・AW/AT の適用を確認する。クラスの差分は同じ JDK で生成した更新前の各 JAR と比較する。
+
 ## Mixin の文字列ターゲット
 
 `renameSources` は Java のシンボル変換と同じ境界を使う。注釈型を `javac` が解決できたときだけ、次の属性の直接の文字列リテラルとその配列を対象にする。単純名の一致だけでは変換しない。
@@ -209,7 +229,7 @@ JDK 25 の `javap` を PATH に置くか `--javap` で指定する。`-p -s` で
 
 ## Access Widener と Access Transformer
 
-Mod ルートの `src/access/mod.accesswidener`（AW、v1/v2 named）または `src/access/accesstransformer.cfg`（AT）を **片方だけ** 置く。両方あれば設定エラー、どちらもなければ生成しない。入力には最新ノードの名前を使う。`./gradlew -p sample generateAccess` で各ノードの `.multiver/nodes/<ID>/build/generated/access/` に `mod.accesswidener` と `META-INF/accesstransformer.cfg` を生成する。所有者、メンバー名と記述子内の型はリネーム表で変換する。NeoForge には生成 AT を ModDevGradle の開発依存生成と `processResources` の両方に渡す。NeoForge の配布 JAR には AT だけを、Fabric には AW だけを収録する。Loom は構成時に AW を読むため、同じ変換で `build/loom-input/mod.accesswidener` を先に用意する。1.21.1 は開発時に named、配布時に intermediary、26.4.1 はどちらも official を使う。
+Mod ルートの `src/access/mod.accesswidener`（AW、v1/v2 named）または `src/access/accesstransformer.cfg`（AT）を **片方だけ** 置く。両方あれば設定エラー、どちらもなければ生成しない。入力には最新ノードの名前を使う。`./gradlew -p sample generateAccess` で各ノードの `.multiver/nodes/<ID>/build/generated/access/` に `mod.accesswidener` と `META-INF/accesstransformer.cfg` を生成する。所有者、メンバー名と記述子内の型はリネーム表で変換する。NeoForge には生成 AT を ModDevGradle の開発依存生成と `processResources` の両方に渡す。NeoForge の配布 JAR には AT だけを、Fabric には AW だけを収録する。Loom は構成時に AW を読むため、同じ変換で `.multiver/nodes/<ID>/loom-input/mod.accesswidener` を先に用意する。1.21.1 は開発時に named、配布時に intermediary、26.4.1 はどちらも official を使う。
 
 | AW | AT |
 |---|---|
@@ -255,25 +275,75 @@ IntelliJ IDEA GUI での目視確認は未実施。Tooling API での依存順�
 
 ## ノード別 datagen
 
-`nodes` で Mod 登録と同じ `modId` を指定すると各 NeoForge ノードに `datagen` を登録する。未指定なら通常のビルドだけを構成する。ModDevGradle の各起動にはノードの Java toolchain を使う。1.21.1 は `runData`（`data`、Java 21）、26.4.1 は `runData`（`clientData`）と `runServerData`（`serverData`）を別々の Java 25 プロセスで実行する。26.4.1 の `datagen` は両方を起動する。
+`nodes` で Mod 登録と同じ `modId` を指定すると各ノードに `datagen` を登録する。未指定なら通常のビルドだけを構成する。各起動にはノードの Java toolchain を使う。NeoForge では ModDevGradle を使う。1.21.1 は `runData`（`data`、Java 21）、26.4.1 は `runData`（`clientData`）と `runServerData`（`serverData`）を別々の Java 25 プロセスで実行する。26.4.1-neoforge の `datagen` は両方を起動する。
+
+Fabric は Loom の server 設定を継承した `runData` を使う。`fabric-api.datagen` を有効にし、Mod ID と出力先をノードごとに指定する。`fabric.mod.json` の `fabric-datagen` に [生成エントリーポイント](../sample/src/loaders/fabric/java/example/HelloDatagen.java) を登録する。
 
 ```sh
 ./gradlew -p sample :1.21.1-neoforge:datagen
 ./gradlew -p sample :26.4.1-neoforge:runServerData
 ./gradlew -p sample :26.4.1-neoforge:datagen
-./gradlew -p sample datagen build
+./gradlew -p sample :1.21.1-fabric:datagen :26.4.1-fabric:datagen
+./gradlew -p sample datagen verifyAll
 ```
 
-最後のコマンドは NeoForge の両ノードで生成し、それぞれの JAR に収録する。`.multiver/nodes/<ID>/build/` の下で `runData` は `run/datagen/` と `generated/datagen/`、`runServerData` は `run/serverData/` と `generated/serverData/` を作業場所と出力先に使う。生成キャッシュを共有しない。`.cache/` は収録せず、手書きのリソースと生成物が同じパスならビルドを失敗させる。通常の `build` は生成処理を起動せず、すでに存在する生成物を使う。Provider を変更した場合は再生成する。`clean` で生成物も削除される。
+最後のコマンドは全ノードで生成し、それぞれの JAR に収録する。`.multiver/nodes/<ID>/build/` の下で `runData` は `run/datagen/` と `generated/datagen/`、`runServerData` は `run/serverData/` と `generated/serverData/` を作業場所と出力先に使う。生成キャッシュを共有しない。`.cache/` は収録せず、手書きのリソースと生成物が同じパスならビルドを失敗させる。通常の `build` は生成処理を起動せず、すでに存在する生成物を使う。Provider を変更した場合は再生成する。`clean` で生成物も削除される。
 
-検証では `--info` の daemon PID・起動コマンドと、サンプルの生成イベントで出力する `hello_multiver datagen` の PID・Java 版・Java ホームを照合する。両ノードの出力と JAR の `assets/hello_multiver/lang/en_us.json` に対象の Minecraft 版だけが含まれることを確認する。サンプルの `GatherDataEvent.Server` が出力する `data/hello_multiver/recipe/sticks_from_bamboo.json` は 26.4.1 の JAR だけに収録され、出力ファイルと一致することを確認する。
+検証では `--info` の daemon PID・起動コマンドと、サンプルの生成イベントで出力する `hello_multiver datagen` の PID・Java 版・Java ホームを照合する。全ノードの出力と JAR の `assets/hello_multiver/lang/en_us.json` に対象の Minecraft 版だけが含まれることを確認する。サンプルの `GatherDataEvent.Server` が出力する `data/hello_multiver/recipe/sticks_from_bamboo.json` は 26.4.1-neoforge の JAR だけに収録され、出力ファイルと一致することを確認する。
+
+## 全ノードの検査
+
+```sh
+./gradlew -p sample verifyAll --warning-mode fail
+```
+
+`verifyAll` は宣言した各ノードの `build`、`test`、`verifyArtifacts` に依存する。サンプルでは [ルートの設定](../sample/build.gradle.kts) でプラグイン本体と任意の連携モジュールの `build` も実行する。他の Mod は mc-multiver 自体のテストには依存しない。JDK を環境変数で指定する場合は `-Dorg.gradle.java.installations.fromEnv=JDK21,JAVA_HOME` を使う。Gradle 10 で廃止予定の `-Porg.gradle.java.installations.fromEnv` は使わない。
+
+各ノードのテストは Mod 直下の `src/test/java`、`src/test/resources` と `src/test/nodes/<ID>/java`、`src/test/nodes/<ID>/resources` を併用する。テストにはオーバーレイやリネームを適用しない。同名のクラスを二重定義しないこと。テストフレームワークは Mod 側で選ぶ。サンプルは JUnit でローダーと画面の実装を確認する。
+
+[配布物の検査](../plugin/src/main/java/dev/mcmultiver/VerifyArtifacts.java) は配布タスクの `archiveFile` を直接読む。古い JAR の残る出力ディレクトリを走査しない。重複ファイル、クラスの不足・余分なクラス、内部名とパスの不一致、class major の違い、IDE スタブの不可視注釈、他ノードにだけ割り当てた実装とその内部クラスを拒否する。remap しないノードは本番コンパイル出力と各クラスのバイトも比較する。旧版 Fabric は remap で参照名が変わるためこのバイト比較から除く。展開した依存クラスを含む fat JAR は想定しない。埋め込み JAR 内部の再帰検査や未登録の実装の意味判定はしない。
+
+## 任意の mc-e2e 連携
+
+Mod のルートの `build.gradle.kts` に `plugins { id("dev.mcmultiver.e2e") }` を記す。本体はこのプラグインや実機環境に依存しない。`mcE2e` は `verifyAll` から独立しており、明示的に呼ぶたびにゲームを起動する。次は隣に [mc-e2e](https://github.com/yuu1111/mc-e2e/tree/2d55426e09f85bce71ff5272489fa3374d590c22) を配置した例。JDK 25 を PATH と JAVA_HOME に設定する。
+
+```bash
+repo="$(cd ../mc-e2e && pwd)"
+(cd "$repo" && ./gradlew :packages:fabric:assemble :packages:runner-cli:runnerJar)
+./gradlew -p sample mcE2e -PmcE2e.node=26.4.1-fabric \
+  -PmcE2e.repoRoot="$repo" \
+  -PmcE2e.runnerJar="$repo/packages/runner-cli/build/libs/runner-cli-0.2.0-all.jar" \
+  -PmcE2e.scenario="$repo/packages/scenario/examples/title-screen.json"
+```
+
+パスは絶対パスか Mod ルートからの相対パス。指定ノードの配布 JAR だけを一時ディレクトリに置き、ランナーの `MCE2E_MODS_DIR` に渡す。終了時に一時コピーを削除し、失敗は Gradle に伝える。結果はランナー側の `artifacts/runs/` に残る。`-PmcE2e.headless=false` でウィンドウを表示する。`-PmcE2e.productionClient=<args>` は本番用起動引数を指定する。旧版 Fabric の named 開発環境だけは `-PmcE2e.devJar=true` を使い、productionClient とは併用しない。ノードに合うゲーム、ローダー、起動引数を用意するのはランナー側であり、ノード ID だけでゲームの版は変わらない。
+
+### クリーンな環境でのエージェント検証
+
+上記の mc-e2e リビジョンを使う。`build/agents` と `build/legacy-run` は未作成の状態から始める。ローカルの mc-e2e から検証用ソースを取り出すのは次の再現手順だけで、プラグイン・サンプルに同梱しない。
+
+```bash
+python3 scripts/prepare_agents.py "$repo"
+./gradlew -p build/agents verifyAll
+python3 scripts/legacy_neo.py "$repo"
+python3 scripts/legacy_fabric.py "$repo" "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/neoformruntime/assets" build/legacy-run --run
+```
+
+- [新版](../scripts/prepare_agents.py)：26.4.1 の両ローダーで既存クライアント、サーバー、プロトコルをコンパイルする。NeoForge は両側のメタデータをまとめ、Fabric はローダー別の入口を優先する。
+- [旧版 NeoForge](../scripts/legacy_neo.py)：ModDevGradle でクライアント起動引数と 1.21.1 のアセットを用意する。タイトル画面を確認し、次の起動で統合ワールドのレバーを確認して画面を保存する。初期ウィンドウが一時的に表示される場合がある。
+- [旧版 Fabric](../scripts/legacy_fabric.py)：前の手順で用意したアセット（index 17）を使う。タイトル画面と統合ワールドを確認し、さらに砂を落とす GameTest を登録・実行して完了イベントを判定する。
+- 旧版は [共通ブリッジ](../integration/legacy/common/java/dev/mce2e/legacy/TitleBridge.java) と mc-e2e の実プロトコル、ランナーを使う開発環境。フル版ではない。`gameplay.json` に必要な操作を実装し、画像は最終フレーム全体を `--update-snapshots` で取得する。過去画像との一致や専用サーバー、動画、部分領域の撮影は検証しない。隔離したランナーには元のビルド記録がないため、鮮度を判定できない旨の警告が出る。`--offline` は Gradle の依存解決だけに適用する。
+
+### CI
+
+[GitHub Actions](../.github/workflows/ci.yml) は Linux 上で JDK 21・25 を用意し、空のチェックアウトで `verifyAll` と改名表の照合を実行する。固定コミットの公開ランナーを別ディレクトリに取得し、Xvfb と Mesa Lavapipe で 26.4.1 Fabric のタイトル画面を検証する。権限は `contents: read` のみ。独自のシークレットは不要。Private の GitHub-hosted runner 利用枠が必要。旧版アダプターと datagen の動作検証は上記の手順で別途行う。
 
 ## 単一ビルドの合格条件
 
-サンプルの 4 ノードを、同じ Gradle daemon が管理する 1 回の `build` で生成できること。設定スクリプトとプラグインは daemon の JVM 上で動く。各ノードの Java toolchain はコンパイラなどの実行環境を選ぶもので、daemon を切り替えるものではない。
+サンプルの 4 ノードを、同じ Gradle daemon が管理する 1 回の `verifyAll` で生成できること。設定スクリプトとプラグインは daemon の JVM 上で動く。各ノードの Java toolchain はコンパイラなどの実行環境を選ぶもので、daemon を切り替えるものではない。
 
 1. 追跡ファイルだけを新しいディレクトリに展開する。JDK 21 と 25 を Gradle から検出できるようにし、`JAVA_HOME` は開始前に JDK 25 に設定して最後まで変えない。依存の生成から検証する場合は新しい `GRADLE_USER_HOME` を使う。
-2. ルートから `./gradlew -p sample build --no-build-cache --no-configuration-cache --info` を 1 回実行する。`-p sample` は Mod プロジェクトを選択する。ルートの `./gradlew build` だけではプラグイン本体しか検証できない。`includeBuild("..")` は開発中のプラグインの解決用であり、4 ノードはすべて `sample` のサブプロジェクトとする。
+2. ルートから `./gradlew -p sample verifyAll --no-build-cache --no-configuration-cache --warning-mode fail --info` を 1 回実行する。`-p sample` は Mod プロジェクトを選択する。ルートの `./gradlew build` だけではプラグイン本体しか検証できない。`includeBuild("..")` は開発中のプラグインの解決用であり、4 ノードはすべて `sample` のサブプロジェクトとする。
 3. daemon の PID と JVM バージョン、NeoForge の `createMinecraftArtifacts`、旧版 Fabric の `remapJar`、全ノードの `compileJava`、`jar` の実行結果、`compileJava` の実際のコンパイラを記録する。外部ツールやコンパイラの子 JVM は daemon と区別する。
 4. `sample/build/libs` の 4 JAR に `example/Hello.class` があることを確認する。1.21.1 は Java 21（class major 65）、26.4.1 は Java 25（69）とし、Mod メタデータの Minecraft 要求版も照合する。
 

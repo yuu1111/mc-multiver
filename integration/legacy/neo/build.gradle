@@ -1,0 +1,23 @@
+project(":1.21.1-neoforge") {
+    plugins.withId("net.neoforged.moddev") {
+        neoForge.runs.create("client") { client() }
+        tasks.register("writeClientArgs") {
+            dependsOn "classes", "prepareClientRun"
+            def run = tasks.named("runClient").get()
+            def runtime = run.classpathProvider
+            inputs.files(runtime)
+            doLast {
+                if (!run.environmentProperty.get().isEmpty()) {
+                    throw new GradleException("Unhandled ModDev client environment")
+                }
+                def moddev = layout.buildDirectory.dir("moddev").get().asFile
+                def args = new File(moddev, "clientRunVmArgs.txt").readLines("UTF-8")
+                def quote = { String value -> groovy.json.JsonOutput.toJson(value.replace("\\", "/")) }
+                args += run.jvmArgumentProviders.collectMany { it.asArguments() as List }.collect(quote)
+                args += ["-classpath", quote(runtime.asPath), run.mainClass.get()]
+                args += new File(moddev, "clientRunProgramArgs.txt").readLines("UTF-8")
+                rootProject.file("launch.args").setText(args.join("\n") + "\n", "UTF-8")
+            }
+        }
+    }
+}
