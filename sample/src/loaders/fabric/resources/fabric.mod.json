@@ -3,7 +3,10 @@
   "id": "${modId}",
   "version": "1.0.0",
   "license": "MIT",
-  "entrypoints": { "main": ["example.Hello"] },
+  "entrypoints": {
+    "main": ["example.Hello"],
+    "fabric-datagen": ["example.HelloDatagen"]
+  },
   "mixins": ["hello_multiver.mixins.json"],
   "accessWidener": "mod.accesswidener",
   "depends": {

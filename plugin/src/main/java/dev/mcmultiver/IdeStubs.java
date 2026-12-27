@@ -114,8 +114,11 @@ public abstract class IdeStubs extends DefaultTask {
         return method.name + method.desc.substring(0, method.desc.indexOf(')') + 1);
     }
 
+    static final String MARKER = "Ldev/mcmultiver/IdeStub;";
+
     private static byte[] header(ClassNode stub) {
         stub.version = Opcodes.V21;
+        stub.visitAnnotation(MARKER, false).visitEnd();
         stub.sourceFile = null;
         stub.sourceDebug = null;
         stub.methods.removeIf(method -> method.name.equals("<clinit>"));

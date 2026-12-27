@@ -53,6 +53,7 @@ public final class MultiverPlugin implements Plugin<Settings> {
                 n -> Renames.Version.parse(n.minecraft()))).orElseThrow();
         settings.getGradle().beforeProject(project -> {
             if (project.getPath().equals(":")) {
+                VerifyArtifacts.registerAll(project, nodes);
                 project.getTasks().register("switchNode", task -> task.doLast(t -> {
                     if (request == null) throw new GradleException("Pass -Pmultiver.active=<node>");
                     try {
@@ -66,15 +67,16 @@ public final class MultiverPlugin implements Plugin<Settings> {
                         t.getLogger().lifecycle("Active node: {}", selected)));
             } else if (project.getDepth() == 1) {
                 var target = nodes.targets.get(project.getName());
-                if (target != null) configure(project, target, selected.equals(target.id()), nodes.getModId(),
+                if (target != null) configure(project, target, selected.equals(target.id()), nodes,
                         nodes.targets.getOrDefault(Nodes.id(latest.minecraft(), target.loader()), latest),
                         renames.rows(target.minecraft(), latest.minecraft()), nodes.bindings(target.id()));
             }
         });
     }
 
-    private void configure(Project project, Nodes.Target target, boolean active, String modId,
+    private void configure(Project project, Nodes.Target target, boolean active, Nodes nodes,
                            Nodes.Target latest, List<String> rows, Map<String, String> bindings) {
+        String modId = nodes.getModId();
         project.getPluginManager().apply("java");
         boolean fabric = target.loader() == Loader.FABRIC;
         if (fabric) FabricAdapter.apply(project, target);
@@ -88,7 +90,14 @@ public final class MultiverPlugin implements Plugin<Settings> {
         var root = project.getRootProject();
         configureAccess(project, neo, rows, fabric && !FabricAdapter.remap(target));
         var overlay = new Overlay(root.file("src"), target);
+        var test = java.getSourceSets().getByName("test");
+        test.getJava().setSrcDirs(List.of(root.file("src/test/java"), root.file("src/test/nodes/" + target.id() + "/java")));
+        test.getResources().setSrcDirs(List.of(root.file("src/test/resources"), root.file("src/test/nodes/" + target.id() + "/resources")));
         var main = java.getSourceSets().getByName("main");
+        if (!fabric) {
+            test.setCompileClasspath(test.getCompileClasspath().plus(main.getCompileClasspath()));
+            test.setRuntimeClasspath(test.getRuntimeClasspath().plus(main.getCompileClasspath()));
+        }
         var ide = active && !rows.isEmpty() ? java.getSourceSets().create("multiverIde") : null;
         var sources = ide != null ? ide.getJava() : active ? main.getJava()
                 : project.getObjects().sourceDirectorySet("overlayJava", "Overlay Java");
@@ -155,7 +164,10 @@ public final class MultiverPlugin implements Plugin<Settings> {
         } else if (!active) {
             project.getTasks().named("compileJava", JavaCompile.class, task -> task.source(sources));
         }
-        if (fabric && modId != null) FabricAdapter.metadata(project, target, modId);
+        if (fabric && modId != null) {
+            FabricAdapter.metadata(project, target, modId);
+            FabricDatagen.configure(project, target, modId);
+        }
         if (!fabric && modId != null) {
             neo.getMods().create(modId, mod -> mod.sourceSet(main));
             configureDatagen(project, target, modId, neo, java);
@@ -173,6 +185,7 @@ public final class MultiverPlugin implements Plugin<Settings> {
             task.getArchiveFileName().set(archive);
             task.getDestinationDirectory().set(root.getLayout().getBuildDirectory().dir("libs"));
         });
+        VerifyArtifacts.register(project, target, nodes, main, artifact);
     }
 
     private void configureAccess(Project project, NeoForgeExtension neo, List<String> rows, boolean official) {
