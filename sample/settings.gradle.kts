@@ -12,6 +12,7 @@ plugins { id("dev.mcmultiver") }
 
 rootProject.name = "hello-multiver"
 nodes {
+    modId = "hello_multiver"
     node("1.21.1", Loader.NEOFORGE)
     node("26.4.1", Loader.NEOFORGE)
     active = "26.4.1-neoforge"

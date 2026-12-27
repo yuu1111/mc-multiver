@@ -23,6 +23,7 @@ plugins { id("dev.mcmultiver") }
 
 rootProject.name = "hello-multiver"
 nodes {
+    modId = "hello_multiver"
     node("1.21.1", Loader.NEOFORGE)
     node("26.4.1", Loader.NEOFORGE)
     active = "26.4.1-neoforge"
@@ -58,7 +59,32 @@ ID は `<Minecraft版>-<小文字のローダー>`。設定評価後に `.multiv
 
 Gradle を再同期し、IDE のモジュール設定で Java とリソースのルートが選択先にだけ属することを確認する。Gradle Tooling API では `IdeaProject.getModules()` から各 `IdeaModule.getContentRoots()` の `getSourceDirectories()` と `getResourceDirectories()` を調べる。非選択ノードもプロジェクト一覧には残る。非選択側のコンパイルとリソース処理はタスク入力として同じディレクトリを直接参照するため、選択にかかわらず両方をビルドできる。
 
-対応するのは共有 Java とリソースをそのまま両版で使える場合。オーバーレイ、datagen 分離、置換表、スタブ、互換 API、Mixin・AW/AT の変換、インライン分岐は行わない。
+## ファイルオーバーレイ
+
+次の順で `java/` と `resources/` をそれぞれ探索する。同じ相対パスのファイルは最初の 1 つだけを採用する。ディレクトリ全体の置換やファイル内容のマージはしない。
+
+1. `src/nodes/<ID>/`（例：`src/nodes/26.4.1-neoforge/`）
+2. `src/versions/<Minecraft版>/`（例：`src/versions/26.4.1/`）
+3. `src/loaders/<小文字のローダー>/`（例：`src/loaders/neoforge/`）
+4. `src/main/`
+
+上位ファイルを削除すると下位のファイルに戻る。Java の置換ではパッケージと相対パスを揃える。異なるパスに同じ完全修飾名のクラスを置いても置換しない。active は IDE に公開するルートだけを変え、ビルド時の優先順位は変えない。IDE によっては下位の同名ソースも表示される。
+
+サンプルは `example/Translations.java` を 26.4.1 で差し替え、`assets/hello_multiver/lang/ja_jp.json` は 26.4.1-neoforge で差し替える。置換表、スタブ、互換 API、Mixin・AW/AT の変換、インライン分岐は行わない。
+
+## ノード別 datagen
+
+`nodes` で Mod 登録と同じ `modId` を指定すると各ノードに `datagen` を登録する。未指定なら通常のビルドだけを構成する。NeoForge のデータ生成を ModDevGradle の `runData` で実行し、ノードの Java toolchain から起動 JVM を選ぶ。1.21.1 は `data`、26.4.1 は `clientData` を使う。26.4.1 の独立した `serverData` は対象外。
+
+```sh
+./gradlew -p sample :1.21.1-neoforge:datagen
+./gradlew -p sample :26.4.1-neoforge:datagen
+./gradlew -p sample datagen build
+```
+
+最後のコマンドは両ノードで生成し、それぞれの JAR に収録する。作業場所は `.multiver/nodes/<ID>/build/run/datagen/`、出力先は同じノードの `build/generated/datagen/`。`.cache/` は収録せず、手書きのリソースと生成物が同じパスならビルドを失敗させる。通常の `build` は生成処理を起動せず、すでに存在する生成物を使う。Provider を変更した場合は再生成する。`clean` で生成物も削除される。
+
+検証では `--info` の daemon PID・起動コマンドと、サンプルの生成イベントで出力する `hello_multiver datagen` の PID・Java 版・Java ホームを照合する。両ノードの出力と JAR の `assets/hello_multiver/lang/en_us.json` に対象の Minecraft 版だけが含まれることを確認する。
 
 ## 単一ビルドの合格条件
 

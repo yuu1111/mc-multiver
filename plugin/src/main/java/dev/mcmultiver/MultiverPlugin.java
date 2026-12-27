@@ -9,12 +9,15 @@ import net.neoforged.moddevgradle.dsl.NeoForgeExtension;
 import org.gradle.api.GradleException;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
+import org.gradle.api.file.DuplicatesStrategy;
 import org.gradle.api.initialization.Settings;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.tasks.Delete;
-import org.gradle.api.tasks.compile.JavaCompile;
+import org.gradle.api.tasks.JavaExec;
 import org.gradle.api.tasks.bundling.Jar;
+import org.gradle.api.tasks.compile.JavaCompile;
 import org.gradle.jvm.toolchain.JavaLanguageVersion;
+import org.gradle.jvm.toolchain.JavaToolchainService;
 import org.gradle.language.jvm.tasks.ProcessResources;
 
 public final class MultiverPlugin implements Plugin<Settings> {
@@ -56,32 +59,43 @@ public final class MultiverPlugin implements Plugin<Settings> {
                         t.getLogger().lifecycle("Active node: {}", selected)));
             } else if (project.getParent() == project.getRootProject()) {
                 var target = nodes.targets.get(project.getName());
-                if (target != null) configure(project, target, selected.equals(target.id()));
+                if (target != null) configure(project, target, selected.equals(target.id()), nodes.getModId());
             }
         });
     }
 
-    private void configure(Project project, Nodes.Target target, boolean active) {
+    private void configure(Project project, Nodes.Target target, boolean active, String modId) {
         project.getPluginManager().apply("java");
         project.getPluginManager().apply("net.neoforged.moddev");
         project.getRepositories().mavenCentral();
         var java = project.getExtensions().getByType(JavaPluginExtension.class);
         java.getToolchain().getLanguageVersion().set(JavaLanguageVersion.of(target.javaVersion()));
-        project.getExtensions().getByType(NeoForgeExtension.class).setVersion(target.dependency());
+        var neo = project.getExtensions().getByType(NeoForgeExtension.class);
+        neo.setVersion(target.dependency());
 
         var root = project.getRootProject();
-        File sources = root.file("src/main/java");
-        File resources = root.file("src/main/resources");
+        var overlay = new Overlay(root.file("src"), target);
         var main = java.getSourceSets().getByName("main");
-        main.getJava().setSrcDirs(active ? List.of(sources) : List.of());
-        main.getResources().setSrcDirs(active ? List.of(resources) : List.of());
-        // IDE importers cannot assign the same source root to multiple modules.
-        if (!active) {
-            project.getTasks().named("compileJava", JavaCompile.class, task ->
-                    task.source(project.fileTree(sources, tree -> tree.include("**/*.java"))));
+        if (active) {
+            overlay.apply(main.getJava(), "java");
+            overlay.apply(main.getResources(), "resources");
+        } else {
+            // IDE importers cannot assign the same source root to multiple modules.
+            main.getJava().setSrcDirs(List.of());
+            main.getResources().setSrcDirs(List.of());
+            var sources = project.getObjects().sourceDirectorySet("overlayJava", "Overlay Java");
+            var resources = project.getObjects().sourceDirectorySet("overlayResources", "Overlay resources");
+            overlay.apply(sources, "java");
+            sources.include("**/*.java");
+            overlay.apply(resources, "resources");
+            project.getTasks().named("compileJava", JavaCompile.class, task -> task.source(sources));
+            project.getTasks().named("processResources", ProcessResources.class, task -> task.from(resources));
+        }
+        if (modId != null) {
+            neo.getMods().create(modId, mod -> mod.sourceSet(main));
+            configureDatagen(project, target, modId, neo, java);
         }
         project.getTasks().named("processResources", ProcessResources.class, task -> {
-            if (!active) task.from(resources);
             task.getInputs().property("minecraft", target.minecraft());
             task.filesMatching("META-INF/neoforge.mods.toml", file ->
                     file.filter(line -> line.replace("${minecraft}", target.minecraft())));
@@ -92,6 +106,34 @@ public final class MultiverPlugin implements Plugin<Settings> {
         project.getTasks().named("jar", Jar.class, task -> {
             task.getArchiveFileName().set(archive);
             task.getDestinationDirectory().set(root.getLayout().getBuildDirectory().dir("libs"));
+        });
+    }
+
+    private void configureDatagen(Project project, Nodes.Target target, String modId,
+                                  NeoForgeExtension neo, JavaPluginExtension java) {
+        var output = project.getLayout().getBuildDirectory().dir("generated/datagen");
+        neo.getRuns().create("data", run -> {
+            run.getType().set(target.dataType());
+            run.getGameDirectory().set(project.getLayout().getBuildDirectory().dir("run/datagen"));
+            run.getProgramArguments().addAll("--mod", modId, "--all", "--output",
+                    output.get().getAsFile().getAbsolutePath());
+        });
+        var launcher = project.getExtensions().getByType(JavaToolchainService.class)
+                .launcherFor(java.getToolchain());
+        project.getTasks().withType(JavaExec.class).configureEach(task -> {
+            if (task.getName().equals("runData")) task.getJavaLauncher().set(launcher);
+        });
+        project.getTasks().register("datagen", task -> {
+            task.setGroup("mc-multiver");
+            task.setDescription("Generate resources for " + target.id());
+            task.dependsOn("runData");
+        });
+        project.getTasks().named("jar", Jar.class, task -> {
+            task.mustRunAfter("runData");
+            task.from(output, spec -> {
+                spec.exclude(".cache/**");
+                spec.setDuplicatesStrategy(DuplicatesStrategy.FAIL);
+            });
         });
     }
 }

@@ -6,12 +6,19 @@ import java.util.Map;
 import org.gradle.api.GradleException;
 
 public final class Nodes {
-    record Target(String minecraft, Loader loader, int javaVersion, String dependency) {
+    record Target(String minecraft, Loader loader, int javaVersion, String dependency, String dataType) {
         String id() { return minecraft + "-" + loader.name().toLowerCase(Locale.ROOT); }
     }
 
     final Map<String, Target> targets = new LinkedHashMap<>();
     private String active;
+    private String modId;
+
+    public String getModId() { return modId; }
+    public void setModId(String id) {
+        if (!id.matches("[a-z][a-z0-9_]{1,63}")) throw new GradleException("Invalid modId: " + id);
+        modId = id;
+    }
 
     public String getActive() { return active; }
     public void setActive(String id) { active = id; }
@@ -21,8 +28,8 @@ public final class Nodes {
             throw new GradleException("Fabric requires the Loom adapter, which is not available yet");
         }
         Target target = switch (minecraft) {
-            case "1.21.1" -> new Target(minecraft, loader, 21, "21.1.269");
-            case "26.4.1" -> new Target(minecraft, loader, 25, "26.4.1.7-beta");
+            case "1.21.1" -> new Target(minecraft, loader, 21, "21.1.269", "data");
+            case "26.4.1" -> new Target(minecraft, loader, 25, "26.4.1.7-beta", "clientData");
             default -> throw new GradleException("No toolchain profile for " + minecraft + " / " + loader);
         };
         if (targets.putIfAbsent(target.id(), target) != null) {
