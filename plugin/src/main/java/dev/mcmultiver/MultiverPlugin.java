@@ -83,6 +83,7 @@ public final class MultiverPlugin implements Plugin<Settings> {
         neo.setVersion(target.dependency());
 
         var root = project.getRootProject();
+        configureAccess(project, neo, rows);
         var overlay = new Overlay(root.file("src"), target);
         var main = java.getSourceSets().getByName("main");
         var ide = active && !rows.isEmpty() ? java.getSourceSets().create("multiverIde") : null;
@@ -167,6 +168,28 @@ public final class MultiverPlugin implements Plugin<Settings> {
             task.getArchiveFileName().set(archive);
             task.getDestinationDirectory().set(root.getLayout().getBuildDirectory().dir("libs"));
         });
+    }
+
+    private void configureAccess(Project project, NeoForgeExtension neo, List<String> rows) {
+        var root = project.getRootProject();
+        var aw = root.file("src/access/mod.accesswidener");
+        var at = root.file("src/access/accesstransformer.cfg");
+        if (!aw.isFile() && !at.isFile()) return;
+        if (aw.isFile() && at.isFile()) throw new GradleException("Choose one access file: " + aw + " or " + at);
+        var generate = project.getTasks().register("generateAccess", GenerateAccess.class, task -> {
+            task.getSource().set(aw.isFile() ? aw : at);
+            task.getRows().set(rows);
+            var output = project.getLayout().getBuildDirectory().dir("generated/access");
+            task.getTransformer().set(output.map(dir -> dir.file("META-INF/accesstransformer.cfg")));
+            task.getWidener().set(output.map(dir -> dir.file("mod.accesswidener")));
+        });
+        var transformer = generate.flatMap(GenerateAccess::getTransformer);
+        neo.getAccessTransformers().from(transformer);
+        project.getTasks().named("processResources", ProcessResources.class, task ->
+                task.from(transformer, spec -> {
+                    spec.into("META-INF");
+                    spec.setDuplicatesStrategy(DuplicatesStrategy.FAIL);
+                }));
     }
 
     private void configureDatagen(Project project, Nodes.Target target, String modId,

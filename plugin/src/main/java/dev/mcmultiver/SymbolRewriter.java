@@ -2,12 +2,10 @@ package dev.mcmultiver;
 
 import com.sun.source.tree.*;
 import com.sun.source.util.*;
-import dev.mcmultiver.Renames.Key;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.*;
-import java.util.regex.*;
 import javax.lang.model.element.*;
 import javax.lang.model.type.*;
 import javax.tools.*;
@@ -16,7 +14,7 @@ final class SymbolRewriter extends TreePathScanner<Void, Void> {
     private final JavacTask javac;
     private final Trees trees;
     private final CompilationUnitTree unit;
-    private final List<Map<Key, String>> layers;
+    private final RenameMap names;
     private final String source;
     private final NavigableMap<Integer, Edit> edits = new TreeMap<>(Comparator.reverseOrder());
     private record Edit(int end, String text) {}
@@ -25,7 +23,7 @@ final class SymbolRewriter extends TreePathScanner<Void, Void> {
             throws IOException {
         var compiler = Objects.requireNonNull(ToolProvider.getSystemJavaCompiler(), "A full JDK is required");
         var result = new LinkedHashMap<Path, String>();
-        var layers = Renames.layers(rows);
+        var names = new RenameMap(rows);
         var diagnostics = new DiagnosticCollector<JavaFileObject>();
         try (var fm = compiler.getStandardFileManager(diagnostics, Locale.ROOT, StandardCharsets.UTF_8)) {
             fm.setLocation(StandardLocation.CLASS_PATH, classpath);
@@ -38,7 +36,7 @@ final class SymbolRewriter extends TreePathScanner<Void, Void> {
             // Old overlay APIs need not exist on the latest classpath; the target compiler validates them.
             task.analyze();
             for (var unit : units) {
-                var scanner = new SymbolRewriter(task, unit, layers);
+                var scanner = new SymbolRewriter(task, unit, names);
                 scanner.scan(unit, null);
                 var text = new StringBuilder(scanner.source);
                 scanner.edits.forEach((start, edit) -> text.replace(start, edit.end, edit.text));
@@ -48,43 +46,32 @@ final class SymbolRewriter extends TreePathScanner<Void, Void> {
         return result;
     }
 
-    private SymbolRewriter(JavacTask javac, CompilationUnitTree unit, List<Map<Key, String>> layers)
+    private SymbolRewriter(JavacTask javac, CompilationUnitTree unit, RenameMap names)
             throws IOException {
         this.javac = javac;
         this.trees = Trees.instance(javac);
         this.unit = unit;
-        this.layers = layers;
+        this.names = names;
         source = unit.getSourceFile().getCharContent(true).toString();
     }
 
-    private static String type(Map<Key, String> layer, String name) {
-        return layer.getOrDefault(new Key("type", name, "-", "-"), name);
-    }
-
-    private static final Pattern OBJECT = Pattern.compile("L([^;]+);");
-
     private String member(Element symbol) {
         if (!(symbol.getEnclosingElement() instanceof TypeElement owner)) return null;
-        String kind, descriptor;
-        if (symbol.getKind() == ElementKind.METHOD) {
-            kind = "method";
-            var method = (ExecutableElement) symbol;
-            var signature = new StringBuilder("(");
-            for (var p : method.getParameters()) signature.append(descriptor(p.asType()));
-            descriptor = signature.append(")").append(descriptor(method.getReturnType())).toString();
-        } else if (symbol.getKind().isField()) {
-            kind = "field";
-            descriptor = descriptor(symbol.asType());
-        } else return null;
-        String name = symbol.getSimpleName().toString();
-        String fqcn = javac.getElements().getBinaryName(owner).toString();
-        for (var layer : layers) {
-            name = layer.getOrDefault(new Key(kind, fqcn, name, descriptor), name);
-            fqcn = type(layer, fqcn);
-            descriptor = OBJECT.matcher(descriptor).replaceAll(m -> Matcher.quoteReplacement(
-                    "L" + type(layer, m.group(1).replace('/', '.')).replace('.', '/') + ";"));
-        }
-        return name;
+        String desc;
+        if (symbol.getKind() == ElementKind.METHOD) desc = signature((ExecutableElement) symbol);
+        else if (symbol.getKind().isField()) desc = descriptor(symbol.asType());
+        else return null;
+        return names.member(internal(owner), symbol.getSimpleName().toString(), desc);
+    }
+
+    private String internal(TypeElement owner) {
+        return javac.getElements().getBinaryName(owner).toString().replace('.', '/');
+    }
+
+    private String signature(ExecutableElement method) {
+        var signature = new StringBuilder("(");
+        for (var p : method.getParameters()) signature.append(descriptor(p.asType()));
+        return signature.append(")").append(descriptor(method.getReturnType())).toString();
     }
 
     private String descriptor(TypeMirror mirror) {
@@ -106,8 +93,7 @@ final class SymbolRewriter extends TreePathScanner<Void, Void> {
         if (symbol instanceof TypeElement t) {
             if (t.asType().getKind() != TypeKind.DECLARED) return;
             String binary = javac.getElements().getBinaryName(t).toString();
-            String target = binary;
-            for (var layer : layers) target = type(layer, target);
+            String target = names.type(internal(t)).replace('/', '.');
             if (target.equals(binary)) return;
             int prefix = Math.max(binary.lastIndexOf('.'), binary.lastIndexOf('$')) + 1;
             if (!target.startsWith(binary.substring(0, prefix)) || target.lastIndexOf('.') != binary.lastIndexOf('.'))
@@ -124,6 +110,18 @@ final class SymbolRewriter extends TreePathScanner<Void, Void> {
         if (start < 0 || !source.regionMatches(start, token.toString(), 0, token.length()))
             throw new IllegalArgumentException("Cannot isolate identifier " + token + " in " + unit.getSourceFile());
         edits.put(start, new Edit(end, replacement));
+    }
+
+    @Override public Void visitAnnotation(AnnotationTree node, Void unused) {
+        new MixinTargets(javac, names, this::signature).visit(getCurrentPath(), node, (literal, text) -> {
+            var positions = trees.getSourcePositions();
+            int start = (int) positions.getStartPosition(unit, literal);
+            int end = (int) positions.getEndPosition(unit, literal);
+            // javac can fold concatenations containing comments into a single LiteralTree.
+            if (start >= 0 && end > start && source.substring(start, end).equals("\"" + literal.getValue() + "\""))
+                edits.put(start + 1, new Edit(end - 1, text));
+        });
+        return super.visitAnnotation(node, unused);
     }
 
     @Override public Void visitImport(ImportTree node, Void unused) {

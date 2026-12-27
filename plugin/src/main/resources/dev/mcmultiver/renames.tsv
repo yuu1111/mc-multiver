@@ -1,7 +1,15 @@
 # since	kind	owner-or-new-type	new-name	new-descriptor	old-name-or-type
 1.21.11	type	net.minecraft.resources.Identifier	-	-	net.minecraft.resources.ResourceLocation
 1.21.11	method	net.minecraft.resources.ResourceKey	identifier	()Lnet/minecraft/resources/Identifier;	location
+1.21.11	field	net.minecraft.resources.ResourceKey	identifier	Lnet/minecraft/resources/Identifier;	location
 1.21.11	method	net.minecraft.client.resources.sounds.SoundInstance	getIdentifier	()Lnet/minecraft/resources/Identifier;	getLocation
 1.21.11	method	net.minecraft.client.resources.sounds.AbstractSoundInstance	getIdentifier	()Lnet/minecraft/resources/Identifier;	getLocation
 1.21.11	field	net.minecraft.client.resources.sounds.AbstractSoundInstance	identifier	Lnet/minecraft/resources/Identifier;	location
+1.21.11	method	net.minecraft.client.gui.screens.inventory.JigsawBlockEditScreen	isValidIdentifier	(Ljava/lang/String;)Z	isValidResourceLocation
+1.21.11	method	net.minecraft.client.multiplayer.MultiPlayerGameMode	isSpectator	()Z	isAlwaysFlying
+1.21.11	field	net.minecraft.world.entity.Entity	needsSync	Z	hasImpulse
 26.1	type	net.minecraft.client.gui.GuiGraphicsExtractor	-	-	net.minecraft.client.gui.GuiGraphics
+26.1	method	net.minecraft.client.particle.Particle	getLightCoords	(F)I	getLightColor
+26.1	method	net.minecraft.util.RandomSource	createThreadLocalInstance	()Lnet/minecraft/util/RandomSource;	createNewThreadLocalInstance
+26.2	method	net.minecraft.client.gui.screens.Overlay	isPausing	()Z	isPauseScreen
+26.2	method	net.minecraft.world.level.chunk.ChunkAccess	markPosForPostProcessing	(Lnet/minecraft/core/BlockPos;)V	markPosForPostprocessing

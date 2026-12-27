@@ -27,6 +27,10 @@ nodes {
     node("1.21.1", Loader.NEOFORGE)
     node("26.4.1", Loader.NEOFORGE)
     active = "26.4.1-neoforge"
+    compat("example.GreetingScreen") {
+        bind("1.21.1", Loader.NEOFORGE, "example.LegacyGreetingScreen")
+        bind("26.4.1", Loader.NEOFORGE, "example.ClientGreetingScreen")
+    }
     compat("example.Translations") {
         bind("1.21.1", Loader.NEOFORGE, "example.LegacyTranslations")
         bind("26.4.1", Loader.NEOFORGE, "example.ClientTranslations")
@@ -117,6 +121,12 @@ public final class TranslationsBinding {
 
 クライアント専用イベントへの登録と引数の削除は単純な改名ではない。実装側がリスナーを登録し、共通コードにイベントのサブタイプを公開しない。生成コードも通常のコンパイル入力に含め、旧版ではリネーム解析の前に生成する。選択中のノードでは `switchNode` と IDE 同期でも生成する。同期タスクを実行しないクライアントでは `./gradlew -p sample generateCompat` を先に実行する。
 
+### 引数を渡す描画実装
+
+クライアントから [GreetingScreen.create(title, color)](../sample/src/main/java/example/GreetingScreen.java) を呼ぶと、生成ファクトリーが実装を選び、`build(Component, int)` が画面を返す。[1.21.1](../sample/src/compat/1.21.1-neoforge/java/example/LegacyGreetingScreen.java) は `render` から `super.render` と `drawCenteredString` を呼ぶ。[26.4.1](../sample/src/compat/26.4.1-neoforge/java/example/ClientGreetingScreen.java) は `extractRenderState` から `super.extractRenderState` と `centeredText` を呼ぶ。どちらも `new Screen(title)` にタイトルを渡し、色は匿名クラスで保持する。自動で画面を表示せず、専用サーバーの初期化経路からも呼ばない。
+
+生成側の `create()` は引数なしを維持する。画面ごとの値は呼び出し時に決まり、実際にコンストラクターを呼ぶ実装側で検査できる。言語生成のコールバックも同じ方法で渡せる。生成 DSL にコンストラクターの型や式を重ねて宣言する必要はない。実装自身を引数なしで構築できない場合は、引数なしのアダプターを用意し、そのメソッド内で必要な依存を渡す。生成側での依存注入やインスタンスの共有は行わない。
+
 ### 置換表と互換 API の使い分け
 
 - **メソッド宣言と override**：1.21.1 の `Screen.render(GuiGraphics, int, int, float)` と 26.4.1 の `Screen.extractRenderState(GuiGraphicsExtractor)` は引数も処理の段階も異なる。名前の置換ではマウス座標や部分 tick の扱いを決められない。実クラスの継承と `@Override` は各実装側に置き、共通の描画処理には必要な情報を契約で渡す。参照だけを変える置換表で宣言を一律に改名しない。
@@ -141,22 +151,56 @@ renames {
 
 `type(旧型, 新型)`、`method(新側の宣言型#旧名, 新名, 新側の JVM 記述子)`、`field(新側の宣言型#旧名, 新名, 新側の JVM 記述子)` を使う。型は完全修飾バイナリ名（内部クラスは `$`）。記述子は型消去後で、メソッドの戻り値も含める。例：`(I)Ljava/lang/String;`。オーバーロードを区別するため記述子を省略しない。境界、種別、新側の所有者・名前・記述子が同じ行は最後の指定が勝つ。異なるキーは追加となる。多段変換では次の境界を調べる前に所有者と記述子の参照型も旧名に戻す。
 
-`renameSources` は最新ノードのコンパイルクラスパスと選択済みソースを JDK の `JavacTask` に渡す。アノテーション処理は実行しない。`Trees` が解決した型、フィールド、メソッドの参照に対し、AST の識別子位置だけを編集する。文字列、コメント、ローカル変数、別の所有者、異なる記述子は対象外。旧版でしか成立しないオーバーレイがあるため、解析時の未解決名は推測で置換せず、最終的な型検査は対象ノードのコンパイラで行う。構文エラーや複数の置換先がある静的 import では停止する。後者は所有者を明示して呼び出す。
+`renameSources` は最新ノードのコンパイルクラスパスと選択済みソースを JDK の `JavacTask` に渡す。アノテーション処理は実行しない。`Trees` が解決した型、フィールド、メソッドの参照に対し、AST の識別子位置だけを編集する。後述の Mixin 属性以外の文字列、コメント、ローカル変数、別の所有者、異なる記述子は対象外。旧版でしか成立しないオーバーレイがあるため、解析時の未解決名は推測で置換せず、最終的な型検査は対象ノードのコンパイラで行う。構文エラーや複数の置換先がある静的 import では停止する。後者は所有者を明示して呼び出す。
 
-変換結果は `.multiver/nodes/<ID>/build/generated/renames/java/` に相対パスを保って出力する。元ファイルは書き換えない。適用行のないノードは元の入力を直接コンパイルする。旧版だけをビルドする場合も最新のクラスパスを準備する。IDE には編集用の元ソースを公開する。メソッド宣言・override、パッケージ移動、引数や処理の変更は上記の互換 API 側で扱い、リネーム置換では変換しない。Mixin の文字列・AW/AT 変換とインライン分岐は対象外。
+変換結果は `.multiver/nodes/<ID>/build/generated/renames/java/` に相対パスを保って出力する。元ファイルは書き換えない。適用行のないノードは元の入力を直接コンパイルする。旧版だけをビルドする場合も最新のクラスパスを準備する。IDE には編集用の元ソースを公開する。メソッド宣言・override、パッケージ移動、引数や処理の変更は上記の互換 API 側で扱い、リネーム置換では変換しない。インライン分岐は対象外。
 
 ### 同梱表と候補の生成
 
-[同梱 TSV](../plugin/src/main/resources/dev/mcmultiver/renames.tsv) は UTF-8、タブ区切りの `since / kind / owner-or-new-type / new-name / new-descriptor / old-name-or-type`。`type` では名前・記述子の列を `-` とする。IDE 用スタブの生成や将来の文字列ターゲットの処理からも Java ソースを解析せず対応関係を読める。表は型 2 件、メソッド 3 件、フィールド 1 件に限定する。1.21.11 は Identifier と ResourceKey・音声関連、26.1 は GuiGraphicsExtractor が対象。
+[同梱 TSV](../plugin/src/main/resources/dev/mcmultiver/renames.tsv) は UTF-8、タブ区切りの `since / kind / owner-or-new-type / new-name / new-descriptor / old-name-or-type`。`type` では名前・記述子の列を `-` とする。IDE 用スタブ、Mixin、AW/AT も同じ表を使う。型 2 件、メソッド 9 件、フィールド 3 件の計 14 件。1.21.11 の `ResourceKey` では同じ名前のフィールドとメソッドを種別で区別する。
 
-[NeoForge 1.21.11](https://docs.neoforged.net/primer/docs/1.21.11/) と [26.1](https://docs.neoforged.net/primer/docs/26.1/) の移行ガイドから境界と旧名・新名を確認し、[候補一覧](../scripts/rename_hints.txt) に記入する。26.4.1 の [公式配布情報](https://piston-meta.mojang.com/v1/packages/2e78ccd27d8b41f8450ba452a9d47689ee544578/26.4.1.json) には 1.21.1 と同じ `client_mappings` がなく、ガイドの短い名前だけでは宣言型や引数変更を一意に決められない。`Screen.render` と `extractRenderState` は引数が異なるため含めない。
+[NeoForge 1.21.11](https://docs.neoforged.net/primer/docs/1.21.11/)、[26.1](https://docs.neoforged.net/primer/docs/26.1/)、[26.2](https://docs.neoforged.net/primer/docs/26.2/) の移行ガイドから境界と旧名・新名を確認し、[候補一覧](../scripts/rename_hints.txt) に記入する。26.4.1 の [公式配布情報](https://piston-meta.mojang.com/v1/packages/2e78ccd27d8b41f8450ba452a9d47689ee544578/26.4.1.json) には 1.21.1 と同じ `client_mappings` がなく、ガイドの短い名前だけでは宣言型や引数変更を一意に決められない。`Screen.render` と `extractRenderState` は引数が異なるため含めない。
 
 ```sh
 ./gradlew -p sample build
 python scripts/rename_candidates.py sample/.multiver/nodes/1.21.1-neoforge/build/moddev/artifacts/neoforge-21.1.269.jar sample/.multiver/nodes/26.4.1-neoforge/build/moddev/artifacts/minecraft-patched-26.4.1.7-beta.jar scripts/rename_hints.txt > candidates.tsv
 ```
 
-JDK 25 の `javap` を PATH に置くか `--javap` で指定する。型の入れ替わりと、公開・保護メンバーの static 有無、型対応を適用した記述子を照合する。一意の対応がない候補があれば非ゼロで終了する。出力は候補であり、意味の一致と中間版の境界をレビューしてから同梱表に反映する。ビルド中の自動取得や自動採用は行わない。
+保存済みのガイドから候補を増やすには `python -B scripts/primer_hints.py OLD_JAR NEW_JAR 26.1 primer.html > unreviewed.txt` を使う。HTML のリスト項目またはテキスト行の `Owner#old -> new` と同一パッケージの `OldType -> NewType` を拾う。短名が一意でない型は除く。出力を人が確認し、必要に応じて宣言側と override 側を別々に記入する。ヒントの形式は `境界 旧完全修飾型名[#旧メンバー] 新型名または新メンバー [method|field]`。
+
+JDK 25 の `javap` を PATH に置くか `--javap` で指定する。`-p -s` で型の入れ替わりと、private を含む宣言の static 有無、型対応を適用した記述子を照合する。一意の対応がない候補があれば非ゼロで終了する。出力は候補であり、意味の一致と中間版の境界をレビューしてから同梱表に反映する。ビルド中の自動取得や自動採用は行わない。
+
+## Mixin の文字列ターゲット
+
+`renameSources` は Java のシンボル変換と同じ境界を使う。注釈型を `javac` が解決できたときだけ、次の属性の直接の文字列リテラルとその配列を対象にする。単純名の一致だけでは変換しない。
+
+| `org.spongepowered.asm.mixin` 以下の注釈 | 属性 | 対象 |
+|---|---|---|
+| `Mixin` | `targets` | 完全修飾クラス名または内部名。`value` のクラスリテラルは通常の型変換で扱う |
+| `injection.Inject`、`Redirect`、`ModifyArg`、`ModifyArgs`、`ModifyVariable`、`ModifyConstant`（いずれも `injection` 配下） | `method` | メソッド名、JVM 記述子付きの名前、`Lowner;name(...)R` |
+| `injection.At` | `target` | `Lowner;name(...)R`、`Lowner;name:T`、`Lowner;` |
+
+所有者を省略した `method` は直近のクラスの `@Mixin` から対象を得る。名前だけなら解析クラスパスで対象型が直接宣言するメソッドを調べる。オーバーロードの変換先が異なるときは記述子を明記する。複数の対象クラスで異なる名前になるときも処理を止める。通常の文字列、コメント、別パッケージの同名注釈、`id` など対象外の属性、定数参照や連結式は変更しない。エスケープを含むリテラル、テキストブロック、動的セレクター、任意の拡張注釈、refmap の生成は対応範囲外。
+
+[ResourceKeyMixin](../sample/src/main/java/example/mixin/ResourceKeyMixin.java) は `identifier()Lnet/minecraft/resources/Identifier;` の内部で `identifier` フィールドを読む位置に注入する。1.21.1 向けにはメソッド・フィールドとも `location`、型は `ResourceLocation` に変換する。`require = 1` と必須の [Mixin 設定](../sample/src/main/resources/hello_multiver.mixins.json) を使い、`./gradlew -p sample datagen` で各プロセスのハンドラーが `hello_multiver ResourceKey Mixin applied` を出すことを確認する。コンパイルや設定の読み込みだけでは注入成功としない。
+
+## Access Widener と Access Transformer
+
+Mod ルートの `src/access/mod.accesswidener`（AW、v1/v2 named）または `src/access/accesstransformer.cfg`（AT）を **片方だけ** 置く。両方あれば設定エラー、どちらもなければ生成しない。入力には最新ノードの名前を使う。`./gradlew -p sample generateAccess` で各ノードの `.multiver/nodes/<ID>/build/generated/access/` に `mod.accesswidener` と `META-INF/accesstransformer.cfg` を生成する。所有者、メンバー名と記述子内の型はリネーム表で変換する。NeoForge には生成 AT を ModDevGradle の開発依存生成と `processResources` の両方に渡す。配布 JAR に収録するのは AT だけ。AW の生成は Fabric での動作確認を意味しない。
+
+| AW | AT |
+|---|---|
+| `accessible`（クラス・メソッド・フィールド） | `public` |
+| `extendable` クラス | `public-f` |
+| `extendable` メソッド | `protected-f` |
+| `accessible` と `extendable` を同じメソッドに指定 | `public-f` |
+| `accessible` と `mutable` を同じフィールドに指定 | `public-f` |
+
+逆方向は v2 named を生成する。AT ではフィールドの記述子が省略されるため、`public net.minecraft.resources.ResourceKey identifier # descriptor=Lnet/minecraft/resources/Identifier;` のように型をコメントで補う。AW から生成する AT にもこのコメントを付ける。省略できるのは対象ノードに適用する表から所有者とフィールド名に対応する型を一意に決められるときだけ。最新ノードは適用行がないので明示が必要。
+
+両形式を生成できない指定は失敗させる。例は `mutable` 単独、`transitive-`、ワイルドカード、`+f`、対応のない可視性、識別不能な同名フィールド。変換するのは明示した規則であり、実クラスのフラグから権限を推測しない。AW が暗黙に所有クラスを公開したり private メソッドに final を付けたりする効果までは再現しない。必要な所有クラスの公開は明記する。コメントの位置や空白は保存しない。
+
+[サンプル AW](../sample/src/access/mod.accesswidener) は `ResourceKey` とその `identifier` フィールド・メソッドを公開する。開発用 Minecraft JAR の `javap -p` で、旧版の `location` と新版の `identifier` フィールドがそれぞれ `public final` になり、Mod JAR 内の AT と対応することを確認する。
 
 ## 旧版を編集するときの IDE 用スタブ
 
@@ -181,6 +225,10 @@ JDK 25 の `javap` を PATH に置くか `--javap` で指定する。型の入�
 ### IDE モデルの確認
 
 旧版選択後、Gradle Tooling API の `IdeaProject` で旧版モジュールのソースルートと `IdeaSingleEntryLibraryDependency` を取得する。`COMPILE` と `PROVIDED` を列挙順のまま使い、サンプルの共通ソース、選択した実装、生成したファクトリーと、`GuiGraphicsExtractor.guiWidth()`、`ResourceKey<?>` の `identifier()` と `location()` を呼ぶ検査用コードを `javac --release 21 -proc:none` でコンパイルする。最新ノードの実 JAR を検査に足したり、検査側で依存順を変えたりしない。
+
+IntelliJ IDEA GUI での目視確認は未実施。Tooling API での依存順とコンパイルだけでは、エディターの補完や再同期時の表示までは保証できない。
+
+スタブ生成は `asm-tree:9.8` に依存し、Java 25（class major 69）を読み、Java 21（65）のスタブを出力する。Minecraft 側の Java 版が上がるときは daemon と toolchain の変更だけでなく、ASM が新しいクラス形式を読めるか確認する。必要に応じて ASM と Gradle 側の依存を更新し、実 JAR の読み取り、出力バージョン、旧版 IDE コンパイル、配布物への混入防止を再検証する。
 
 ## ノード別 datagen
 

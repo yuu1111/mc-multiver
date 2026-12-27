@@ -7,6 +7,9 @@ modId="hello_multiver"
 version="1.0.0"
 displayName="Hello Multiver"
 
+[[mixins]]
+config="hello_multiver.mixins.json"
+
 [[dependencies.hello_multiver]]
 modId="minecraft"
 type="required"

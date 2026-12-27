@@ -16,6 +16,10 @@ nodes {
     node("1.21.1", Loader.NEOFORGE)
     node("26.4.1", Loader.NEOFORGE)
     active = "26.4.1-neoforge"
+    compat("example.GreetingScreen") {
+        bind("1.21.1", Loader.NEOFORGE, "example.LegacyGreetingScreen")
+        bind("26.4.1", Loader.NEOFORGE, "example.ClientGreetingScreen")
+    }
     compat("example.Translations") {
         bind("1.21.1", Loader.NEOFORGE, "example.LegacyTranslations")
         bind("26.4.1", Loader.NEOFORGE, "example.ClientTranslations")
