@@ -15,5 +15,5 @@ subprojects {
 
 tasks.named("verifyAll") {
     val implementation = gradle.includedBuild("mc-multiver")
-    dependsOn(implementation.task(":plugin:build"), implementation.task(":e2e:build"))
+    dependsOn(implementation.task(":packages:plugin:build"), implementation.task(":packages:e2e:build"))
 }

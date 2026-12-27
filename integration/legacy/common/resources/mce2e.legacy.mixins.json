@@ -1,8 +1,0 @@
-{
-  "required": true,
-  "minVersion": "0.8",
-  "package": "dev.mce2e.legacy.mixin",
-  "compatibilityLevel": "JAVA_21",
-  "client": ["TitleFade", "HandHeights", "Toasts", "Hud", "RenderFrame", "TestEvents"],
-  "injectors": {"defaultRequire": 1}
-}

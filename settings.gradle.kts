@@ -1,2 +1,2 @@
 rootProject.name = "mc-multiver"
-include("plugin", "e2e")
+include(":packages:plugin", ":packages:e2e")

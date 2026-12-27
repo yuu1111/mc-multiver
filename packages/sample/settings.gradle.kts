@@ -1,7 +1,7 @@
 import dev.mcmultiver.Loader
 
 pluginManagement {
-    includeBuild("..") { name = "mc-multiver" }
+    includeBuild("../..") { name = "mc-multiver" }
     repositories {
         maven("https://maven.fabricmc.net/") { content { includeGroupByRegex("net[.]fabricmc.*") } }
         gradlePluginPortal()

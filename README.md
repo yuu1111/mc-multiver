@@ -7,21 +7,21 @@
 JDK 21 と 25 をインストールし、`JAVA_HOME` と IDE の Gradle JVM を JDK 25 に設定します。初回は依存関係と Minecraft の取得にネットワークが必要です。リポジトリのルートで次を実行してください。
 
 ```sh
-./gradlew -p sample verifyAll
+./gradlew -p packages/sample verifyAll
 ```
 
-Windows では `./gradlew.bat` を使います。4 ノードのテストと JAR 検査が通ると、配布物が `sample/build/libs/` にそろいます。編集対象を変えるには次を実行し、IDE で Gradle プロジェクトを再読込してください。
+Windows では `./gradlew.bat` を使います。4 ノードのテストと JAR 検査が通ると、配布物が `packages/sample/build/libs/` にそろいます。編集対象を変えるには次を実行し、IDE で Gradle プロジェクトを再読込してください。
 
 ```sh
-./gradlew -p sample switchNode '-Pmultiver.active=1.21.1-neoforge'
+./gradlew -p packages/sample switchNode '-Pmultiver.active=1.21.1-neoforge'
 ```
 
 ## 対応範囲
 
 Minecraft **1.21.1・26.4.1** と **NeoForge・Fabric** の 4 通りに対応します。任意のバージョンへの自動移植やインライン条件分岐の変換は行いません。編集用スタブはすべての API 差を補うものではありません。
 
-[仕様・導入・差分の選び方](docs/spec.md) · [ノード設定例](sample/settings.gradle.kts)
+[仕様・導入・差分の選び方](docs/spec.md) · [ノード設定例](packages/sample/settings.gradle.kts)
 
 ## ライセンス
 
-本体とサンプルは [MIT](LICENSE) です。旧版の実機検証には [mc-e2e](https://github.com/yuu1111/mc-e2e)（MIT）のコードを含みます。Gradle Wrapper は [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) に従います。Minecraft 本体やローダーは同梱しません。
+本体とサンプルは [MIT](LICENSE) です。Gradle Wrapper は [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) に従います。Minecraft 本体やローダーは同梱しません。

@@ -1,7 +1,0 @@
-{
-  "schemaVersion": 1, "id": "mce2e", "version": "${version}", "license": "MIT",
-  "environment": "client",
-  "entrypoints": {"client": ["dev.mce2e.legacy.TitleAgent"], "fabric-gametest": ["dev.mce2e.legacy.BridgeTests"]},
-  "mixins": ["mce2e.legacy.mixins.json", "mce2e.legacy.fabric.mixins.json"],
-  "depends": {"fabric-gametest-api-v1":"*", "minecraft":"${minecraft}", "fabricloader": ">=${loader}", "java": ">=21"}
-}
