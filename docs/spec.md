@@ -4,7 +4,7 @@
 
 ## 導入
 
-Gradle 9.2.1 と JDK 21・25 を用意し、`./gradlew -q javaToolchains` などで検出を確認する。初回は Maven と Minecraft の配布物の取得にネットワークが必要。プラグイン本体は Java 21 でビルドする。
+Gradle 9.2.1 と JDK 21・25 を用意する。26 系のシンボル解析には JDK 25 を使うため、`JAVA_HOME` と IDE の Gradle JVM を JDK 25 に設定し、`./gradlew -q javaToolchains` などで検出を確認する。初回は Maven と Minecraft の配布物の取得にネットワークが必要。プラグイン本体は Java 21 でビルドする。
 
 Mod プロジェクトには [サンプル](../sample/settings.gradle.kts) と同じ `settings.gradle.kts` を 1 つ置く。`includeBuild` は mc-multiver のルートへの相対パスに変更する。例えば兄弟プロジェクトからは `includeBuild("../mc-multiver")`。別の Gradle プロジェクトとして `sample` を開くときは Gradle 9.2.1 を選択する。
 
@@ -27,6 +27,13 @@ nodes {
     node("1.21.1", Loader.NEOFORGE)
     node("26.4.1", Loader.NEOFORGE)
     active = "26.4.1-neoforge"
+}
+
+renames {
+    since("1.21.11") {
+        method("net.minecraft.resources.ResourceKey#location", "identifier",
+            "()Lnet/minecraft/resources/Identifier;")
+    }
 }
 ```
 
@@ -70,7 +77,42 @@ Gradle を再同期し、IDE のモジュール設定で Java とリソースの
 
 上位ファイルを削除すると下位のファイルに戻る。Java の置換ではパッケージと相対パスを揃える。異なるパスに同じ完全修飾名のクラスを置いても置換しない。active は IDE に公開するルートだけを変え、ビルド時の優先順位は変えない。IDE によっては下位の同名ソースも表示される。
 
-サンプルは `example/Translations.java` を 26.4.1 で差し替え、`assets/hello_multiver/lang/ja_jp.json` は 26.4.1-neoforge で差し替える。置換表、スタブ、互換 API、Mixin・AW/AT の変換、インライン分岐は行わない。
+サンプルは `example/Translations.java` を 26.4.1 で差し替え、`assets/hello_multiver/lang/ja_jp.json` は 26.4.1-neoforge で差し替える。データ生成イベント、登録方法、コンストラクターの引数が異なるため、言語 Provider の差分は名前だけの変換には含めない。
+
+## リネーム置換
+
+共有 Java ソースは宣言したノードのうち最も新しい Minecraft 版の API 名で書く。`active` は基準版を変えない。順序は **共有ソース → ファイルオーバーレイ → リネーム置換 → ノード別コンパイル**。対象版より新しく基準版以下の境界だけを、版番号の数値順で新しい方から適用する。境界に一致するノードではその境界の新名を維持する。
+
+```kotlin
+renames {
+    since("1.21.11") {
+        type("net.minecraft.resources.ResourceLocation", "net.minecraft.resources.Identifier")
+        method("net.minecraft.resources.ResourceKey#location", "identifier",
+            "()Lnet/minecraft/resources/Identifier;")
+        field("net.minecraft.client.resources.sounds.AbstractSoundInstance#location",
+            "identifier", "Lnet/minecraft/resources/Identifier;")
+    }
+}
+```
+
+`type(旧型, 新型)`、`method(新側の宣言型#旧名, 新名, 新側の JVM 記述子)`、`field(新側の宣言型#旧名, 新名, 新側の JVM 記述子)` を使う。型は完全修飾バイナリ名（内部クラスは `$`）。記述子は型消去後で、メソッドの戻り値も含める。例：`(I)Ljava/lang/String;`。オーバーロードを区別するため記述子を省略しない。境界、種別、新側の所有者・名前・記述子が同じ行は最後の指定が勝つ。異なるキーは追加となる。多段変換では次の境界を調べる前に所有者と記述子の参照型も旧名に戻す。
+
+`renameSources` は最新ノードのコンパイルクラスパスと選択済みソースを JDK の `JavacTask` に渡す。アノテーション処理は実行しない。`Trees` が解決した型、フィールド、メソッドの参照に対し、AST の識別子位置だけを編集する。文字列、コメント、ローカル変数、別の所有者、異なる記述子は対象外。旧版でしか成立しないオーバーレイがあるため、解析時の未解決名は推測で置換せず、最終的な型検査は対象ノードのコンパイラで行う。構文エラーや複数の置換先がある静的 import では停止する。後者は所有者を明示して呼び出す。
+
+変換結果は `.multiver/nodes/<ID>/build/generated/renames/java/` に相対パスを保って出力する。元ファイルは書き換えない。適用行のないノードは元の入力を直接コンパイルする。旧版だけをビルドする場合も最新のクラスパスを準備する。IDE には編集用の元ソースを公開するため、旧版を active にすると新名を IDE が解決できない場合がある。宣言や override の改名、パッケージ移動、引数・処理の変更、スタブ、互換 API、Mixin の文字列・AW/AT 変換、インライン分岐は対象外。
+
+### 同梱表と候補の生成
+
+[同梱 TSV](../plugin/src/main/resources/dev/mcmultiver/renames.tsv) は UTF-8、タブ区切りの `since / kind / owner-or-new-type / new-name / new-descriptor / old-name-or-type`。`type` では名前・記述子の列を `-` とする。将来のスタブや文字列ターゲットの処理からも Java ソースを解析せず対応関係を読める。表は型 2 件、メソッド 3 件、フィールド 1 件に限定する。1.21.11 は Identifier と ResourceKey・音声関連、26.1 は GuiGraphicsExtractor が対象。
+
+[NeoForge 1.21.11](https://docs.neoforged.net/primer/docs/1.21.11/) と [26.1](https://docs.neoforged.net/primer/docs/26.1/) の移行ガイドから境界と旧名・新名を確認し、[候補一覧](../scripts/rename_hints.txt) に記入する。26.4.1 の [公式配布情報](https://piston-meta.mojang.com/v1/packages/2e78ccd27d8b41f8450ba452a9d47689ee544578/26.4.1.json) には 1.21.1 と同じ `client_mappings` がなく、ガイドの短い名前だけでは宣言型や引数変更を一意に決められない。`Screen.render` と `extractRenderState` は引数が異なるため含めない。
+
+```sh
+./gradlew -p sample build
+python scripts/rename_candidates.py sample/.multiver/nodes/1.21.1-neoforge/build/moddev/artifacts/neoforge-21.1.269.jar sample/.multiver/nodes/26.4.1-neoforge/build/moddev/artifacts/minecraft-patched-26.4.1.7-beta.jar scripts/rename_hints.txt > candidates.tsv
+```
+
+JDK 25 の `javap` を PATH に置くか `--javap` で指定する。型の入れ替わりと、公開・保護メンバーの static 有無、型対応を適用した記述子を照合する。一意の対応がない候補があれば非ゼロで終了する。出力は候補であり、意味の一致と中間版の境界をレビューしてから同梱表に反映する。ビルド中の自動取得や自動採用は行わない。
 
 ## ノード別 datagen
 

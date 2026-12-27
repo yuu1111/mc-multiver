@@ -3,10 +3,12 @@ package dev.mcmultiver;
 import static java.nio.file.Files.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import org.gradle.api.file.SourceDirectorySet;
 import org.gradle.testfixtures.ProjectBuilder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -20,24 +22,45 @@ class OverlayTest {
         writeString(file, value);
     }
 
-    @Test void sharedDirectoriesKeepSiblingsAndResolveEachPathIndependently() throws IOException {
+    private SourceDirectorySet sources() {
         var nodes = new Nodes();
         nodes.node("1.21.1", Loader.NEOFORGE);
-        var target = nodes.targets.get("1.21.1-neoforge");
         var files = ProjectBuilder.builder().build().getObjects().sourceDirectorySet("java", "sources");
-        new Overlay(src.toFile(), target).apply(files, "java");
-        String name = "/java/example/A.java";
-        write("main/java/example/B.java", "sibling");
-        write("nodes/26.4.1-neoforge" + name, "other node");
-        var layers = List.of("main", "loaders/neoforge", "versions/1.21.1", "nodes/1.21.1-neoforge");
-        for (String layer : layers) {
-            write(layer + name, layer);
-            var selected = new ArrayList<String>();
-            for (var file : files) selected.add(readString(file.toPath()));
-            assertEquals(2, selected.size());
-            assertTrue(selected.containsAll(List.of(layer, "sibling")));
+        new Overlay(src.toFile(), nodes.targets.get("1.21.1-neoforge")).apply(files, "java");
+        return files;
+    }
+
+    private File file(String name) { return src.resolve(name).toFile(); }
+
+    @Test void moreSpecificLayersWinAtTheSamePath() throws IOException {
+        var files = sources();
+        for (String layer : List.of("main", "loaders/neoforge", "versions/1.21.1", "nodes/1.21.1-neoforge")) {
+            String path = layer + "/java/example/A.java";
+            write(path, layer);
+            assertEquals(Set.of(file(path)), files.getFiles(), layer);
         }
-        delete(src.resolve("nodes/1.21.1-neoforge" + name));
-        assertTrue(files.contains(src.resolve("versions/1.21.1" + name).toFile()));
+    }
+
+    @Test void replacingOneFilePreservesItsSiblings() throws IOException {
+        write("main/java/example/A.java", "a");
+        write("main/java/example/B.java", "b");
+        write("versions/1.21.1/java/example/A.java", "new");
+        assertEquals(Set.of(file("main/java/example/B.java"), file("versions/1.21.1/java/example/A.java")),
+                sources().getFiles());
+    }
+
+    @Test void otherNodesAreIsolated() throws IOException {
+        write("nodes/26.4.1-neoforge/java/Other.java", "unrelated");
+        assertTrue(sources().isEmpty());
+    }
+
+    @Test void removingAnOverrideRevealsTheLowerLayer() throws IOException {
+        var files = sources();
+        String path = "nodes/1.21.1-neoforge/java/A.java";
+        write("main/java/A.java", "fallback");
+        write(path, "override");
+        assertEquals(file(path), files.getSingleFile());
+        delete(src.resolve(path));
+        assertEquals(file("main/java/A.java"), files.getSingleFile());
     }
 }

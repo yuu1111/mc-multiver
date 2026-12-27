@@ -24,10 +24,12 @@ public final class MultiverPlugin implements Plugin<Settings> {
     @Override public void apply(Settings settings) {
         var nodes = new Nodes();
         settings.getExtensions().add("nodes", nodes);
-        settings.getGradle().settingsEvaluated(s -> generate(s, nodes));
+        var renames = new Renames();
+        settings.getExtensions().add("renames", renames);
+        settings.getGradle().settingsEvaluated(s -> generate(s, nodes, renames));
     }
 
-    private void generate(Settings settings, Nodes nodes) {
+    private void generate(Settings settings, Nodes nodes, Renames renames) {
         Path local = settings.getSettingsDir().toPath().resolve(".multiver");
         Path state = local.resolve("active");
         String request = settings.getProviders().gradleProperty("multiver.active").getOrNull();
@@ -44,6 +46,8 @@ public final class MultiverPlugin implements Plugin<Settings> {
             throw new GradleException("Cannot prepare " + local, ex);
         }
 
+        var latest = nodes.targets.values().stream().max(java.util.Comparator.comparing(
+                n -> Renames.Version.parse(n.minecraft()))).orElseThrow();
         settings.getGradle().beforeProject(project -> {
             if (project == project.getRootProject()) {
                 project.getTasks().register("switchNode", task -> task.doLast(t -> {
@@ -59,12 +63,14 @@ public final class MultiverPlugin implements Plugin<Settings> {
                         t.getLogger().lifecycle("Active node: {}", selected)));
             } else if (project.getParent() == project.getRootProject()) {
                 var target = nodes.targets.get(project.getName());
-                if (target != null) configure(project, target, selected.equals(target.id()), nodes.getModId());
+                if (target != null) configure(project, target, selected.equals(target.id()), nodes.getModId(),
+                        latest, renames.rows(target.minecraft(), latest.minecraft()));
             }
         });
     }
 
-    private void configure(Project project, Nodes.Target target, boolean active, String modId) {
+    private void configure(Project project, Nodes.Target target, boolean active, String modId,
+                           Nodes.Target latest, List<String> rows) {
         project.getPluginManager().apply("java");
         project.getPluginManager().apply("net.neoforged.moddev");
         project.getRepositories().mavenCentral();
@@ -76,20 +82,33 @@ public final class MultiverPlugin implements Plugin<Settings> {
         var root = project.getRootProject();
         var overlay = new Overlay(root.file("src"), target);
         var main = java.getSourceSets().getByName("main");
+        var sources = active ? main.getJava()
+                : project.getObjects().sourceDirectorySet("overlayJava", "Overlay Java");
+        overlay.apply(sources, "java");
+        sources.include("**/*.java");
         if (active) {
-            overlay.apply(main.getJava(), "java");
             overlay.apply(main.getResources(), "resources");
         } else {
             // IDE importers cannot assign the same source root to multiple modules.
             main.getJava().setSrcDirs(List.of());
             main.getResources().setSrcDirs(List.of());
-            var sources = project.getObjects().sourceDirectorySet("overlayJava", "Overlay Java");
             var resources = project.getObjects().sourceDirectorySet("overlayResources", "Overlay resources");
-            overlay.apply(sources, "java");
-            sources.include("**/*.java");
             overlay.apply(resources, "resources");
-            project.getTasks().named("compileJava", JavaCompile.class, task -> task.source(sources));
             project.getTasks().named("processResources", ProcessResources.class, task -> task.from(resources));
+        }
+        if (!rows.isEmpty()) {
+            var reference = root.project(":" + latest.id());
+            var transform = project.getTasks().register("renameSources", RenameSources.class, task -> {
+                task.getSources().from(sources);
+                task.getRows().set(rows);
+                task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/renames/java"));
+                task.getReferenceClasspath().from(reference.getExtensions().getByType(JavaPluginExtension.class)
+                        .getSourceSets().getByName("main").getCompileClasspath());
+            });
+            project.getTasks().named("compileJava", JavaCompile.class, task ->
+                    task.setSource(transform.flatMap(RenameSources::getOutput)));
+        } else if (!active) {
+            project.getTasks().named("compileJava", JavaCompile.class, task -> task.source(sources));
         }
         if (modId != null) {
             neo.getMods().create(modId, mod -> mod.sourceSet(main));

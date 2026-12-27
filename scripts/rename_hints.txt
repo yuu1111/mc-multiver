@@ -1,0 +1,6 @@
+1.21.11 net.minecraft.resources.ResourceLocation net.minecraft.resources.Identifier
+1.21.11 net.minecraft.resources.ResourceKey#location identifier
+1.21.11 net.minecraft.client.resources.sounds.SoundInstance#getLocation getIdentifier
+1.21.11 net.minecraft.client.resources.sounds.AbstractSoundInstance#getLocation getIdentifier
+1.21.11 net.minecraft.client.resources.sounds.AbstractSoundInstance#location identifier
+26.1 net.minecraft.client.gui.GuiGraphics net.minecraft.client.gui.GuiGraphicsExtractor

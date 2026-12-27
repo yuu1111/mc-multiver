@@ -1,0 +1,7 @@
+# since	kind	owner-or-new-type	new-name	new-descriptor	old-name-or-type
+1.21.11	type	net.minecraft.resources.Identifier	-	-	net.minecraft.resources.ResourceLocation
+1.21.11	method	net.minecraft.resources.ResourceKey	identifier	()Lnet/minecraft/resources/Identifier;	location
+1.21.11	method	net.minecraft.client.resources.sounds.SoundInstance	getIdentifier	()Lnet/minecraft/resources/Identifier;	getLocation
+1.21.11	method	net.minecraft.client.resources.sounds.AbstractSoundInstance	getIdentifier	()Lnet/minecraft/resources/Identifier;	getLocation
+1.21.11	field	net.minecraft.client.resources.sounds.AbstractSoundInstance	identifier	Lnet/minecraft/resources/Identifier;	location
+26.1	type	net.minecraft.client.gui.GuiGraphicsExtractor	-	-	net.minecraft.client.gui.GuiGraphics

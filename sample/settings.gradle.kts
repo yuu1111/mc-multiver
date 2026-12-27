@@ -17,3 +17,10 @@ nodes {
     node("26.4.1", Loader.NEOFORGE)
     active = "26.4.1-neoforge"
 }
+
+renames {
+    since("1.21.11") {
+        method("net.minecraft.resources.ResourceKey#location", "identifier",
+            "()Lnet/minecraft/resources/Identifier;")
+    }
+}

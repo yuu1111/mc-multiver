@@ -1,5 +1,7 @@
 package example;
 
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 
@@ -12,6 +14,8 @@ public final class Hello {
 
     public Hello(IEventBus bus) {
         bus.addListener(Translations::generate);
-        System.getLogger("hello_multiver").log(System.Logger.Level.INFO, "Hello from mc-multiver");
+        var key = ResourceKey.createRegistryKey(Identifier.parse("hello_multiver:example"));
+        Identifier id = key.identifier();
+        System.getLogger("hello_multiver").log(System.Logger.Level.INFO, "Hello from " + id);
     }
 }
