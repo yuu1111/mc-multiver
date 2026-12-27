@@ -1,0 +1,18 @@
+import dev.mcmultiver.Loader
+
+pluginManagement {
+    includeBuild("..")
+    repositories {
+        gradlePluginPortal()
+        maven("https://maven.neoforged.net/releases")
+    }
+}
+
+plugins { id("dev.mcmultiver") }
+
+rootProject.name = "hello-multiver"
+nodes {
+    node("1.21.1", Loader.NEOFORGE)
+    node("26.4.1", Loader.NEOFORGE)
+    active = "26.4.1-neoforge"
+}
