@@ -10,6 +10,7 @@ import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.FileSystemOperations;
 import org.gradle.api.provider.ListProperty;
+import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.*;
 import org.gradle.work.DisableCachingByDefault;
 
@@ -18,6 +19,8 @@ public abstract class RenameSources extends DefaultTask {
     @InputFiles @PathSensitive(PathSensitivity.RELATIVE)
     public abstract ConfigurableFileCollection getSources();
     @Classpath public abstract ConfigurableFileCollection getReferenceClasspath();
+    @Classpath public abstract ConfigurableFileCollection getTargetClasspath();
+    @Input public abstract Property<String> getMinecraft();
     @Input public abstract ListProperty<String> getRows();
     @Input public String getJdk() { return Runtime.version().toString(); }
     @OutputDirectory public abstract DirectoryProperty getOutput();
@@ -36,10 +39,21 @@ public abstract class RenameSources extends DefaultTask {
         Files.createDirectories(output);
         if (paths.isEmpty()) return;
         var files = paths.keySet().stream().map(Path::toFile).toList();
-        var results = SymbolRewriter.rewrite(files, getReferenceClasspath().getFiles(), getRows().get());
+        var headers = getTemporaryDir().toPath().resolve("headers");
+        getFiles().delete(spec -> spec.delete(headers));
+        Files.createDirectories(headers);
+        var latest = getReferenceClasspath().getFiles();
+        var rows = getRows().get();
+        var selected = InlineBranches.select(files, getMinecraft().get(), getTargetClasspath().getFiles(),
+                latest, rows, headers);
         for (var entry : paths.entrySet()) {
             Files.createDirectories(entry.getValue().getParent());
-            Files.writeString(entry.getValue(), results.get(entry.getKey()));
+            Files.writeString(entry.getValue(), selected.get(entry.getKey()));
+        }
+        if (!rows.isEmpty()) {
+            var inputs = paths.values().stream().map(Path::toFile).toList();
+            var results = SymbolRewriter.rewrite(inputs, latest, rows);
+            for (var entry : results.entrySet()) Files.writeString(entry.getKey(), entry.getValue());
         }
     }
 }
