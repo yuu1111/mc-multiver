@@ -13,6 +13,7 @@ java.toolchain.languageVersion.set(JavaLanguageVersion.of(21))
 
 dependencies {
     implementation("net.neoforged:moddev-gradle:2.0.152")
+    implementation("org.ow2.asm:asm-tree:9.8")
     testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3")
 }

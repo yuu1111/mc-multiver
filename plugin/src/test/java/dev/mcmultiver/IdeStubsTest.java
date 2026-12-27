@@ -1,0 +1,60 @@
+package dev.mcmultiver;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class IdeStubsTest {
+    @TempDir Path temp;
+
+    private Path compile(String dir, String source, String... options) throws IOException {
+        var output = Files.createDirectories(temp.resolve(dir));
+        var file = Files.writeString(output.resolve("Api.java"), source);
+        var arguments = new java.util.ArrayList<>(List.of(options));
+        arguments.addAll(List.of("-d", output.toString(), file.toString()));
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null, arguments.toArray(String[]::new)));
+        return output;
+    }
+
+    @Test void inheritedGenericsAndBothVersionsOfMembersResolveTogether() throws IOException {
+        var old = compile("old", "package api; public class Api<T> { public T oldName; public int f(int i){return i;} }");
+        var latest = compile("latest", """
+                package api;
+                class Parent<T> { protected T inherited; }
+                public class Api<T> extends Parent<T> {
+                    public T newName;
+                    public T f(String s) { return newName; }
+                }
+                """);
+        var rules = new Renames();
+        rules.since("26.1", b -> b.field("api.Api#oldName", "newName", "Ljava/lang/Object;"));
+        var output = temp.resolve("headers");
+        IdeStubs.write(output, List.of(latest.toFile()), List.of(old.toFile()), rules.rows("1.21.1", "26.4.1"));
+        compile("caller", """
+                package use;
+                class Use extends api.Api<String> {
+                    String a = newName, b = oldName, c = inherited, d = f("x");
+                    int n = f(1);
+                }
+                """, "-classpath", output.toString());
+    }
+
+    @Test void wrongDescriptorOrAnExistingMemberDoesNotShadowTheRealClass() throws IOException {
+        var old = compile("old", "package api; public class Api { public int x; }");
+        var latest = compile("latest", "package api; public class Api { public int x; public int get(){return 0;} }");
+        var rules = new Renames();
+        rules.since("26.1", b -> {
+            b.method("api.Api#old", "get", "()J");
+            b.field("api.Api#oldField", "x", "I");
+        });
+        var output = temp.resolve("headers");
+        IdeStubs.write(output, List.of(latest.toFile()), List.of(old.toFile()), rules.rows("1.21.1", "26.4.1"));
+        assertFalse(Files.exists(output.resolve("api/Api.class")));
+    }
+}

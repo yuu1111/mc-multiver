@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.LinkedHashMap;
 import net.neoforged.moddevgradle.dsl.NeoForgeExtension;
 import org.gradle.api.GradleException;
 import org.gradle.api.Plugin;
@@ -19,6 +20,7 @@ import org.gradle.api.tasks.compile.JavaCompile;
 import org.gradle.jvm.toolchain.JavaLanguageVersion;
 import org.gradle.jvm.toolchain.JavaToolchainService;
 import org.gradle.language.jvm.tasks.ProcessResources;
+import org.gradle.plugins.ide.idea.model.IdeaModel;
 
 public final class MultiverPlugin implements Plugin<Settings> {
     @Override public void apply(Settings settings) {
@@ -82,7 +84,8 @@ public final class MultiverPlugin implements Plugin<Settings> {
         var root = project.getRootProject();
         var overlay = new Overlay(root.file("src"), target);
         var main = java.getSourceSets().getByName("main");
-        var sources = active ? main.getJava()
+        var ide = active && !rows.isEmpty() ? java.getSourceSets().create("multiverIde") : null;
+        var sources = ide != null ? ide.getJava() : active ? main.getJava()
                 : project.getObjects().sourceDirectorySet("overlayJava", "Overlay Java");
         overlay.apply(sources, "java");
         sources.include("**/*.java");
@@ -98,12 +101,37 @@ public final class MultiverPlugin implements Plugin<Settings> {
         }
         if (!rows.isEmpty()) {
             var reference = root.project(":" + latest.id());
+            var latestClasspath = project.files(project.provider(() -> reference.getExtensions()
+                    .getByType(JavaPluginExtension.class).getSourceSets().getByName("main").getCompileClasspath()));
+            if (active) {
+                var stubs = project.getTasks().register("generateIdeStubs", IdeStubs.class, task -> {
+                    task.getRows().set(rows);
+                    task.getLatest().from(latestClasspath);
+                    task.getTarget().from(main.getCompileClasspath());
+                    task.getOutput().set(project.getLayout().getBuildDirectory().dir("ide/multiver-stubs"));
+                });
+                neo.ideSyncTask(stubs);
+                root.getTasks().named("switchNode", task -> task.dependsOn(stubs));
+                main.getJava().setSrcDirs(List.of());
+                var headers = project.files(stubs.flatMap(IdeStubs::getOutput));
+                ide.setCompileClasspath(headers.plus(main.getCompileClasspath()));
+                project.getDependencies().add(ide.getCompileOnlyConfigurationName(), headers);
+                project.getConfigurations().getByName(ide.getCompileClasspathConfigurationName())
+                        .extendsFrom(project.getConfigurations().getByName(main.getCompileClasspathConfigurationName()));
+                project.getPluginManager().apply("idea");
+                var module = project.getExtensions().getByType(IdeaModel.class).getModule();
+                module.setSourceDirs(sources.getSrcDirs());
+                // Ordinary scope dependencies follow Minecraft and would hide merged owners.
+                var libraries = new LinkedHashMap<String, Iterable<File>>();
+                if (module.getSingleEntryLibraries() != null) libraries.putAll(module.getSingleEntryLibraries());
+                libraries.put("PROVIDED", headers.plus(project.files(libraries.getOrDefault("PROVIDED", List.of()))));
+                module.setSingleEntryLibraries(libraries);
+            }
             var transform = project.getTasks().register("renameSources", RenameSources.class, task -> {
                 task.getSources().from(sources);
                 task.getRows().set(rows);
                 task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/renames/java"));
-                task.getReferenceClasspath().from(reference.getExtensions().getByType(JavaPluginExtension.class)
-                        .getSourceSets().getByName("main").getCompileClasspath());
+                task.getReferenceClasspath().from(latestClasspath);
             });
             project.getTasks().named("compileJava", JavaCompile.class, task ->
                     task.setSource(transform.flatMap(RenameSources::getOutput)));
@@ -130,29 +158,36 @@ public final class MultiverPlugin implements Plugin<Settings> {
 
     private void configureDatagen(Project project, Nodes.Target target, String modId,
                                   NeoForgeExtension neo, JavaPluginExtension java) {
-        var output = project.getLayout().getBuildDirectory().dir("generated/datagen");
-        neo.getRuns().create("data", run -> {
-            run.getType().set(target.dataType());
-            run.getGameDirectory().set(project.getLayout().getBuildDirectory().dir("run/datagen"));
-            run.getProgramArguments().addAll("--mod", modId, "--all", "--output",
-                    output.get().getAsFile().getAbsolutePath());
+        var data = project.getTasks().register("datagen", task -> {
+            task.setGroup("mc-multiver");
+            task.setDescription("Generate resources for " + target.id());
         });
         var launcher = project.getExtensions().getByType(JavaToolchainService.class)
                 .launcherFor(java.getToolchain());
-        project.getTasks().withType(JavaExec.class).configureEach(task -> {
-            if (task.getName().equals("runData")) task.getJavaLauncher().set(launcher);
-        });
-        project.getTasks().register("datagen", task -> {
-            task.setGroup("mc-multiver");
-            task.setDescription("Generate resources for " + target.id());
-            task.dependsOn("runData");
-        });
-        project.getTasks().named("jar", Jar.class, task -> {
-            task.mustRunAfter("runData");
-            task.from(output, spec -> {
-                spec.exclude(".cache/**");
-                spec.setDuplicatesStrategy(DuplicatesStrategy.FAIL);
+        var types = target.dataType().equals("clientData") ? List.of("clientData", "serverData")
+                : List.of(target.dataType());
+        for (String type : types) {
+            boolean server = type.equals("serverData");
+            String directory = server ? "serverData" : "datagen";
+            String taskName = server ? "runServerData" : "runData";
+            var output = project.getLayout().getBuildDirectory().dir("generated/" + directory);
+            neo.getRuns().create(server ? "serverData" : "data", run -> {
+                run.getType().set(type);
+                run.getGameDirectory().set(project.getLayout().getBuildDirectory().dir("run/" + directory));
+                run.getProgramArguments().addAll("--mod", modId, "--all", "--output",
+                        output.get().getAsFile().getAbsolutePath());
             });
-        });
+            project.getTasks().withType(JavaExec.class).configureEach(task -> {
+                if (task.getName().equals(taskName)) task.getJavaLauncher().set(launcher);
+            });
+            data.configure(task -> task.dependsOn(taskName));
+            project.getTasks().named("jar", Jar.class, task -> {
+                task.mustRunAfter(taskName);
+                task.from(output, spec -> {
+                    spec.exclude(".cache/**");
+                    spec.setDuplicatesStrategy(DuplicatesStrategy.FAIL);
+                });
+            });
+        }
     }
 }

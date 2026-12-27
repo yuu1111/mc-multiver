@@ -1,6 +1,6 @@
 # mc-multiver 仕様
 
-1 つの Java ソースツリーを Minecraft バージョンとローダーの組（ノード）ごとにコンパイルする Gradle Settings プラグイン。ソースに条件付きコメントを入れず、切替でもソースを生成・書き換えない。ライセンスは MIT。
+1 つの Java ソースツリーを Minecraft バージョンとローダーの組（ノード）ごとにコンパイルする Gradle Settings プラグイン。ソースに条件付きコメントを入れず、切替では編集用のソースを書き換えない。ライセンスは MIT。
 
 ## 導入
 
@@ -75,7 +75,7 @@ Gradle を再同期し、IDE のモジュール設定で Java とリソースの
 3. `src/loaders/<小文字のローダー>/`（例：`src/loaders/neoforge/`）
 4. `src/main/`
 
-上位ファイルを削除すると下位のファイルに戻る。Java の置換ではパッケージと相対パスを揃える。異なるパスに同じ完全修飾名のクラスを置いても置換しない。active は IDE に公開するルートだけを変え、ビルド時の優先順位は変えない。IDE によっては下位の同名ソースも表示される。
+上位ファイルを削除すると下位のファイルに戻る。Java の置換ではパッケージと相対パスを揃える。異なるパスに同じ完全修飾名のクラスを置いても置換しない。active は IDE に公開するルートとスタブの有無を変えるが、ビルド時の優先順位は変えない。IDE によっては下位の同名ソースも表示される。
 
 サンプルは `example/Translations.java` を 26.4.1 で差し替え、`assets/hello_multiver/lang/ja_jp.json` は 26.4.1-neoforge で差し替える。データ生成イベント、登録方法、コンストラクターの引数が異なるため、言語 Provider の差分は名前だけの変換には含めない。
 
@@ -99,11 +99,11 @@ renames {
 
 `renameSources` は最新ノードのコンパイルクラスパスと選択済みソースを JDK の `JavacTask` に渡す。アノテーション処理は実行しない。`Trees` が解決した型、フィールド、メソッドの参照に対し、AST の識別子位置だけを編集する。文字列、コメント、ローカル変数、別の所有者、異なる記述子は対象外。旧版でしか成立しないオーバーレイがあるため、解析時の未解決名は推測で置換せず、最終的な型検査は対象ノードのコンパイラで行う。構文エラーや複数の置換先がある静的 import では停止する。後者は所有者を明示して呼び出す。
 
-変換結果は `.multiver/nodes/<ID>/build/generated/renames/java/` に相対パスを保って出力する。元ファイルは書き換えない。適用行のないノードは元の入力を直接コンパイルする。旧版だけをビルドする場合も最新のクラスパスを準備する。IDE には編集用の元ソースを公開するため、旧版を active にすると新名を IDE が解決できない場合がある。宣言や override の改名、パッケージ移動、引数・処理の変更、スタブ、互換 API、Mixin の文字列・AW/AT 変換、インライン分岐は対象外。
+変換結果は `.multiver/nodes/<ID>/build/generated/renames/java/` に相対パスを保って出力する。元ファイルは書き換えない。適用行のないノードは元の入力を直接コンパイルする。旧版だけをビルドする場合も最新のクラスパスを準備する。IDE には編集用の元ソースを公開する。メソッド宣言・override の改名とパッケージ移動は互換 API の検討時に扱う。引数・処理の変更、互換 API、Mixin の文字列・AW/AT 変換、インライン分岐は対象外。
 
 ### 同梱表と候補の生成
 
-[同梱 TSV](../plugin/src/main/resources/dev/mcmultiver/renames.tsv) は UTF-8、タブ区切りの `since / kind / owner-or-new-type / new-name / new-descriptor / old-name-or-type`。`type` では名前・記述子の列を `-` とする。将来のスタブや文字列ターゲットの処理からも Java ソースを解析せず対応関係を読める。表は型 2 件、メソッド 3 件、フィールド 1 件に限定する。1.21.11 は Identifier と ResourceKey・音声関連、26.1 は GuiGraphicsExtractor が対象。
+[同梱 TSV](../plugin/src/main/resources/dev/mcmultiver/renames.tsv) は UTF-8、タブ区切りの `since / kind / owner-or-new-type / new-name / new-descriptor / old-name-or-type`。`type` では名前・記述子の列を `-` とする。IDE 用スタブの生成や将来の文字列ターゲットの処理からも Java ソースを解析せず対応関係を読める。表は型 2 件、メソッド 3 件、フィールド 1 件に限定する。1.21.11 は Identifier と ResourceKey・音声関連、26.1 は GuiGraphicsExtractor が対象。
 
 [NeoForge 1.21.11](https://docs.neoforged.net/primer/docs/1.21.11/) と [26.1](https://docs.neoforged.net/primer/docs/26.1/) の移行ガイドから境界と旧名・新名を確認し、[候補一覧](../scripts/rename_hints.txt) に記入する。26.4.1 の [公式配布情報](https://piston-meta.mojang.com/v1/packages/2e78ccd27d8b41f8450ba452a9d47689ee544578/26.4.1.json) には 1.21.1 と同じ `client_mappings` がなく、ガイドの短い名前だけでは宣言型や引数変更を一意に決められない。`Screen.render` と `extractRenderState` は引数が異なるため含めない。
 
@@ -114,19 +114,44 @@ python scripts/rename_candidates.py sample/.multiver/nodes/1.21.1-neoforge/build
 
 JDK 25 の `javap` を PATH に置くか `--javap` で指定する。型の入れ替わりと、公開・保護メンバーの static 有無、型対応を適用した記述子を照合する。一意の対応がない候補があれば非ゼロで終了する。出力は候補であり、意味の一致と中間版の境界をレビューしてから同梱表に反映する。ビルド中の自動取得や自動採用は行わない。
 
+## 旧版を編集するときの IDE 用スタブ
+
+置換が必要なノードを選択すると、編集用の Java ルートを `multiverIde` ソースセットに割り当てる。`switchNode` は選択の保存前に `generateIdeStubs` を実行する。ModDevGradle の IDE 同期タスクにも登録する。同期タスクを実行しないクライアントや `clean` 後は、次のように明示的に生成してから Gradle を再読込する。
+
+```sh
+./gradlew -p sample switchNode '-Pmultiver.active=1.21.1-neoforge'
+./gradlew -p sample :1.21.1-neoforge:generateIdeStubs
+./gradlew -p sample :1.21.1-neoforge:compileMultiverIdeJava
+```
+
+最後のコマンドは置換前のソースを IDE 用クラスパスで検査する任意のタスク。実際の `build` はこの検査に依存しない。`.multiver/nodes/<ID>/build/ide/multiver-stubs/` のクラス群は `multiverIde` のコンパイル専用で、Gradle の IDEA モデルでは `PROVIDED` として旧版 JAR より先に置く。`main` のコンパイル、リネーム解析、実行、datagen、Mod JAR にスタブや IDE 検査の出力は含めない。
+
+### 生成と合併
+
+同梱 TSV に利用者の指定を反映し、対象版と基準版の間の行だけを使う。ASM で両ノードのクラスパスから実クラスを読み、最新側に存在して旧側にない型、または名前と JVM 記述子が一致するメンバーが旧側にない宣言型を選ぶ。最新側の継承、インターフェース、アクセス修飾子、ジェネリック署名、例外宣言などを保つ。旧側にない親型や内部クラスも補う。元のメソッド本体は読み込まず、具象メソッドは実行すると例外になる Java 21 形式のヘッダーを作る。
+
+同じ完全修飾名のクラスを 2 つ並べてもメンバーは合併されない。そこで最新の宣言に、旧版固有の非 private・非 synthetic のメソッドとフィールドを加える。型消去後の名前と引数が同じメソッド、同名フィールドは最新側を優先する。戻り値だけの違いを別のオーバーロードとして表現できないためである。新旧両方の型を引数に取る候補があると IDE の解決結果が実物と異なることがある。例えば `ResourceKey.createRegistryKey(null)` は各版単独ではコンパイルできるが、合併時は `Identifier` と `ResourceLocation` のどちらも選べず曖昧になる。型のある式を使えばこの競合は起きない。実際の対象版での可否は通常の `compileJava` で確認する。
+
+スタブはリネーム対象の API を編集するためのもので、最新の全 API を再現しない。旧版にない任意の引数型や戻り値型まで再帰的に生成するわけではない。最新側で実宣言が見つからない場合は推測で追加しない。
+
+### IDE モデルの確認
+
+旧版選択後、Gradle Tooling API の `IdeaProject` で旧版モジュールのソースルートと `IdeaSingleEntryLibraryDependency` を取得する。`COMPILE` と `PROVIDED` を列挙順のまま使い、サンプルの共通ソースと、`GuiGraphicsExtractor.guiWidth()`、`ResourceKey<?>` の `identifier()` と `location()` を呼ぶ検査用コードを `javac --release 21 -proc:none` でコンパイルする。最新ノードの実 JAR を検査に足したり、検査側で依存順を変えたりしない。
+
 ## ノード別 datagen
 
-`nodes` で Mod 登録と同じ `modId` を指定すると各ノードに `datagen` を登録する。未指定なら通常のビルドだけを構成する。NeoForge のデータ生成を ModDevGradle の `runData` で実行し、ノードの Java toolchain から起動 JVM を選ぶ。1.21.1 は `data`、26.4.1 は `clientData` を使う。26.4.1 の独立した `serverData` は対象外。
+`nodes` で Mod 登録と同じ `modId` を指定すると各ノードに `datagen` を登録する。未指定なら通常のビルドだけを構成する。ModDevGradle の各起動にはノードの Java toolchain を使う。1.21.1 は `runData`（`data`、Java 21）、26.4.1 は `runData`（`clientData`）と `runServerData`（`serverData`）を別々の Java 25 プロセスで実行する。26.4.1 の `datagen` は両方を起動する。
 
 ```sh
 ./gradlew -p sample :1.21.1-neoforge:datagen
+./gradlew -p sample :26.4.1-neoforge:runServerData
 ./gradlew -p sample :26.4.1-neoforge:datagen
 ./gradlew -p sample datagen build
 ```
 
-最後のコマンドは両ノードで生成し、それぞれの JAR に収録する。作業場所は `.multiver/nodes/<ID>/build/run/datagen/`、出力先は同じノードの `build/generated/datagen/`。`.cache/` は収録せず、手書きのリソースと生成物が同じパスならビルドを失敗させる。通常の `build` は生成処理を起動せず、すでに存在する生成物を使う。Provider を変更した場合は再生成する。`clean` で生成物も削除される。
+最後のコマンドは両ノードで生成し、それぞれの JAR に収録する。`.multiver/nodes/<ID>/build/` の下で `runData` は `run/datagen/` と `generated/datagen/`、`runServerData` は `run/serverData/` と `generated/serverData/` を作業場所と出力先に使う。生成キャッシュを共有しない。`.cache/` は収録せず、手書きのリソースと生成物が同じパスならビルドを失敗させる。通常の `build` は生成処理を起動せず、すでに存在する生成物を使う。Provider を変更した場合は再生成する。`clean` で生成物も削除される。
 
-検証では `--info` の daemon PID・起動コマンドと、サンプルの生成イベントで出力する `hello_multiver datagen` の PID・Java 版・Java ホームを照合する。両ノードの出力と JAR の `assets/hello_multiver/lang/en_us.json` に対象の Minecraft 版だけが含まれることを確認する。
+検証では `--info` の daemon PID・起動コマンドと、サンプルの生成イベントで出力する `hello_multiver datagen` の PID・Java 版・Java ホームを照合する。両ノードの出力と JAR の `assets/hello_multiver/lang/en_us.json` に対象の Minecraft 版だけが含まれることを確認する。サンプルの `GatherDataEvent.Server` が出力する `data/hello_multiver/recipe/sticks_from_bamboo.json` は 26.4.1 の JAR だけに収録され、出力ファイルと一致することを確認する。
 
 ## 単一ビルドの合格条件
 
