@@ -12,9 +12,9 @@ final class Overlay {
     private final List<File> layers;
 
     Overlay(File src, NodeTarget target) {
-        layers = List.of(new File(src, "nodes/" + target.id()),
-                new File(src, "versions/" + target.minecraft()),
-                new File(src, "loaders/" + target.loader().name().toLowerCase(Locale.ROOT)),
+        layers = List.of(new File(src, "node/" + target.id()),
+                new File(src, "version/" + target.minecraft()),
+                new File(src, "loader/" + target.loader().name().toLowerCase(Locale.ROOT)),
                 new File(src, "main"));
     }
 

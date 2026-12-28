@@ -46,23 +46,23 @@ nodes {
     node("1.21.1", Loader.FABRIC)
     node("26.4.1", Loader.FABRIC)
     active = "26.4.1-neoforge"
-    compat("example.LoaderInfo") {
-        bind("1.21.1", Loader.NEOFORGE, "example.NeoForgeInfo")
-        bind("26.4.1", Loader.NEOFORGE, "example.NeoForgeInfo")
-        bind("1.21.1", Loader.FABRIC, "example.FabricInfo")
-        bind("26.4.1", Loader.FABRIC, "example.FabricInfo")
+    compat("example.platform.LoaderInfo") {
+        bind("1.21.1", Loader.NEOFORGE, "example.platform.NeoForgeInfo")
+        bind("26.4.1", Loader.NEOFORGE, "example.platform.NeoForgeInfo")
+        bind("1.21.1", Loader.FABRIC, "example.platform.FabricInfo")
+        bind("26.4.1", Loader.FABRIC, "example.platform.FabricInfo")
     }
-    compat("example.GreetingScreen") {
-        bind("1.21.1", Loader.FABRIC, "example.LegacyGreetingScreen")
-        bind("26.4.1", Loader.FABRIC, "example.ClientGreetingScreen")
-        bind("1.21.1", Loader.NEOFORGE, "example.LegacyGreetingScreen")
-        bind("26.4.1", Loader.NEOFORGE, "example.ClientGreetingScreen")
+    compat("example.client.screen.GreetingScreen") {
+        bind("1.21.1", Loader.FABRIC, "example.client.screen.LegacyGreetingScreen")
+        bind("26.4.1", Loader.FABRIC, "example.client.screen.ClientGreetingScreen")
+        bind("1.21.1", Loader.NEOFORGE, "example.client.screen.LegacyGreetingScreen")
+        bind("26.4.1", Loader.NEOFORGE, "example.client.screen.ClientGreetingScreen")
     }
-    compat("example.Translations") {
-        bind("1.21.1", Loader.FABRIC, "example.FabricTranslations")
-        bind("26.4.1", Loader.FABRIC, "example.FabricTranslations")
-        bind("1.21.1", Loader.NEOFORGE, "example.LegacyTranslations")
-        bind("26.4.1", Loader.NEOFORGE, "example.ClientTranslations")
+    compat("example.datagen.lang.Translations") {
+        bind("1.21.1", Loader.FABRIC, "example.datagen.lang.FabricTranslations")
+        bind("26.4.1", Loader.FABRIC, "example.datagen.lang.FabricTranslations")
+        bind("1.21.1", Loader.NEOFORGE, "example.datagen.lang.LegacyTranslations")
+        bind("26.4.1", Loader.NEOFORGE, "example.datagen.lang.ClientTranslations")
     }
 }
 
@@ -89,7 +89,7 @@ renames {
 
 ID は `<Minecraft版>-<小文字のローダー>`。設定評価後に `.multiver/nodes/<ID>` を作成し、`:<ID>` として Gradle に登録する。ビルドスクリプトを複製しない。通常の `src/main/java` と `src/main/resources` を共有する。`META-INF/neoforge.mods.toml` 内の `${minecraft}` だけを出力時に置換する。サンプルの Mod ID と Mod バージョンは共通。JAR は Mod プロジェクトの `build/libs/<rootProject.name>-<ID>.jar` に出力する。
 
-Fabric では `nodes.modId` を指定し、[fabric.mod.json のテンプレート](../packages/sample/src/loaders/fabric/resources/fabric.mod.json) をローダー別リソースに置く。`processResources` が `${modId}`、`${minecraft}`、`${loader}`、`${api}`、`${java}`、`${version}`（ルートプロジェクトの版）を展開する。エントリーポイント、Mixin、AW は使用するものだけをテンプレートに記す。旧版の配布物は `remapJar` の出力で、`jar` の出力は開発用。新版は `jar` の出力をそのまま配布する。
+Fabric では `nodes.modId` を指定し、[fabric.mod.json のテンプレート](../packages/sample/src/loader/fabric/resources/fabric.mod.json) をローダー別リソースに置く。`processResources` が `${modId}`、`${minecraft}`、`${loader}`、`${api}`、`${java}`、`${version}`（ルートプロジェクトの版）を展開する。エントリーポイント、Mixin、AW は使用するものだけをテンプレートに記す。旧版の配布物は `remapJar` の出力で、`jar` の出力は開発用。新版は `jar` の出力をそのまま配布する。
 
 ## 既存プロジェクトに配置する場合
 
@@ -105,7 +105,7 @@ nodes {
 
 `node` が Java toolchain と `nodeMinecraft`・`nodeDependency`（NeoForge または Fabric API の版）を各プロジェクトに設定する。ローダーとその依存、起動、配布先は既存のビルドで設定する。プロジェクトパスの重複やノード間の使い回しはできない。
 
-**共有ソースをコンパイルするのは各ノードの先頭のプロジェクト**。例では `:mods:legacy` と `:mods:client` がルートの `src` から同じ規則でオーバーレイを選び、`compat` の実装と生成ファクトリーを加え、旧版なら `renameSources` を経てコンパイルする。参照クラスパスは最新の Minecraft 版を使い、同じローダーを優先して、そのノードの実際の共有ソース配置先から取得する。手動生成する依存には `builtBy` 等で生成元を設定する。`switchNode` の選択先にだけ共有ソースを IDE 用に登録し、改名があれば `generateIdeStubs` を実行する。既存プロジェクト独自のソース・リソースはそのまま残すため、共通化・改名するものをルートの `src` に移し、二重登録しない。後続のプロジェクトにも必要な型は、先頭への依存または共有ライブラリで渡す。
+**共有ソースをコンパイルするのは各ノードの先頭のプロジェクト**。例では `:mods:legacy` と `:mods:client` がルートの `src` から同じ規則でオーバーレイを選び、生成ファクトリーを加え、旧版なら `renameSources` を経てコンパイルする。参照クラスパスは最新の Minecraft 版を使い、同じローダーを優先して、そのノードの実際の共有ソース配置先から取得する。手動生成する依存には `builtBy` 等で生成元を設定する。`switchNode` の選択先にだけ共有ソースを IDE 用に登録し、改名があれば `generateIdeStubs` を実行する。既存プロジェクト独自のソース・リソースはそのまま残すため、共通化・改名するものをルートの `src` に移し、二重登録しない。後続のプロジェクトにも必要な型は、先頭への依存または共有ライブラリで渡す。
 
 `:<ID>` は各プロジェクトの `build`、`test`、`verifyArtifacts` を集約する。検査は `main` と `jar` を照合し、旧版の Fabric Loom remap プラグインを適用した場合は `remapJar` を検査する。ほかのクラスを同梱するときは `verifyArtifacts.classes.from` で検査対象に加える。追加の配布物はタスクとソースセットを作成後、該当プロジェクトのビルドに `multiverArtifacts.verify("testModJar", "testMod")`、再マップ版には `multiverArtifacts.verifyRemapped("remapTestModJar", "testMod")` を指定する。`verifyAll` で全配布物を検査する。
 
@@ -140,9 +140,9 @@ Gradle を再同期し、IDE のモジュール設定で Java とリソースの
 
 次の順で `java/` と `resources/` をそれぞれ探索する。同じ相対パスのファイルは最初の 1 つだけを採用する。ディレクトリ全体の置換やファイル内容のマージはしない。
 
-1. `src/nodes/<ID>/`（例：`src/nodes/26.4.1-neoforge/`）
-2. `src/versions/<Minecraft版>/`（例：`src/versions/26.4.1/`）
-3. `src/loaders/<小文字のローダー>/`（例：`src/loaders/neoforge/`）
+1. `src/node/<ID>/`（例：`src/node/26.4.1-neoforge/`）
+2. `src/version/<Minecraft版>/`（例：`src/version/26.4.1/`）
+3. `src/loader/<小文字のローダー>/`（例：`src/loader/neoforge/`）
 4. `src/main/`
 
 上位ファイルを削除すると下位のファイルに戻る。Java の置換ではパッケージと相対パスを揃える。異なるパスに同じ完全修飾名のクラスを置いても置換しない。active は IDE に公開するルートとスタブの有無を変えるが、ビルド時の優先順位は変えない。IDE によっては下位の同名ソースも表示される。
@@ -155,27 +155,27 @@ Gradle を再同期し、IDE のモジュール設定で Java とリソースの
 
 | 配置 | サンプル |
 |---|---|
-| `src/main/java/` | [ローダー共通の契約](../packages/sample/src/main/java/example/LoaderInfo.java) |
-| `src/loaders/neoforge/java/` | [生成イベントの契約](../packages/sample/src/loaders/neoforge/java/example/Translations.java)、[呼び出し元](../packages/sample/src/loaders/neoforge/java/example/Hello.java) |
-| `src/loaders/fabric/java/` | [Fabric の入口](../packages/sample/src/loaders/fabric/java/example/Hello.java) |
-| `src/compat/1.21.1-neoforge/java/` | [旧版の登録処理](../packages/sample/src/compat/1.21.1-neoforge/java/example/LegacyTranslations.java) |
-| `src/compat/26.4.1-neoforge/java/` | [新版の登録処理](../packages/sample/src/compat/26.4.1-neoforge/java/example/ClientTranslations.java) |
-| `.multiver/nodes/<ID>/build/generated/compat/java/` | `generateCompat` が出力する `example/TranslationsBinding.java` |
+| `src/main/java/` | [ローダー共通の契約](../packages/sample/src/main/java/example/platform/LoaderInfo.java) |
+| `src/loader/neoforge/java/` | [生成イベントの契約](../packages/sample/src/loader/neoforge/java/example/datagen/lang/Translations.java)、[呼び出し元](../packages/sample/src/loader/neoforge/java/example/HelloMultiver.java) |
+| `src/loader/fabric/java/` | [Fabric の入口](../packages/sample/src/loader/fabric/java/example/HelloMultiver.java) |
+| `src/node/1.21.1-neoforge/java/` | [旧版の登録処理](../packages/sample/src/node/1.21.1-neoforge/java/example/datagen/lang/LegacyTranslations.java) |
+| `src/node/26.4.1-neoforge/java/` | [新版の登録処理](../packages/sample/src/node/26.4.1-neoforge/java/example/datagen/lang/ClientTranslations.java) |
+| `.multiver/nodes/<ID>/build/generated/compat/java/` | `generateCompat` が出力する `example/datagen/lang/TranslationsBinding.java` |
 
-各ノードは自分の `src/compat/<ID>/java/` 全体だけを追加の実装ルートとして使う。別ノードの実装は入力にしない。通常のオーバーレイと同じ相対パスを使わず、生成クラス名も手書き用に使わない。`active` は実装を選ばない。契約の重複、同じ契約とノードの重複、構成対象ノードへの割り当て漏れは設定エラーにする。互換 API を宣言しないプロジェクトには生成タスクも実装ルートも追加しない。
+互換実装も通常のオーバーレイから選ぶ。ローダー固有なら `src/loader/`、版固有なら `src/version/`、両方に依存するなら `src/node/<ID>/java/` に置く。`bind` はファクトリーが生成するインスタンスの型を指定する。生成クラスと同名のクラスは手書きしない。`active` は実装を選ばない。契約の重複、同じ契約とノードの重複、構成対象ノードへの割り当て漏れは設定エラーにする。互換 API を宣言しないプロジェクトには生成タスクを追加しない。
 
 [サンプル設定](../packages/sample/settings.gradle.kts) では、Mod 本体は `Translations.install(bus)` を呼ぶ。共通の契約が `TranslationsBinding.create()` で実装を取得し、言語キー、メッセージ書式、生成時のコールバックを渡す。1.21.1 向けには次のコードを生成する。
 
 ```java
-package example;
+package example.datagen.lang;
 
 public final class TranslationsBinding {
     private TranslationsBinding() {}
-    public static example.Translations create() { return new example.LegacyTranslations(); }
+    public static example.datagen.lang.Translations create() { return new example.datagen.lang.LegacyTranslations(); }
 }
 ```
 
-26.4.1 の `create()` は `new example.ClientTranslations()` を返す。実行時の版判定、リフレクション、サービス探索はない。ファクトリーはトップレベルの契約と同じパッケージに `<契約名>Binding` として生成する。`create()` は呼ぶたびにインスタンスを作るため、実装にはそこから引数なしで呼べるコンストラクターが必要。実装の存在、可視性、契約への代入可否は Java コンパイラが検査する。引数が必要な処理は利用者の API メソッドで受け取れる。
+26.4.1 の `create()` は `new example.datagen.lang.ClientTranslations()` を返す。実行時の版判定、リフレクション、サービス探索はない。ファクトリーはトップレベルの契約と同じパッケージに `<契約名>Binding` として生成する。`create()` は呼ぶたびにインスタンスを作るため、実装にはそこから引数なしで呼べるコンストラクターが必要。実装の存在、可視性、契約への代入可否は Java コンパイラが検査する。引数が必要な処理は利用者の API メソッドで受け取れる。
 
 | 差分 | 1.21.1 | 26.4.1 |
 |---|---|---|
@@ -187,9 +187,9 @@ public final class TranslationsBinding {
 
 ### 引数を渡す描画実装
 
-`LoaderInfo.installed(id)` は [NeoForge](../packages/sample/src/loaders/neoforge/java/example/NeoForgeInfo.java) では `ModList`、[Fabric](../packages/sample/src/loaders/fabric/java/example/FabricInfo.java) では `FabricLoader` に問い合わせる。生成した `LoaderInfoBinding` はノードに対応する片方だけを参照する。
+`LoaderInfo.installed(id)` は [NeoForge](../packages/sample/src/loader/neoforge/java/example/platform/NeoForgeInfo.java) では `ModList`、[Fabric](../packages/sample/src/loader/fabric/java/example/platform/FabricInfo.java) では `FabricLoader` に問い合わせる。生成した `LoaderInfoBinding` はノードに対応する片方だけを参照する。
 
-クライアントから [GreetingScreen.create(title, color)](../packages/sample/src/main/java/example/GreetingScreen.java) を呼ぶと、生成ファクトリーが実装を選び、`build(Component, int)` が画面を返す。[1.21.1](../packages/sample/src/versions/1.21.1/java/example/LegacyGreetingScreen.java) は `render` から `super.render` と `drawCenteredString` を呼ぶ。[26.4.1](../packages/sample/src/versions/26.4.1/java/example/ClientGreetingScreen.java) は `extractRenderState` から `super.extractRenderState` と `centeredText` を呼ぶ。どちらも `new Screen(title)` にタイトルを渡し、色は匿名クラスで保持する。自動で画面を表示せず、専用サーバーの初期化経路からも呼ばない。
+クライアントから [GreetingScreen.create(title, color)](../packages/sample/src/main/java/example/client/screen/GreetingScreen.java) を呼ぶと、生成ファクトリーが実装を選び、`build(Component, int)` が画面を返す。[1.21.1](../packages/sample/src/version/1.21.1/java/example/client/screen/LegacyGreetingScreen.java) は `render` から `super.render` と `drawCenteredString` を呼ぶ。[26.4.1](../packages/sample/src/version/26.4.1/java/example/client/screen/ClientGreetingScreen.java) は `extractRenderState` から `super.extractRenderState` と `centeredText` を呼ぶ。どちらも `new Screen(title)` にタイトルを渡し、色は匿名クラスで保持する。自動で画面を表示せず、専用サーバーの初期化経路からも呼ばない。
 
 生成側の `create()` は引数なしを維持する。画面ごとの値は呼び出し時に決まり、実際にコンストラクターを呼ぶ実装側で検査できる。言語生成のコールバックも同じ方法で渡せる。生成 DSL にコンストラクターの型や式を重ねて宣言する必要はない。実装自身を引数なしで構築できない場合は、引数なしのアダプターを用意し、そのメソッド内で必要な依存を渡す。生成側での依存注入やインスタンスの共有は行わない。
 
@@ -201,7 +201,7 @@ public final class TranslationsBinding {
 
 ## リネーム置換
 
-共有 Java ソースは宣言したノードのうち最も新しい Minecraft 版の API 名で書く。`active` は基準版を変えない。順序は **共有ソース → ファイルオーバーレイ → ノード別実装と生成ファクトリーの追加 → リネーム置換 → ノード別コンパイル**。対象版より新しく基準版以下の境界だけを、版番号の数値順で新しい方から適用する。境界に一致するノードではその境界の新名を維持する。
+共有 Java ソースは宣言したノードのうち最も新しい Minecraft 版の API 名で書く。`active` は基準版を変えない。順序は **共有ソース → ファイルオーバーレイ → 生成ファクトリーの追加 → リネーム置換 → ノード別コンパイル**。対象版より新しく基準版以下の境界だけを、版番号の数値順で新しい方から適用する。境界に一致するノードではその境界の新名を維持する。
 
 ```kotlin
 renames {
@@ -274,7 +274,7 @@ python3 scripts/check_renames.py \
 
 ## Access Widener と Access Transformer
 
-Mod ルートの `src/access/mod.accesswidener`（AW、v1/v2 named）または `src/access/accesstransformer.cfg`（AT）を **片方だけ** 置く。両方あれば設定エラー、どちらもなければ生成しない。入力には最新ノードの名前を使う。`./gradlew -p packages/sample generateAccess` で各ノードの `.multiver/nodes/<ID>/build/generated/access/` に `mod.accesswidener` と `META-INF/accesstransformer.cfg` を生成する。所有者、メンバー名と記述子内の型はリネーム表で変換する。NeoForge には生成 AT を ModDevGradle の開発依存生成と `processResources` の両方に渡す。NeoForge の配布 JAR には AT だけを、Fabric には AW だけを収録する。Loom は構成時に AW を読むため、同じ変換で `.multiver/nodes/<ID>/loom-input/mod.accesswidener` を先に用意する。1.21.1 は開発時に named、配布時に intermediary、26.4.1 はどちらも official を使う。
+Mod ルートの `src/main/access/mod.accesswidener`（AW、v1/v2 named）または `src/main/access/accesstransformer.cfg`（AT）を **片方だけ** 置く。両方あれば設定エラー、どちらもなければ生成しない。入力には最新ノードの名前を使う。`./gradlew -p packages/sample generateAccess` で各ノードの `.multiver/nodes/<ID>/build/generated/access/` に `mod.accesswidener` と `META-INF/accesstransformer.cfg` を生成する。所有者、メンバー名と記述子内の型はリネーム表で変換する。NeoForge には生成 AT を ModDevGradle の開発依存生成と `processResources` の両方に渡す。NeoForge の配布 JAR には AT だけを、Fabric には AW だけを収録する。Loom は構成時に AW を読むため、同じ変換で `.multiver/nodes/<ID>/loom-input/mod.accesswidener` を先に用意する。1.21.1 は開発時に named、配布時に intermediary、26.4.1 はどちらも official を使う。
 
 | AW | AT |
 |---|---|
@@ -288,7 +288,7 @@ Mod ルートの `src/access/mod.accesswidener`（AW、v1/v2 named）または `
 
 両形式を生成できない指定は失敗させる。例は `mutable` 単独、`transitive-`、ワイルドカード、`+f`、対応のない可視性、識別不能な同名フィールド。変換するのは明示した規則であり、実クラスのフラグから権限を推測しない。AW が暗黙に所有クラスを公開したり private メソッドに final を付けたりする効果までは再現しない。必要な所有クラスの公開は明記する。コメントの位置や空白は保存しない。
 
-[サンプル AW](../packages/sample/src/access/mod.accesswidener) は `ResourceKey` とその `identifier` フィールド・メソッドを公開する。開発用 Minecraft JAR の `javap -p` で、旧版の `location` と新版の `identifier` フィールドがそれぞれ `public final` になり、Mod JAR 内の AT と対応することを確認する。
+[サンプル AW](../packages/sample/src/main/access/mod.accesswidener) は `ResourceKey` とその `identifier` フィールド・メソッドを公開する。開発用 Minecraft JAR の `javap -p` で、旧版の `location` と新版の `identifier` フィールドがそれぞれ `public final` になり、Mod JAR 内の AT と対応することを確認する。
 
 ## 旧版を編集するときの IDE 用スタブ
 
@@ -322,7 +322,7 @@ IntelliJ IDEA GUI での目視確認は未実施。Tooling API での依存順�
 
 `nodes` で Mod 登録と同じ `modId` を指定すると各ノードに `datagen` を登録する。未指定なら通常のビルドだけを構成する。各起動にはノードの Java toolchain を使う。NeoForge では ModDevGradle を使う。1.21.1 は `runData`（`data`、Java 21）、26.4.1 は `runData`（`clientData`）と `runServerData`（`serverData`）を別々の Java 25 プロセスで実行する。26.4.1-neoforge の `datagen` は両方を起動する。
 
-Fabric は Loom の server 設定を継承した `runData` を使う。`fabric-api.datagen` を有効にし、Mod ID と出力先をノードごとに指定する。`fabric.mod.json` の `fabric-datagen` に [生成エントリーポイント](../packages/sample/src/loaders/fabric/java/example/HelloDatagen.java) を登録する。
+Fabric は Loom の server 設定を継承した `runData` を使う。`fabric-api.datagen` を有効にし、Mod ID と出力先をノードごとに指定する。`fabric.mod.json` の `fabric-datagen` に [生成エントリーポイント](../packages/sample/src/loader/fabric/java/example/datagen/HelloDatagen.java) を登録する。
 
 ```sh
 ./gradlew -p packages/sample :1.21.1-neoforge:datagen
@@ -344,7 +344,7 @@ Fabric は Loom の server 設定を継承した `runData` を使う。`fabric-a
 
 `verifyAll` は宣言した各ノードの `build`、`test`、`verifyArtifacts` に依存する。サンプルでは [ルートの設定](../packages/sample/build.gradle.kts) でプラグイン本体と任意の連携モジュールの `build` も実行する。他の Mod は mc-multiver 自体のテストには依存しない。JDK を環境変数で指定する場合は `-Dorg.gradle.java.installations.fromEnv=JDK21,JAVA_HOME` を使う。Gradle 10 で廃止予定の `-Porg.gradle.java.installations.fromEnv` は使わない。
 
-各ノードのテストは Mod 直下の `src/test/java`、`src/test/resources` と `src/test/nodes/<ID>/java`、`src/test/nodes/<ID>/resources` を併用する。テストにはオーバーレイやリネームを適用しない。同名のクラスを二重定義しないこと。テストフレームワークは Mod 側で選ぶ。サンプルは JUnit でローダーと画面の実装を確認する。
+各ノードのテストは Mod 直下の `src/test/java`、`src/test/resources` と `src/test/node/<ID>/java`、`src/test/node/<ID>/resources` を併用する。テストにはオーバーレイやリネームを適用しない。同名のクラスを二重定義しないこと。テストフレームワークは Mod 側で選ぶ。サンプルは JUnit でローダーと画面の実装を確認する。
 
 [配布物の検査](../packages/plugin/src/main/java/io/github/yuu1111/mcmultiver/internal/bytecode/VerifyArtifacts.java) は配布タスクの `archiveFile` を直接読む。古い JAR の残る出力ディレクトリを走査しない。重複ファイル、クラスの不足・余分なクラス、内部名とパスの不一致、class major の違い、IDE スタブの不可視注釈、他ノードにだけ割り当てた実装とその内部クラスを拒否する。remap しないノードは本番コンパイル出力と各クラスのバイトも比較する。旧版 Fabric は remap で参照名が変わるためこのバイト比較から除く。展開した依存クラスを含む fat JAR は想定しない。埋め込み JAR 内部の再帰検査や未登録の実装の意味判定はしない。
 
@@ -374,7 +374,7 @@ repo="$(cd ../mc-e2e && pwd)"
 1. 追跡ファイルだけを新しいディレクトリに展開する。JDK 21 と 25 を Gradle から検出できるようにし、`JAVA_HOME` は開始前に JDK 25 に設定して最後まで変えない。依存の生成から検証する場合は新しい `GRADLE_USER_HOME` を使う。
 2. ルートから `./gradlew -p packages/sample verifyAll --no-build-cache --no-configuration-cache --warning-mode fail --info` を 1 回実行する。`-p packages/sample` は Mod プロジェクトを選択する。ルートの `./gradlew build` の検証対象はプラグイン本体と連携モジュールに限られる。`includeBuild("../..")` は開発中のプラグインの解決用であり、4 ノードはすべて `packages/sample` のサブプロジェクトとする。
 3. daemon の PID と JVM バージョン、NeoForge の `createMinecraftArtifacts`、旧版 Fabric の `remapJar`、全ノードの `compileJava`、`jar` の実行結果、`compileJava` の実際のコンパイラを記録する。外部ツールやコンパイラの子 JVM は daemon と区別する。
-4. `packages/sample/build/libs` の 4 JAR に `example/Hello.class` があることを確認する。1.21.1 は Java 21（class major 65）、26.4.1 は Java 25（69）とし、Mod メタデータの Minecraft 要求版も照合する。
+4. `packages/sample/build/libs` の 4 JAR に `example/HelloMultiver.class` があることを確認する。1.21.1 は Java 21（class major 65）、26.4.1 は Java 25（69）とし、Mod メタデータの Minecraft 要求版も照合する。
 
 ノード別に Gradle を起動した結果の合算は不可。両立しない場合は失敗したタスク、JVM、エラーを記録し、構成変更の判断を待つ。この判定にゲーム起動や datagen は含まない。
 

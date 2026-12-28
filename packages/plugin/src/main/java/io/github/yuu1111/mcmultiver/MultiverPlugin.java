@@ -191,7 +191,7 @@ public final class MultiverPlugin implements Plugin<Settings> {
     }
 
     private void configureTests(Project root, NodeTarget target, JavaPluginExtension java, SourceSet main) {
-        String nodeTests = "src/test/nodes/" + target.id();
+        String nodeTests = "src/test/node/" + target.id();
         SourceSet test = java.getSourceSets().getByName("test");
         test.getJava().setSrcDirs(List.of(root.file("src/test/java"), root.file(nodeTests + "/java")));
         test.getResources().setSrcDirs(List.of(root.file("src/test/resources"), root.file(nodeTests + "/resources")));

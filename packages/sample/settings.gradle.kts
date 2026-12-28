@@ -19,23 +19,23 @@ nodes {
     node("1.21.1", Loader.FABRIC)
     node("26.4.1", Loader.FABRIC)
     active = "26.4.1-neoforge"
-    compat("example.LoaderInfo") {
-        bind("1.21.1", Loader.NEOFORGE, "example.NeoForgeInfo")
-        bind("26.4.1", Loader.NEOFORGE, "example.NeoForgeInfo")
-        bind("1.21.1", Loader.FABRIC, "example.FabricInfo")
-        bind("26.4.1", Loader.FABRIC, "example.FabricInfo")
+    compat("example.platform.LoaderInfo") {
+        bind("1.21.1", Loader.NEOFORGE, "example.platform.NeoForgeInfo")
+        bind("26.4.1", Loader.NEOFORGE, "example.platform.NeoForgeInfo")
+        bind("1.21.1", Loader.FABRIC, "example.platform.FabricInfo")
+        bind("26.4.1", Loader.FABRIC, "example.platform.FabricInfo")
     }
-    compat("example.GreetingScreen") {
-        bind("1.21.1", Loader.FABRIC, "example.LegacyGreetingScreen")
-        bind("26.4.1", Loader.FABRIC, "example.ClientGreetingScreen")
-        bind("1.21.1", Loader.NEOFORGE, "example.LegacyGreetingScreen")
-        bind("26.4.1", Loader.NEOFORGE, "example.ClientGreetingScreen")
+    compat("example.client.screen.GreetingScreen") {
+        bind("1.21.1", Loader.FABRIC, "example.client.screen.LegacyGreetingScreen")
+        bind("26.4.1", Loader.FABRIC, "example.client.screen.ClientGreetingScreen")
+        bind("1.21.1", Loader.NEOFORGE, "example.client.screen.LegacyGreetingScreen")
+        bind("26.4.1", Loader.NEOFORGE, "example.client.screen.ClientGreetingScreen")
     }
-    compat("example.Translations") {
-        bind("1.21.1", Loader.FABRIC, "example.FabricTranslations")
-        bind("26.4.1", Loader.FABRIC, "example.FabricTranslations")
-        bind("1.21.1", Loader.NEOFORGE, "example.LegacyTranslations")
-        bind("26.4.1", Loader.NEOFORGE, "example.ClientTranslations")
+    compat("example.datagen.lang.Translations") {
+        bind("1.21.1", Loader.FABRIC, "example.datagen.lang.FabricTranslations")
+        bind("26.4.1", Loader.FABRIC, "example.datagen.lang.FabricTranslations")
+        bind("1.21.1", Loader.NEOFORGE, "example.datagen.lang.LegacyTranslations")
+        bind("26.4.1", Loader.NEOFORGE, "example.datagen.lang.ClientTranslations")
     }
 }
 

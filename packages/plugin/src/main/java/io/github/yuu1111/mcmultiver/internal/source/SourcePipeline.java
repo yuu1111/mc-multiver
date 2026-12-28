@@ -72,7 +72,6 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
             task.getBindings().set(bindings);
             task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/compat/java"));
         });
-        sources.srcDir(root.file("src/compat/" + target.id() + "/java"));
         sources.srcDir(factory.flatMap(GenerateCompat::getOutput));
         if (active) {
             if (neo != null) {

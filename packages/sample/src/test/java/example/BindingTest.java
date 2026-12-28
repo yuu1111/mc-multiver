@@ -1,5 +1,8 @@
 package example;
 
+import example.client.screen.GreetingScreenBinding;
+import example.platform.LoaderInfoBinding;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;

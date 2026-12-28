@@ -42,7 +42,7 @@ class OverlayTest {
     @Test
     void moreSpecificLayersWinAtTheSamePath() throws IOException {
         var files = sources();
-        for (String layer : List.of("main", "loaders/neoforge", "versions/1.21.1", "nodes/1.21.1-neoforge")) {
+        for (String layer : List.of("main", "loader/neoforge", "version/1.21.1", "node/1.21.1-neoforge")) {
             String path = layer + "/java/example/A.java";
             write(path, layer);
             assertEquals(Set.of(file(path)), files.getFiles(), layer);
@@ -53,21 +53,21 @@ class OverlayTest {
     void replacingOneFilePreservesItsSiblings() throws IOException {
         write("main/java/example/A.java", "a");
         write("main/java/example/B.java", "b");
-        write("versions/1.21.1/java/example/A.java", "new");
-        assertEquals(Set.of(file("main/java/example/B.java"), file("versions/1.21.1/java/example/A.java")),
+        write("version/1.21.1/java/example/A.java", "new");
+        assertEquals(Set.of(file("main/java/example/B.java"), file("version/1.21.1/java/example/A.java")),
                 sources().getFiles());
     }
 
     @Test
     void otherNodesAreIsolated() throws IOException {
-        write("nodes/26.4.1-neoforge/java/Other.java", "unrelated");
+        write("node/26.4.1-neoforge/java/Other.java", "unrelated");
         assertTrue(sources().isEmpty());
     }
 
     @Test
     void removingAnOverrideRevealsTheLowerLayer() throws IOException {
         var files = sources();
-        String path = "nodes/1.21.1-neoforge/java/A.java";
+        String path = "node/1.21.1-neoforge/java/A.java";
         write("main/java/A.java", "fallback");
         write(path, "override");
         assertEquals(file(path), files.getSingleFile());

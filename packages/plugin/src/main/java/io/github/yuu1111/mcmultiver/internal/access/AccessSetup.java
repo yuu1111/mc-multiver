@@ -51,8 +51,8 @@ public final class AccessSetup {
     }
 
     private static File accessFile(Project root) {
-        File widener = root.file("src/access/mod.accesswidener");
-        File transformer = root.file("src/access/accesstransformer.cfg");
+        File widener = root.file("src/main/access/mod.accesswidener");
+        File transformer = root.file("src/main/access/accesstransformer.cfg");
         if (widener.isFile() && transformer.isFile()) {
             throw new GradleException("Choose one access file: " + widener + " or " + transformer);
         }

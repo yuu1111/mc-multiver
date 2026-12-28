@@ -67,9 +67,9 @@ class NodePipelineTest {
                 }
                 """);
         write("src/main/resources/edition", "current");
-        write("src/versions/1.21.1/resources/edition", "older");
-        write("src/compat/1.21.1-neoforge/java/example/Older.java", "package example; public class Older implements Api {}");
-        write("src/compat/26.4.1-neoforge/java/example/Newer.java", "package example; public class Newer implements Api {}");
+        write("src/version/1.21.1/resources/edition", "older");
+        write("src/node/1.21.1-neoforge/java/example/Older.java", "package example; public class Older implements Api {}");
+        write("src/node/26.4.1-neoforge/java/example/Newer.java", "package example; public class Newer implements Api {}");
         var result = GradleRunner.create().withProjectDir(root.toFile()).withPluginClasspath()
                 .withArguments("verifyAll", "switchNode", "-Pmultiver.active=1.21.1-neoforge", "--offline",
                         "--parallel", "--no-configuration-cache", "--max-workers=2", "--warning-mode=fail", "-Dorg.gradle.java.installations.fromEnv=JDK21,JAVA_HOME_21_X64,JAVA_HOME")
