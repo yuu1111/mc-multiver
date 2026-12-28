@@ -49,6 +49,7 @@ public final class MultiverPlugin implements Plugin<Settings> {
             throw new GradleException("Cannot prepare " + local, ex);
         }
 
+        for (String path : nodes.owners.keySet()) settings.project(path);
         var latest = nodes.targets.values().stream().max(java.util.Comparator.comparing(
                 n -> Renames.Version.parse(n.minecraft()))).orElseThrow();
         settings.getGradle().beforeProject(project -> {
@@ -65,9 +66,28 @@ public final class MultiverPlugin implements Plugin<Settings> {
                 }));
                 project.getTasks().register("activeNode", task -> task.doLast(t ->
                         t.getLogger().lifecycle("Active node: {}", selected)));
+            } else if (nodes.owners.containsKey(project.getPath())) {
+                var target = nodes.owners.get(project.getPath());
+                var properties = project.getExtensions().getExtraProperties();
+                properties.set("nodeMinecraft", target.minecraft());
+                properties.set("nodeDependency", target.dependency());
+                project.getPluginManager().withPlugin("java", ignored -> {
+                    var java = project.getExtensions().getByType(JavaPluginExtension.class);
+                    java.getToolchain().getLanguageVersion().set(JavaLanguageVersion.of(target.javaVersion()));
+                    VerifyArtifacts.register(project, target, nodes, java.getSourceSets().getByName("main"), "jar");
+                });
             } else if (project.getDepth() == 1) {
                 var target = nodes.targets.get(project.getName());
-                if (target != null) configure(project, target, selected.equals(target.id()), nodes,
+                if (target != null && nodes.owners.containsValue(target)) {
+                    project.getPluginManager().apply("base");
+                    for (String name : List.of("test", "verifyArtifacts")) project.getTasks().register(name);
+                    nodes.owners.forEach((path, owner) -> {
+                        if (!owner.equals(target)) return;
+                        for (String name : List.of("build", "test", "verifyArtifacts"))
+                            project.getTasks().named(name, task -> task.dependsOn(path + ":" + name));
+                    });
+                    project.getTasks().named("check", task -> task.dependsOn("verifyArtifacts"));
+                } else if (target != null) configure(project, target, selected.equals(target.id()), nodes,
                         nodes.targets.getOrDefault(Nodes.id(latest.minecraft(), target.loader()), latest),
                         renames.rows(target.minecraft(), latest.minecraft()), nodes.bindings(target.id()));
             }

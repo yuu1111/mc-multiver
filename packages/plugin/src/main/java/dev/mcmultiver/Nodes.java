@@ -55,6 +55,21 @@ public final class Nodes {
         }
     }
 
+    final Map<String, Target> owners = new LinkedHashMap<>();
+
+    public void projectNode(String minecraft, Loader loader, String dependency, String... projects) {
+        if (projects.length == 0 || dependency.isBlank())
+            throw new GradleException("A project node needs a loader dependency and at least one project");
+        node(minecraft, loader);
+        var profile = targets.get(id(minecraft, loader));
+        var target = new Target(minecraft, loader, profile.javaVersion(), dependency, profile.dataType());
+        targets.put(target.id(), target);
+        for (String path : projects) {
+            if (!path.matches(":[^:]+(:[^:]+)*") || owners.putIfAbsent(path, target) != null)
+                throw new GradleException("Invalid or duplicate node project: " + path);
+        }
+    }
+
     String select(String override) {
         if (targets.isEmpty()) throw new GradleException("Declare at least one node");
         String id = override != null ? override : active != null ? active : targets.keySet().iterator().next();

@@ -19,6 +19,14 @@ class NodesTest {
         assertThrows(GradleException.class, () -> nodes.select("other"));
     }
 
+    @Test void projectNodesCannotShareAProjectAcrossToolchains() {
+        var nodes = new Nodes();
+        nodes.projectNode("26.4.1", NEOFORGE, "26.4.1.5-beta", ":mods:client", ":mods:server");
+        assertEquals("26.4.1-neoforge", nodes.select(null));
+        assertThrows(GradleException.class, () ->
+                nodes.projectNode("1.21.1", FABRIC, "0.116.19+1.21.1", ":mods:server"));
+    }
+
     @Test void rejectsDuplicateAndUnavailableProfiles() {
         var nodes = new Nodes();
         nodes.node("1.21.1", NEOFORGE);

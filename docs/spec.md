@@ -91,6 +91,19 @@ ID は `<Minecraft版>-<小文字のローダー>`。設定評価後に `.multiv
 
 Fabric では `nodes.modId` を指定し、[fabric.mod.json のテンプレート](../packages/sample/src/loaders/fabric/resources/fabric.mod.json) をローダー別リソースに置く。`processResources` が `${modId}`、`${minecraft}`、`${loader}`、`${api}`、`${java}`、`${version}`（ルートプロジェクトの版）を展開する。エントリーポイント、Mixin、AW は使用するものだけをテンプレートに記す。旧版の配布物は `remapJar` の出力で、`jar` の出力は開発用。新版は `jar` の出力をそのまま配布する。
 
+## 複数の既存プロジェクトを持つノード
+
+既にクライアント・サーバーを別々の JAR にしている場合は、`include` 済みの Java プロジェクトを `node` の代わりに `projectNode` で束ねる。例えば Groovy の `settings.gradle` では `nodes { projectNode("26.4.1", dev.mcmultiver.Loader.NEOFORGE, "26.4.1.5-beta", ":mods:client", ":mods:server") }` と書く。版とローダーから Java toolchain を選び、各プロジェクトに `nodeMinecraft` と `nodeDependency`（NeoForge または Fabric API の版）を渡す。プロジェクトはノード間で共有せず、共有コードは別のライブラリに置く。
+
+生成ノードは各プロジェクトの `build`、`test`、`verifyArtifacts` を集約する。既存の起動タスク、ソース配置、ローダー設定、パッケージングは各プロジェクトが持つ。通常ノードの自動変換・IDE スタブは適用しない。検査対象は各 `jar` と `main` のクラス。別プロジェクトのクラスを同梱する場合は `verifyArtifacts.classes.from` で入力に加える。
+
+## 新しい Minecraft 版への対応
+
+1. `Nodes` の対応プロファイルに必要な JDK、ローダー、API、データ生成方式を登録し、Fabric の remap 要否を確かめる。利用側の `nodes` にローダー別の宣言を追加する。
+2. 実際の新旧 JAR で名前の変更を照合し、意味とシグネチャが同じものだけリネーム表に加える。
+3. 引数や登録の違いは利用側の互換 API に実装して各ノードに割り当てる。継承や起動点の変更はオーバーレイに分ける。
+4. 新規チェックアウトから `verifyAll` を実行し、スタブ、クラス版、既存 JAR の差を調べる。各ローダーの実ゲームで起動・操作・終了を確認してから対応範囲を更新する。
+
 ## 切替と確認
 
 以下は mc-multiver ルートからの例。Windows では `./gradlew` を `./gradlew.bat` に置き換える。
