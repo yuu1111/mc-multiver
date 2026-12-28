@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.LinkedHashMap;
+
 import net.neoforged.moddevgradle.dsl.NeoForgeExtension;
 import org.gradle.api.GradleException;
 import org.gradle.api.Plugin;
@@ -23,7 +24,8 @@ import org.gradle.language.jvm.tasks.ProcessResources;
 import org.gradle.plugins.ide.idea.model.IdeaModel;
 
 public final class MultiverPlugin implements Plugin<Settings> {
-    @Override public void apply(Settings settings) {
+    @Override
+    public void apply(Settings settings) {
         var nodes = new Nodes();
         settings.getExtensions().add("nodes", nodes);
         var renames = new Renames();

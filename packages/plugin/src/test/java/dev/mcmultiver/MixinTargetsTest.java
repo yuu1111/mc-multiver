@@ -1,16 +1,23 @@
 package dev.mcmultiver;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class MixinTargetsTest {
-    @TempDir Path src;
+    private static final String IMPORTS = """
+            import org.spongepowered.asm.mixin.Mixin;
+            import org.spongepowered.asm.mixin.injection.*;
+            """;
+    @TempDir
+    Path src;
 
     private String rewrite(String body) throws IOException {
         var rules = new Renames();
@@ -40,12 +47,8 @@ class MixinTargetsTest {
                 List.of(), rules.rows("1.21.1", "26.4.1")).get(use);
     }
 
-    private static final String IMPORTS = """
-            import org.spongepowered.asm.mixin.Mixin;
-            import org.spongepowered.asm.mixin.injection.*;
-            """;
-
-    @Test void onlyKnownAttributesAndMatchingOverloadsChange() throws IOException {
+    @Test
+    void onlyKnownAttributesAndMatchingOverloadsChange() throws IOException {
         assertEquals(IMPORTS + """
                 @Mixin(api.Old.class) class Use {
                     // value()Lapi/Modern;
@@ -63,7 +66,8 @@ class MixinTargetsTest {
                 """));
     }
 
-    @Test void stringOwnerAndInvokeTargetUseBinaryNames() throws IOException {
+    @Test
+    void stringOwnerAndInvokeTargetUseBinaryNames() throws IOException {
         assertEquals(IMPORTS + """
                 @Mixin(targets="api.Old") class Use {
                     @Inject(method="read()Lapi/Old;", at=@At(value="INVOKE", target="Lapi/Old;read()Lapi/Old;"))
@@ -77,7 +81,8 @@ class MixinTargetsTest {
                 """));
     }
 
-    @Test void unrelatedAnnotationAndCommentsAreUntouched() throws IOException {
+    @Test
+    void unrelatedAnnotationAndCommentsAreUntouched() throws IOException {
         String body = """
                 @interface Inject { String method(); }
                 @interface At { String target(); }
@@ -88,7 +93,8 @@ class MixinTargetsTest {
         assertEquals(body, rewrite(body));
     }
 
-    @Test void bareMethodUsesDeclaredOwnerAndLeavesFoldedExpressionsAlone() throws IOException {
+    @Test
+    void bareMethodUsesDeclaredOwnerAndLeavesFoldedExpressionsAlone() throws IOException {
         String body = IMPORTS + """
                 @Mixin(api.Modern.class) class Use {
                     @Inject(method={"current", "cur" + /* current */ "rent"}, at=@At("HEAD")) void test() {}
@@ -97,7 +103,8 @@ class MixinTargetsTest {
         assertEquals(body.replace("api.Modern", "api.Old").replace("{\"current\"", "{\"previous\""), rewrite(body));
     }
 
-    @Test void ambiguousBareMethodRequiresDescriptor() {
+    @Test
+    void ambiguousBareMethodRequiresDescriptor() {
         assertThrows(IllegalArgumentException.class, () -> rewrite(IMPORTS + """
                 @Mixin(api.Modern.class) class Use {
                     @Inject(method="value", at=@At("HEAD")) void test() {}

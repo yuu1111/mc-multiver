@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import javax.inject.Inject;
+
 import org.gradle.api.DefaultTask;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.DirectoryProperty;
@@ -15,15 +16,29 @@ import org.gradle.work.DisableCachingByDefault;
 
 @DisableCachingByDefault(because = "Symbol resolution uses the daemon JDK")
 public abstract class RenameSources extends DefaultTask {
-    @InputFiles @PathSensitive(PathSensitivity.RELATIVE)
+    @InputFiles
+    @PathSensitive(PathSensitivity.RELATIVE)
     public abstract ConfigurableFileCollection getSources();
-    @Classpath public abstract ConfigurableFileCollection getReferenceClasspath();
-    @Input public abstract ListProperty<String> getRows();
-    @Input public String getJdk() { return Runtime.version().toString(); }
-    @OutputDirectory public abstract DirectoryProperty getOutput();
-    @Inject protected abstract FileSystemOperations getFiles();
 
-    @TaskAction public void transform() throws IOException {
+    @Classpath
+    public abstract ConfigurableFileCollection getReferenceClasspath();
+
+    @Input
+    public abstract ListProperty<String> getRows();
+
+    @Input
+    public String getJdk() {
+        return Runtime.version().toString();
+    }
+
+    @OutputDirectory
+    public abstract DirectoryProperty getOutput();
+
+    @Inject
+    protected abstract FileSystemOperations getFiles();
+
+    @TaskAction
+    public void transform() throws IOException {
         if (Runtime.version().feature() < 25) {
             throw new IllegalStateException("Use JDK 25 for the Gradle daemon to resolve Minecraft 26 symbols");
         }

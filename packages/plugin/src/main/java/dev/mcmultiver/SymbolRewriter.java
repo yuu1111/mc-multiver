@@ -1,14 +1,22 @@
 package dev.mcmultiver;
 
 import com.sun.source.tree.*;
-import com.sun.source.util.*;
-import java.io.*;
+import com.sun.source.util.JavacTask;
+import com.sun.source.util.TreePath;
+import com.sun.source.util.TreePathScanner;
+import com.sun.source.util.Trees;
+
+import javax.lang.model.element.*;
+import javax.lang.model.type.ArrayType;
+import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.TypeKind;
+import javax.lang.model.type.TypeMirror;
+import javax.tools.*;
+import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.*;
-import javax.lang.model.element.*;
-import javax.lang.model.type.*;
-import javax.tools.*;
 
 final class SymbolRewriter extends TreePathScanner<Void, Void> {
     private final JavacTask javac;
@@ -17,7 +25,15 @@ final class SymbolRewriter extends TreePathScanner<Void, Void> {
     private final RenameMap names;
     private final String source;
     private final NavigableMap<Integer, Edit> edits = new TreeMap<>(Comparator.reverseOrder());
-    private record Edit(int end, String text) {}
+
+    private SymbolRewriter(JavacTask javac, CompilationUnitTree unit, RenameMap names)
+            throws IOException {
+        this.javac = javac;
+        this.trees = Trees.instance(javac);
+        this.unit = unit;
+        this.names = names;
+        source = unit.getSourceFile().getCharContent(true).toString();
+    }
 
     static Map<Path, String> rewrite(Collection<File> inputs, Collection<File> classpath, List<String> rows)
             throws IOException {
@@ -33,7 +49,6 @@ final class SymbolRewriter extends TreePathScanner<Void, Void> {
             for (var diagnostic : diagnostics.getDiagnostics()) {
                 if (diagnostic.getKind() == Diagnostic.Kind.ERROR) throw new IOException(diagnostic.toString());
             }
-            // Old overlay APIs need not exist on the latest classpath; the target compiler validates them.
             task.analyze();
             for (var unit : units) {
                 var scanner = new SymbolRewriter(task, unit, names);
@@ -44,15 +59,6 @@ final class SymbolRewriter extends TreePathScanner<Void, Void> {
             }
         }
         return result;
-    }
-
-    private SymbolRewriter(JavacTask javac, CompilationUnitTree unit, RenameMap names)
-            throws IOException {
-        this.javac = javac;
-        this.trees = Trees.instance(javac);
-        this.unit = unit;
-        this.names = names;
-        source = unit.getSourceFile().getCharContent(true).toString();
     }
 
     private String member(Element symbol) {
@@ -77,8 +83,15 @@ final class SymbolRewriter extends TreePathScanner<Void, Void> {
     private String descriptor(TypeMirror mirror) {
         var erased = javac.getTypes().erasure(mirror);
         return switch (erased.getKind()) {
-            case BOOLEAN -> "Z"; case BYTE -> "B"; case SHORT -> "S"; case INT -> "I";
-            case LONG -> "J"; case DOUBLE -> "D"; case FLOAT -> "F"; case CHAR -> "C"; case VOID -> "V";
+            case BOOLEAN -> "Z";
+            case BYTE -> "B";
+            case SHORT -> "S";
+            case INT -> "I";
+            case LONG -> "J";
+            case DOUBLE -> "D";
+            case FLOAT -> "F";
+            case CHAR -> "C";
+            case VOID -> "V";
             case ARRAY -> "[" + descriptor(((ArrayType) erased).getComponentType());
             case DECLARED -> "L" + javac.getElements().getBinaryName(
                     (TypeElement) ((DeclaredType) erased).asElement()).toString().replace('.', '/') + ";";
@@ -112,19 +125,20 @@ final class SymbolRewriter extends TreePathScanner<Void, Void> {
         edits.put(start, new Edit(end, replacement));
     }
 
-    @Override public Void visitAnnotation(AnnotationTree node, Void unused) {
+    @Override
+    public Void visitAnnotation(AnnotationTree node, Void unused) {
         new MixinTargets(javac, names, this::signature).visit(getCurrentPath(), node, (literal, text) -> {
             var positions = trees.getSourcePositions();
             int start = (int) positions.getStartPosition(unit, literal);
             int end = (int) positions.getEndPosition(unit, literal);
-            // javac can fold concatenations containing comments into a single LiteralTree.
             if (start >= 0 && end > start && source.substring(start, end).equals("\"" + literal.getValue() + "\""))
                 edits.put(start + 1, new Edit(end - 1, text));
         });
         return super.visitAnnotation(node, unused);
     }
 
-    @Override public Void visitImport(ImportTree node, Void unused) {
+    @Override
+    public Void visitImport(ImportTree node, Void unused) {
         if (!node.isStatic() || !(node.getQualifiedIdentifier() instanceof MemberSelectTree select))
             return super.visitImport(node, unused);
         var path = new TreePath(getCurrentPath(), select);
@@ -146,18 +160,24 @@ final class SymbolRewriter extends TreePathScanner<Void, Void> {
         return super.visitImport(node, unused);
     }
 
-    @Override public Void visitIdentifier(IdentifierTree node, Void unused) {
+    @Override
+    public Void visitIdentifier(IdentifierTree node, Void unused) {
         reference(node, node.getName());
         return null;
     }
 
-    @Override public Void visitMemberSelect(MemberSelectTree node, Void unused) {
+    @Override
+    public Void visitMemberSelect(MemberSelectTree node, Void unused) {
         reference(node, node.getIdentifier());
         return super.visitMemberSelect(node, unused);
     }
 
-    @Override public Void visitMemberReference(MemberReferenceTree node, Void unused) {
+    @Override
+    public Void visitMemberReference(MemberReferenceTree node, Void unused) {
         reference(node, node.getName());
         return super.visitMemberReference(node, unused);
+    }
+
+    private record Edit(int end, String text) {
     }
 }

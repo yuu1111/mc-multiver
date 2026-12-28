@@ -1,20 +1,23 @@
 package dev.mcmultiver;
 
-import static java.nio.file.Files.*;
-import static org.junit.jupiter.api.Assertions.*;
+import org.gradle.api.file.SourceDirectorySet;
+import org.gradle.testfixtures.ProjectBuilder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
-import org.gradle.api.file.SourceDirectorySet;
-import org.gradle.testfixtures.ProjectBuilder;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+
+import static java.nio.file.Files.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OverlayTest {
-    @TempDir Path src;
+    @TempDir
+    Path src;
 
     private void write(String path, String value) throws IOException {
         Path file = src.resolve(path);
@@ -30,9 +33,12 @@ class OverlayTest {
         return files;
     }
 
-    private File file(String name) { return src.resolve(name).toFile(); }
+    private File file(String name) {
+        return src.resolve(name).toFile();
+    }
 
-    @Test void moreSpecificLayersWinAtTheSamePath() throws IOException {
+    @Test
+    void moreSpecificLayersWinAtTheSamePath() throws IOException {
         var files = sources();
         for (String layer : List.of("main", "loaders/neoforge", "versions/1.21.1", "nodes/1.21.1-neoforge")) {
             String path = layer + "/java/example/A.java";
@@ -41,7 +47,8 @@ class OverlayTest {
         }
     }
 
-    @Test void replacingOneFilePreservesItsSiblings() throws IOException {
+    @Test
+    void replacingOneFilePreservesItsSiblings() throws IOException {
         write("main/java/example/A.java", "a");
         write("main/java/example/B.java", "b");
         write("versions/1.21.1/java/example/A.java", "new");
@@ -49,12 +56,14 @@ class OverlayTest {
                 sources().getFiles());
     }
 
-    @Test void otherNodesAreIsolated() throws IOException {
+    @Test
+    void otherNodesAreIsolated() throws IOException {
         write("nodes/26.4.1-neoforge/java/Other.java", "unrelated");
         assertTrue(sources().isEmpty());
     }
 
-    @Test void removingAnOverrideRevealsTheLowerLayer() throws IOException {
+    @Test
+    void removingAnOverrideRevealsTheLowerLayer() throws IOException {
         var files = sources();
         String path = "nodes/1.21.1-neoforge/java/A.java";
         write("main/java/A.java", "fallback");

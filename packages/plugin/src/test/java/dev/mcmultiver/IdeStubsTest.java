@@ -1,17 +1,20 @@
 package dev.mcmultiver;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import javax.tools.ToolProvider;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import javax.tools.ToolProvider;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class IdeStubsTest {
-    @TempDir Path temp;
+    @TempDir
+    Path temp;
 
     private Path compile(String dir, String source, String... options) throws IOException {
         var output = Files.createDirectories(temp.resolve(dir));
@@ -22,7 +25,8 @@ class IdeStubsTest {
         return output;
     }
 
-    @Test void inheritedGenericsAndBothVersionsOfMembersResolveTogether() throws IOException {
+    @Test
+    void inheritedGenericsAndBothVersionsOfMembersResolveTogether() throws IOException {
         var old = compile("old", "package api; public class Api<T> { public T oldName; public int f(int i){return i;} }");
         var latest = compile("latest", """
                 package api;
@@ -45,7 +49,8 @@ class IdeStubsTest {
                 """, "-classpath", output.toString());
     }
 
-    @Test void wrongDescriptorOrAnExistingMemberDoesNotShadowTheRealClass() throws IOException {
+    @Test
+    void wrongDescriptorOrAnExistingMemberDoesNotShadowTheRealClass() throws IOException {
         var old = compile("old", "package api; public class Api { public int x; }");
         var latest = compile("latest", "package api; public class Api { public int x; public int get(){return 0;} }");
         var rules = new Renames();

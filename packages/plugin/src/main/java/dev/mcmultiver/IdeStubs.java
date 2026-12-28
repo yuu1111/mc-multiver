@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import javax.inject.Inject;
+
 import org.gradle.api.DefaultTask;
 import org.gradle.api.file.FileSystemOperations;
 import org.gradle.api.file.ConfigurableFileCollection;
@@ -19,17 +20,7 @@ import org.objectweb.asm.tree.*;
 
 @CacheableTask
 public abstract class IdeStubs extends DefaultTask {
-    @Classpath public abstract ConfigurableFileCollection getLatest();
-    @Classpath public abstract ConfigurableFileCollection getTarget();
-    @Input public abstract ListProperty<String> getRows();
-    @OutputDirectory public abstract DirectoryProperty getOutput();
-    @Inject protected abstract FileSystemOperations getFiles();
-
-    @TaskAction public void generate() throws IOException {
-        var output = getOutput().get().getAsFile();
-        getFiles().delete(spec -> spec.delete(output));
-        write(output.toPath(), getLatest().getFiles(), getTarget().getFiles(), getRows().get());
-    }
+    static final String MARKER = "Ldev/mcmultiver/IdeStub;";
 
     private static URLClassLoader index(Collection<File> files) throws IOException {
         var urls = new ArrayList<URL>();
@@ -113,8 +104,6 @@ public abstract class IdeStubs extends DefaultTask {
         return method.name + method.desc.substring(0, method.desc.indexOf(')') + 1);
     }
 
-    static final String MARKER = "Ldev/mcmultiver/IdeStub;";
-
     private static byte[] header(ClassNode stub) {
         stub.version = Opcodes.V21;
         stub.visitAnnotation(MARKER, false).visitEnd();
@@ -132,5 +121,27 @@ public abstract class IdeStubs extends DefaultTask {
         var writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         stub.accept(writer);
         return writer.toByteArray();
+    }
+
+    @Classpath
+    public abstract ConfigurableFileCollection getLatest();
+
+    @Classpath
+    public abstract ConfigurableFileCollection getTarget();
+
+    @Input
+    public abstract ListProperty<String> getRows();
+
+    @OutputDirectory
+    public abstract DirectoryProperty getOutput();
+
+    @Inject
+    protected abstract FileSystemOperations getFiles();
+
+    @TaskAction
+    public void generate() throws IOException {
+        var output = getOutput().get().getAsFile();
+        getFiles().delete(spec -> spec.delete(output));
+        write(output.toPath(), getLatest().getFiles(), getTarget().getFiles(), getRows().get());
     }
 }

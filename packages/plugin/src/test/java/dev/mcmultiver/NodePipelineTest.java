@@ -1,17 +1,19 @@
 package dev.mcmultiver;
 
-import static java.nio.file.Files.*;
-import static org.junit.jupiter.api.Assertions.*;
-
-import java.io.IOException;
-import java.nio.file.Path;
-import java.util.zip.ZipFile;
 import org.gradle.testkit.runner.GradleRunner;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.zip.ZipFile;
+
+import static java.nio.file.Files.*;
+import static org.junit.jupiter.api.Assertions.*;
+
 class NodePipelineTest {
-    @TempDir Path root;
+    @TempDir
+    Path root;
 
     private void write(String relative, String text) throws IOException {
         var file = root.resolve(relative);
@@ -19,7 +21,8 @@ class NodePipelineTest {
         writeString(file, text);
     }
 
-    @Test void existingModulesCompileOverlayWithCorrectBindingsAndKeepIdeHeadersOutOfTheJar() throws IOException {
+    @Test
+    void existingModulesCompileOverlayWithCorrectBindingsAndKeepIdeHeadersOutOfTheJar() throws IOException {
         write("settings.gradle", """
                 import dev.mcmultiver.Loader
                 plugins { id 'dev.mcmultiver' }

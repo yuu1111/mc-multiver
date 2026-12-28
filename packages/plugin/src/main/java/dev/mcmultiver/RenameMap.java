@@ -1,6 +1,7 @@
 package dev.mcmultiver;
 
 import dev.mcmultiver.Renames.Key;
+
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -10,20 +11,22 @@ final class RenameMap {
     private static final Pattern OBJECT = Pattern.compile("L([^;]+);");
     private final List<Map<Key, String>> layers;
 
-    RenameMap(List<String> rows) { layers = Renames.layers(rows); }
+    RenameMap(List<String> rows) {
+        layers = Renames.layers(rows);
+    }
 
     private static String type(Map<Key, String> layer, String internal) {
         var name = internal.replace('/', '.');
         return layer.getOrDefault(new Key("type", name, "-", "-"), name).replace('.', '/');
     }
 
+    private static String descriptor(Map<Key, String> layer, String desc) {
+        return OBJECT.matcher(desc).replaceAll(m -> Matcher.quoteReplacement("L" + type(layer, m.group(1)) + ";"));
+    }
+
     String type(String internal) {
         for (var layer : layers) internal = type(layer, internal);
         return internal;
-    }
-
-    private static String descriptor(Map<Key, String> layer, String desc) {
-        return OBJECT.matcher(desc).replaceAll(m -> Matcher.quoteReplacement("L" + type(layer, m.group(1)) + ";"));
     }
 
     String descriptor(String desc) {

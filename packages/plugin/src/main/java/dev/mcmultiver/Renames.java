@@ -6,26 +6,10 @@ import java.lang.constant.MethodTypeDesc;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import javax.lang.model.SourceVersion;
+
 import org.gradle.api.Action;
 
 public final class Renames {
-    record Version(int major, int minor, int patch) implements Comparable<Version> {
-        static Version parse(String text) {
-            if (!text.matches("[0-9]+[.][0-9]+([.][0-9]+)?"))
-                throw new IllegalArgumentException("Expected a release version: " + text);
-            String[] v = text.split("[.]");
-            return new Version(Integer.parseInt(v[0]), Integer.parseInt(v[1]),
-                    v.length == 3 ? Integer.parseInt(v[2]) : 0);
-        }
-
-        public int compareTo(Version other) {
-            int result = Integer.compare(major, other.major);
-            if (result == 0) result = Integer.compare(minor, other.minor);
-            return result == 0 ? Integer.compare(patch, other.patch) : result;
-        }
-    }
-
-    record Key(String kind, String owner, String name, String descriptor) {}
     private final NavigableMap<Version, Boundary> rules = new TreeMap<>();
 
     public Renames() {
@@ -35,6 +19,16 @@ public final class Renames {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    static List<Map<Key, String>> layers(List<String> rows) {
+        var grouped = new LinkedHashMap<String, Map<Key, String>>();
+        for (String row : rows) {
+            String[] c = row.split("\t");
+            grouped.computeIfAbsent(c[0], ignored -> new HashMap<>())
+                    .put(new Key(c[1], c[2], c[3], c[4]), c[5]);
+        }
+        return List.copyOf(grouped.values());
     }
 
     private void read(String row) {
@@ -65,11 +59,32 @@ public final class Renames {
                 })).toList();
     }
 
+    record Version(int major, int minor, int patch) implements Comparable<Version> {
+        static Version parse(String text) {
+            if (!text.matches("[0-9]+[.][0-9]+([.][0-9]+)?"))
+                throw new IllegalArgumentException("Expected a release version: " + text);
+            String[] v = text.split("[.]");
+            return new Version(Integer.parseInt(v[0]), Integer.parseInt(v[1]),
+                    v.length == 3 ? Integer.parseInt(v[2]) : 0);
+        }
+
+        public int compareTo(Version other) {
+            int result = Integer.compare(major, other.major);
+            if (result == 0) result = Integer.compare(minor, other.minor);
+            return result == 0 ? Integer.compare(patch, other.patch) : result;
+        }
+    }
+
+    record Key(String kind, String owner, String name, String descriptor) {
+    }
+
     public static final class Boundary {
         private final String since;
         private final Map<Key, String> entries = new LinkedHashMap<>();
 
-        private Boundary(String since) { this.since = since; }
+        private Boundary(String since) {
+            this.since = since;
+        }
 
         public void type(String oldType, String newType) {
             put("type", newType, "-", "-", oldType);
@@ -104,15 +119,5 @@ public final class Renames {
             }
             entries.put(new Key(kind, owner, name, desc), old);
         }
-    }
-
-    static List<Map<Key, String>> layers(List<String> rows) {
-        var grouped = new LinkedHashMap<String, Map<Key, String>>();
-        for (String row : rows) {
-            String[] c = row.split("\t");
-            grouped.computeIfAbsent(c[0], ignored -> new HashMap<>())
-                    .put(new Key(c[1], c[2], c[3], c[4]), c[5]);
-        }
-        return List.copyOf(grouped.values());
     }
 }

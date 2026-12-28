@@ -2,6 +2,7 @@ package dev.mcmultiver;
 
 import com.sun.source.tree.*;
 import com.sun.source.util.*;
+
 import java.util.*;
 import java.util.function.*;
 import java.util.regex.Pattern;
@@ -73,8 +74,9 @@ final class MixinTargets {
         var targets = new HashSet<String>();
         boolean field = suffix != null && suffix.startsWith(":");
         String desc = field ? suffix.substring(1) : suffix;
-        for (String owner : owners) targets.add(desc == null ? bareMethod(owner, method)
-                : names.member(owner, method, desc));
+        for (String owner : owners)
+            targets.add(desc == null ? bareMethod(owner, method)
+                    : names.member(owner, method, desc));
         if (targets.size() != 1) throw new IllegalArgumentException("Conflicting Mixin targets: " + text);
         return (explicit == null ? "" : "L" + names.type(explicit) + ";") + targets.iterator().next()
                 + (desc == null ? "" : (field ? ":" : "") + names.descriptor(desc));

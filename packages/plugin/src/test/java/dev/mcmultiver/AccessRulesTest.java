@@ -1,9 +1,10 @@
 package dev.mcmultiver;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 class AccessRulesTest {
     private static final String HEADER = "accessWidener v2 named\n";
@@ -12,13 +13,15 @@ class AccessRulesTest {
             "26.1\tmethod\tapi.Modern\tget\t([Lapi/Modern;)Lapi/Modern;\tread",
             "26.1\tfield\tapi.Modern\tid\tLapi/Modern;\tkey");
 
-    @Test void officialNamespaceOnlyReplacesTheHeader() {
+    @Test
+    void officialNamespaceOnlyReplacesTheHeader() {
         String text = "# named\n" + HEADER + "accessible class api/named\n";
         assertEquals(text, GenerateAccess.widener(text, true, ROWS, false));
         assertEquals(text.replace("v2 named", "v2 official"), GenerateAccess.widener(text, true, ROWS, true));
     }
 
-    @Test void sameAwFormatKeepsTransitivityAndOnlyRenamesTheMatchingOverload() {
+    @Test
+    void sameAwFormatKeepsTransitivityAndOnlyRenamesTheMatchingOverload() {
         assertEquals("""
                 accessWidener v2 named
                 transitive-accessible method api/Legacy read ([Lapi/Legacy;)Lapi/Legacy; # get
@@ -32,7 +35,8 @@ class AccessRulesTest {
                 """, true, true, ROWS));
     }
 
-    @Test void sameAtFormatKeepsWildcardsAndModifiersWhileRemappingNames() {
+    @Test
+    void sameAtFormatKeepsWildcardsAndModifiersWhileRemappingNames() {
         assertEquals("""
                 private+f api.Legacy *
                 protected api.Legacy *()
@@ -46,7 +50,8 @@ class AccessRulesTest {
                 """, false, false, ROWS));
     }
 
-    @Test void combinesFieldAndMethodActionsWithoutWideningProtectedMethodsToPublic() {
+    @Test
+    void combinesFieldAndMethodActionsWithoutWideningProtectedMethodsToPublic() {
         assertEquals("""
                 public-f api.Legacy
                 protected-f api.Legacy hook()V
@@ -63,7 +68,8 @@ class AccessRulesTest {
                 """, true, false, ROWS));
     }
 
-    @Test void reverseConversionRecoversFieldTypesFromHintsAndUniqueRules() {
+    @Test
+    void reverseConversionRecoversFieldTypesFromHintsAndUniqueRules() {
         assertEquals("""
                 accessWidener v2 named
                 extendable class api/Legacy
@@ -82,7 +88,8 @@ class AccessRulesTest {
                 """, false, true, ROWS));
     }
 
-    @Test void rejectsAtTargetsWithoutEquivalentWideningOrKnownFieldType() {
+    @Test
+    void rejectsAtTargetsWithoutEquivalentWideningOrKnownFieldType() {
         for (String line : List.of("public+f api.Owner", "private api.Owner", "public api.Owner *()",
                 "public api.Owner data", "protected api.Owner m()V", "public-f api.Owner <init>()V")) {
             assertThrows(IllegalArgumentException.class, () -> AccessRules.convert(line, false, true, ROWS), line);
@@ -92,14 +99,16 @@ class AccessRulesTest {
                 AccessRules.convert("public api.Owner id", false, true, ambiguous));
     }
 
-    @Test void rejectsUnrepresentableAwInsteadOfDroppingOrBroadeningAccess() {
+    @Test
+    void rejectsUnrepresentableAwInsteadOfDroppingOrBroadeningAccess() {
         for (String line : List.of("mutable field api/Owner data I", "transitive-accessible class api/Owner",
                 "accessible field api/Owner data I\naccessible field api/Owner data J")) {
             assertThrows(IllegalArgumentException.class, () -> AccessRules.convert(HEADER + line, true, false, ROWS), line);
         }
     }
 
-    @Test void malformedInputReportsSourceLine() {
+    @Test
+    void malformedInputReportsSourceLine() {
         var failure = assertThrows(IllegalArgumentException.class, () ->
                 AccessRules.convert(HEADER + "# comment\naccessible method api/Owner run (I)", true, false, ROWS));
         assertTrue(failure.getMessage().contains("Line 3"));

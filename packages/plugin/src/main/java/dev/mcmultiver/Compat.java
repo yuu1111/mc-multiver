@@ -3,6 +3,7 @@ package dev.mcmultiver;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import javax.lang.model.SourceVersion;
+
 import org.gradle.api.GradleException;
 
 public final class Compat {

@@ -1,11 +1,5 @@
 package dev.mcmultiver;
 
-import java.io.File;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.*;
-import java.util.zip.ZipFile;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
 import org.gradle.api.Project;
@@ -19,14 +13,15 @@ import org.gradle.work.DisableCachingByDefault;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.zip.ZipFile;
+
 @DisableCachingByDefault(because = "Verification produces no outputs")
 public abstract class VerifyArtifacts extends DefaultTask {
-    @InputFile @PathSensitive(PathSensitivity.NONE) public abstract RegularFileProperty getArchive();
-    @InputFiles @PathSensitive(PathSensitivity.RELATIVE) public abstract ConfigurableFileCollection getClasses();
-    @Input public abstract Property<Integer> getMajor();
-    @Input public abstract Property<Boolean> getRemapped();
-    @Input public abstract SetProperty<String> getForeignImplementations();
-
     static void registerAll(Project root, Nodes nodes) {
         root.getTasks().register("verifyAll", task -> {
             task.setGroup("verification");
@@ -66,11 +61,6 @@ public abstract class VerifyArtifacts extends DefaultTask {
             foreign.removeAll(nodes.bindings(target.id()).values());
             task.getForeignImplementations().set(foreign);
         });
-    }
-
-    @TaskAction public void verify() throws IOException {
-        check(getArchive().get().getAsFile(), getClasses().getFiles(), getMajor().get(),
-                getRemapped().get(), getForeignImplementations().get());
     }
 
     static void check(File archive, Set<File> directories, int major, boolean remapped, Set<String> foreign)
@@ -118,5 +108,28 @@ public abstract class VerifyArtifacts extends DefaultTask {
             }
         }
         if (!expected.isEmpty()) throw new GradleException("Missing JAR classes: " + expected.keySet());
+    }
+
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    public abstract RegularFileProperty getArchive();
+
+    @InputFiles
+    @PathSensitive(PathSensitivity.RELATIVE)
+    public abstract ConfigurableFileCollection getClasses();
+
+    @Input
+    public abstract Property<Integer> getMajor();
+
+    @Input
+    public abstract Property<Boolean> getRemapped();
+
+    @Input
+    public abstract SetProperty<String> getForeignImplementations();
+
+    @TaskAction
+    public void verify() throws IOException {
+        check(getArchive().get().getAsFile(), getClasses().getFiles(), getMajor().get(),
+                getRemapped().get(), getForeignImplementations().get());
     }
 }

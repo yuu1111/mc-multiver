@@ -1,3 +1,3 @@
 package dev.mcmultiver;
 
-public enum Loader { NEOFORGE, FABRIC }
+public enum Loader {NEOFORGE, FABRIC}

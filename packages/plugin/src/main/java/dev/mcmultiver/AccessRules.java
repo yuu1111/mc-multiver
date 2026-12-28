@@ -6,25 +6,6 @@ import java.util.*;
 import javax.lang.model.SourceVersion;
 
 final class AccessRules {
-    private record Target(String kind, String owner, String name, String desc) {
-        Target mapped(RenameMap map) {
-            if (kind.equals("class") || name.startsWith("*"))
-                return new Target(kind, map.type(owner), name, desc);
-            return new Target(kind, map.type(owner), map.member(owner, name, desc),
-                    desc == null ? null : map.descriptor(desc));
-        }
-
-        String aw(String access) {
-            return access + " " + kind + " " + owner + (name.isEmpty() ? "" : " " + name + " " + desc);
-        }
-
-        String at(String access) {
-            String prefix = access + " " + owner.replace('/', '.');
-            if (kind.equals("class")) return prefix;
-            return prefix + " " + name + (kind.equals("method") ? desc : "");
-        }
-    }
-
     static String convert(String text, boolean inputAw, boolean outputAw, List<String> rows) {
         var map = new RenameMap(rows);
         var output = new ArrayList<String>();
@@ -102,7 +83,9 @@ final class AccessRules {
         return output.isEmpty() ? "" : String.join("\n", output) + "\n";
     }
 
-    private static String suffix(String comment) { return comment.isEmpty() ? "" : " " + comment; }
+    private static String suffix(String comment) {
+        return comment.isEmpty() ? "" : " " + comment;
+    }
 
     private static void require(boolean valid, String message) {
         if (!valid) throw new IllegalArgumentException(message);
@@ -174,5 +157,24 @@ final class AccessRules {
         require(!target.name.equals("<init>"), "Constructors cannot be extendable");
         if (access.equals("public-f") && !target.kind.equals("class")) output.add(target.aw("accessible"));
         output.add(target.aw(target.kind.equals("field") ? "mutable" : "extendable"));
+    }
+
+    private record Target(String kind, String owner, String name, String desc) {
+        Target mapped(RenameMap map) {
+            if (kind.equals("class") || name.startsWith("*"))
+                return new Target(kind, map.type(owner), name, desc);
+            return new Target(kind, map.type(owner), map.member(owner, name, desc),
+                    desc == null ? null : map.descriptor(desc));
+        }
+
+        String aw(String access) {
+            return access + " " + kind + " " + owner + (name.isEmpty() ? "" : " " + name + " " + desc);
+        }
+
+        String at(String access) {
+            String prefix = access + " " + owner.replace('/', '.');
+            if (kind.equals("class")) return prefix;
+            return prefix + " " + name + (kind.equals("method") ? desc : "");
+        }
     }
 }

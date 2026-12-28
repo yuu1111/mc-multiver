@@ -3,6 +3,7 @@ package dev.mcmultiver;
 import java.io.*;
 import java.nio.file.Files;
 import java.util.List;
+
 import net.fabricmc.loom.api.LoomGradleExtensionAPI;
 import org.gradle.api.Project;
 import org.gradle.language.jvm.tasks.ProcessResources;
@@ -10,7 +11,9 @@ import org.gradle.language.jvm.tasks.ProcessResources;
 final class FabricAdapter {
     private static final String LOADER = "0.20.1";
 
-    static boolean remap(Nodes.Target target) { return target.minecraft().equals("1.21.1"); }
+    static boolean remap(Nodes.Target target) {
+        return target.minecraft().equals("1.21.1");
+    }
 
     static void apply(Project project, Nodes.Target target) {
         boolean remap = remap(target);

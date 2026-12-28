@@ -1,6 +1,10 @@
 package dev.mcmultiver;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.gradle.api.GradleException;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -9,14 +13,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
-import org.gradle.api.GradleException;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.Opcodes;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class VerifyArtifactsTest {
-    @TempDir Path root;
+    @TempDir
+    Path root;
 
     private byte[] compile(String name, int version) throws IOException {
         var writer = new ClassWriter(0);
@@ -48,7 +51,8 @@ class VerifyArtifactsTest {
         assertTrue(error.getMessage().contains(reason), error::getMessage);
     }
 
-    @Test void remappingCanChangeBytecodeButNotTheSetOfClasses() throws IOException {
+    @Test
+    void remappingCanChangeBytecodeButNotTheSetOfClasses() throws IOException {
         byte[] original = compile("mod/Entry", Opcodes.V21);
         jar(Map.of("mod/Entry.class", original, "assets/data.txt", new byte[0]));
         verify(false);
@@ -64,18 +68,21 @@ class VerifyArtifactsTest {
         rejects("Unexpected JAR class: mod/Entry$1.class");
     }
 
-    @Test void foreignImplementationInProductionIsNotTrusted() throws IOException {
+    @Test
+    void foreignImplementationInProductionIsNotTrusted() throws IOException {
         jar(Map.of("mod/Modern$Inner.class", compile("mod/Modern$Inner", Opcodes.V21)));
         rejects("compatibility implementation: mod/Modern$Inner.class");
     }
 
-    @Test void checksEveryClassMajorEvenAfterRemapping() throws IOException {
+    @Test
+    void checksEveryClassMajorEvenAfterRemapping() throws IOException {
         jar(Map.of("mod/Entry.class", compile("mod/Entry", Opcodes.V21),
                 "mod/Other.class", compile("mod/Other", Opcodes.V25)));
         rejects("mod/Other.class: expected class major 65, got 69");
     }
 
-    @Test void generatedIdeHeaderCannotShipEvenIfCopiedIntoProduction() throws IOException {
+    @Test
+    void generatedIdeHeaderCannotShipEvenIfCopiedIntoProduction() throws IOException {
         compile("api/New", Opcodes.V25);
         var rules = new Renames();
         rules.since("26.1", b -> b.type("api.Old", "api.New"));
@@ -86,7 +93,8 @@ class VerifyArtifactsTest {
         rejects("IDE stub in JAR: api/New.class");
     }
 
-    @Test void duplicateResourceEntriesAreRejected() throws IOException {
+    @Test
+    void duplicateResourceEntriesAreRejected() throws IOException {
         jar(Map.of("aaa.txt", new byte[0], "bbb.txt", new byte[0]));
         var path = root.resolve("mod.jar");
         var encoding = java.nio.charset.StandardCharsets.ISO_8859_1;
