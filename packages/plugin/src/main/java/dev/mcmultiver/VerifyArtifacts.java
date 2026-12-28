@@ -39,13 +39,28 @@ public abstract class VerifyArtifacts extends DefaultTask {
     }
 
     static void register(Project project, Nodes.Target target, Nodes nodes, SourceSet main, String artifact) {
+        boolean remap = artifact.equals("remapJar");
+        registerArchive(project, target, nodes, main, artifact, "verifyArtifacts", remap);
+        project.getExtensions().add("multiverArtifacts", new Artifacts(project, nodes, target));
+    }
+
+    static void remapped(Project project) {
+        var archive = project.getTasks().named("remapJar", Jar.class).flatMap(Jar::getArchiveFile);
+        project.getTasks().named("verifyArtifacts", VerifyArtifacts.class, task -> {
+            task.getArchive().set(archive);
+            task.getRemapped().set(true);
+        });
+    }
+
+    static void registerArchive(Project project, Nodes.Target target, Nodes nodes, SourceSet main,
+                                String artifact, String verification, boolean remap) {
         var archive = project.getTasks().named(artifact, Jar.class).flatMap(Jar::getArchiveFile);
-        project.getTasks().register("verifyArtifacts", VerifyArtifacts.class, task -> {
+        project.getTasks().register(verification, VerifyArtifacts.class, task -> {
             task.setGroup("verification");
             task.getArchive().set(archive);
             task.getClasses().from(main.getOutput().getClassesDirs());
             task.getMajor().set(target.javaVersion() + 44);
-            task.getRemapped().set(target.loader() == Loader.FABRIC && FabricAdapter.remap(target));
+            task.getRemapped().set(remap);
             var foreign = new TreeSet<String>();
             for (String id : nodes.targets.keySet()) foreign.addAll(nodes.bindings(id).values());
             foreign.removeAll(nodes.bindings(target.id()).values());

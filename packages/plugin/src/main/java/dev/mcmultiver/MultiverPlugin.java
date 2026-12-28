@@ -6,7 +6,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.LinkedHashMap;
-import java.util.Map;
 import net.neoforged.moddevgradle.dsl.NeoForgeExtension;
 import org.gradle.api.GradleException;
 import org.gradle.api.Plugin;
@@ -50,8 +49,6 @@ public final class MultiverPlugin implements Plugin<Settings> {
         }
 
         for (String path : nodes.owners.keySet()) settings.project(path);
-        var latest = nodes.targets.values().stream().max(java.util.Comparator.comparing(
-                n -> Renames.Version.parse(n.minecraft()))).orElseThrow();
         settings.getGradle().projectsLoaded(gradle -> nodes.owners.forEach((path, target) -> {
             var project = gradle.getRootProject().project(path);
             var properties = project.getExtensions().getExtraProperties();
@@ -61,6 +58,15 @@ public final class MultiverPlugin implements Plugin<Settings> {
                 var java = project.getExtensions().getByType(JavaPluginExtension.class);
                 java.getToolchain().getLanguageVersion().set(JavaLanguageVersion.of(target.javaVersion()));
                 VerifyArtifacts.register(project, target, nodes, java.getSourceSets().getByName("main"), "jar");
+                project.getPluginManager().withPlugin("net.fabricmc.fabric-loom-remap", plugin ->
+                        VerifyArtifacts.remapped(project));
+            });
+            project.afterEvaluate(evaluated -> {
+                if (!project.getPluginManager().hasPlugin("java"))
+                    throw new GradleException("Node project requires Java: " + path);
+                if (path.equals(nodes.sourceProject(target)))
+                    sources(project, target, selected.equals(target.id()), nodes,
+                            renames.rows(target.minecraft(), nodes.reference(target).minecraft()), false);
             });
         }));
         settings.getGradle().beforeProject(project -> {
@@ -81,7 +87,9 @@ public final class MultiverPlugin implements Plugin<Settings> {
                 var target = nodes.targets.get(project.getName());
                 if (target != null && nodes.owners.containsValue(target)) {
                     project.getPluginManager().apply("base");
-                    for (String name : List.of("test", "verifyArtifacts")) project.getTasks().register(name);
+                    for (String name : List.of("test", "verifyArtifacts")) {
+                        if (!project.getTasks().getNames().contains(name)) project.getTasks().register(name);
+                    }
                     nodes.owners.forEach((path, owner) -> {
                         if (!owner.equals(target)) return;
                         for (String name : List.of("build", "test", "verifyArtifacts"))
@@ -89,14 +97,13 @@ public final class MultiverPlugin implements Plugin<Settings> {
                     });
                     project.getTasks().named("check", task -> task.dependsOn("verifyArtifacts"));
                 } else if (target != null) configure(project, target, selected.equals(target.id()), nodes,
-                        nodes.targets.getOrDefault(Nodes.id(latest.minecraft(), target.loader()), latest),
-                        renames.rows(target.minecraft(), latest.minecraft()), nodes.bindings(target.id()));
+                        renames.rows(target.minecraft(), nodes.reference(target).minecraft()));
             }
         });
     }
 
     private void configure(Project project, Nodes.Target target, boolean active, Nodes nodes,
-                           Nodes.Target latest, List<String> rows, Map<String, String> bindings) {
+                           List<String> rows) {
         String modId = nodes.getModId();
         project.getPluginManager().apply("java");
         boolean fabric = target.loader() == Loader.FABRIC;
@@ -110,7 +117,6 @@ public final class MultiverPlugin implements Plugin<Settings> {
 
         var root = project.getRootProject();
         configureAccess(project, neo, rows, fabric && !FabricAdapter.remap(target));
-        var overlay = new Overlay(root.file("src"), target);
         var test = java.getSourceSets().getByName("test");
         test.getJava().setSrcDirs(List.of(root.file("src/test/java"), root.file("src/test/nodes/" + target.id() + "/java")));
         test.getResources().setSrcDirs(List.of(root.file("src/test/resources"), root.file("src/test/nodes/" + target.id() + "/resources")));
@@ -119,72 +125,7 @@ public final class MultiverPlugin implements Plugin<Settings> {
             test.setCompileClasspath(test.getCompileClasspath().plus(main.getCompileClasspath()));
             test.setRuntimeClasspath(test.getRuntimeClasspath().plus(main.getCompileClasspath()));
         }
-        var ide = active && !rows.isEmpty() ? java.getSourceSets().create("multiverIde") : null;
-        var sources = ide != null ? ide.getJava() : active ? main.getJava()
-                : project.getObjects().sourceDirectorySet("overlayJava", "Overlay Java");
-        overlay.apply(sources, "java");
-        sources.include("**/*.java");
-        if (!bindings.isEmpty()) {
-            var factory = project.getTasks().register("generateCompat", GenerateCompat.class, task -> {
-                task.getBindings().set(bindings);
-                task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/compat/java"));
-            });
-            sources.srcDir(root.file("src/compat/" + target.id() + "/java"));
-            sources.srcDir(factory.flatMap(GenerateCompat::getOutput));
-            if (active) {
-                if (!fabric) neo.ideSyncTask(factory);
-                root.getTasks().named("switchNode", task -> task.dependsOn(factory));
-            }
-        }
-        if (active) {
-            overlay.apply(main.getResources(), "resources");
-        } else {
-            // IDE importers cannot assign the same source root to multiple modules.
-            main.getJava().setSrcDirs(List.of());
-            main.getResources().setSrcDirs(List.of());
-            var resources = project.getObjects().sourceDirectorySet("overlayResources", "Overlay resources");
-            overlay.apply(resources, "resources");
-            project.getTasks().named("processResources", ProcessResources.class, task -> task.from(resources));
-        }
-        if (!rows.isEmpty()) {
-            var reference = root.project(":" + latest.id());
-            var latestClasspath = project.files(project.provider(() -> reference.getExtensions()
-                    .getByType(JavaPluginExtension.class).getSourceSets().getByName("main").getCompileClasspath()));
-            if (active) {
-                var stubs = project.getTasks().register("generateIdeStubs", IdeStubs.class, task -> {
-                    task.getRows().set(rows);
-                    task.getLatest().from(latestClasspath);
-                    task.getTarget().from(main.getCompileClasspath());
-                    task.getOutput().set(project.getLayout().getBuildDirectory().dir("ide/multiver-stubs"));
-                });
-                if (!fabric) neo.ideSyncTask(stubs);
-                root.getTasks().named("switchNode", task -> task.dependsOn(stubs));
-                main.getJava().setSrcDirs(List.of());
-                var headers = project.files(stubs.flatMap(IdeStubs::getOutput));
-                ide.setCompileClasspath(headers.plus(main.getCompileClasspath()));
-                project.getDependencies().add(ide.getCompileOnlyConfigurationName(), headers);
-                project.getConfigurations().getByName(ide.getCompileClasspathConfigurationName())
-                        .extendsFrom(project.getConfigurations().getByName(main.getCompileClasspathConfigurationName()));
-                project.getPluginManager().apply("idea");
-                var module = project.getExtensions().getByType(IdeaModel.class).getModule();
-                module.setSourceDirs(sources.getSrcDirs());
-                // Ordinary scope dependencies follow Minecraft and would hide merged owners.
-                var libraries = new LinkedHashMap<String, Iterable<File>>();
-                if (module.getSingleEntryLibraries() != null) libraries.putAll(module.getSingleEntryLibraries());
-                libraries.put("PROVIDED", headers.plus(project.files(libraries.getOrDefault("PROVIDED", List.of()))));
-                module.setSingleEntryLibraries(libraries);
-            }
-            var transform = project.getTasks().register("renameSources", RenameSources.class, task -> {
-                task.getSources().from(sources);
-                task.getRows().set(rows);
-                task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/renames/java"));
-                task.getReferenceClasspath().from(latestClasspath);
-            });
-            project.getTasks().named("compileJava", JavaCompile.class, task ->
-                    task.setSource(transform.flatMap(RenameSources::getOutput)));
-        } else if (!active) {
-            project.getTasks().named("compileJava", JavaCompile.class, task -> task.source(sources));
-        }
+        sources(project, target, active, nodes, rows, true);
         if (fabric && modId != null) {
             FabricAdapter.metadata(project, target, modId);
             FabricDatagen.configure(project, target, modId);
@@ -207,6 +148,80 @@ public final class MultiverPlugin implements Plugin<Settings> {
             task.getDestinationDirectory().set(root.getLayout().getBuildDirectory().dir("libs"));
         });
         VerifyArtifacts.register(project, target, nodes, main, artifact);
+    }
+
+    private void sources(Project project, Nodes.Target target, boolean active, Nodes nodes,
+                         List<String> rows, boolean generated) {
+        var java = project.getExtensions().getByType(JavaPluginExtension.class);
+        var main = java.getSourceSets().getByName("main");
+        var root = project.getRootProject();
+        var overlay = new Overlay(root.file("src"), target);
+        var bindings = nodes.bindings(target.id());
+        var neo = project.getExtensions().findByType(NeoForgeExtension.class);
+        if (generated) {
+            main.getJava().setSrcDirs(List.of());
+            main.getResources().setSrcDirs(List.of());
+        }
+        var ide = active && !rows.isEmpty() ? java.getSourceSets().create("multiverIde") : null;
+        var sources = ide != null ? ide.getJava() : project.getObjects().sourceDirectorySet("overlayJava", "Overlay Java");
+        overlay.apply(sources, "java");
+        sources.include("**/*.java");
+        if (!bindings.isEmpty()) {
+            var factory = project.getTasks().register("generateCompat", GenerateCompat.class, task -> {
+                task.getBindings().set(bindings);
+                task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/compat/java"));
+            });
+            sources.srcDir(root.file("src/compat/" + target.id() + "/java"));
+            sources.srcDir(factory.flatMap(GenerateCompat::getOutput));
+            if (active) {
+                if (neo != null) neo.ideSyncTask(factory);
+                root.getTasks().named("switchNode", task -> task.dependsOn(factory));
+            }
+        }
+        var resources = project.getObjects().sourceDirectorySet("overlayResources", "Overlay resources");
+        overlay.apply(resources, "resources");
+        if (active) main.getResources().source(resources);
+        else project.getTasks().named("processResources", ProcessResources.class, task -> task.from(resources));
+        if (!rows.isEmpty()) {
+            var reference = root.project(nodes.sourceProject(nodes.reference(target)));
+            var latestClasspath = project.files(project.provider(() -> reference.getExtensions()
+                    .getByType(JavaPluginExtension.class).getSourceSets().getByName("main").getCompileClasspath()));
+            if (active) {
+                var stubs = project.getTasks().register("generateIdeStubs", IdeStubs.class, task -> {
+                    task.getRows().set(rows);
+                    task.getLatest().from(latestClasspath);
+                    task.getTarget().from(main.getCompileClasspath());
+                    task.getOutput().set(project.getLayout().getBuildDirectory().dir("ide/multiver-stubs"));
+                });
+                if (neo != null) neo.ideSyncTask(stubs);
+                root.getTasks().named("switchNode", task -> task.dependsOn(stubs));
+                var headers = project.files(stubs.flatMap(IdeStubs::getOutput));
+                ide.setCompileClasspath(headers.plus(main.getCompileClasspath()));
+                project.getDependencies().add(ide.getCompileOnlyConfigurationName(), headers);
+                project.getConfigurations().getByName(ide.getCompileClasspathConfigurationName())
+                        .extendsFrom(project.getConfigurations().getByName(main.getCompileClasspathConfigurationName()));
+                project.getPluginManager().apply("idea");
+                var module = project.getExtensions().getByType(IdeaModel.class).getModule();
+                module.setSourceDirs(project.files(main.getJava().getSrcDirs(), sources.getSrcDirs()).getFiles());
+                // Ordinary scope dependencies follow Minecraft and would hide merged owners.
+                var libraries = new LinkedHashMap<String, Iterable<File>>();
+                if (module.getSingleEntryLibraries() != null) libraries.putAll(module.getSingleEntryLibraries());
+                libraries.put("PROVIDED", headers.plus(project.files(libraries.getOrDefault("PROVIDED", List.of()))));
+                module.setSingleEntryLibraries(libraries);
+            }
+            var transform = project.getTasks().register("renameSources", RenameSources.class, task -> {
+                task.getSources().from(sources);
+                task.getRows().set(rows);
+                task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/renames/java"));
+                task.getReferenceClasspath().from(latestClasspath);
+            });
+            project.getTasks().named("compileJava", JavaCompile.class, task ->
+                    task.source(transform.flatMap(RenameSources::getOutput)));
+        } else if (active) {
+            main.getJava().source(sources);
+        } else {
+            project.getTasks().named("compileJava", JavaCompile.class, task -> task.source(sources));
+        }
     }
 
     private void configureAccess(Project project, NeoForgeExtension neo, List<String> rows, boolean official) {

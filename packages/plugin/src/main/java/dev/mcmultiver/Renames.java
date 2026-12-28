@@ -43,6 +43,15 @@ public final class Renames {
         since(c[0], b -> b.put(c[1], c[2], c[3], c[4], c[5]));
     }
 
+    public void since(String version, groovy.lang.Closure<?> configure) {
+        since(version, binding -> {
+            var closure = (groovy.lang.Closure<?>) configure.rehydrate(binding, configure.getOwner(), configure.getThisObject());
+            closure.setResolveStrategy(groovy.lang.Closure.DELEGATE_FIRST);
+            if (closure.getMaximumNumberOfParameters() == 0) closure.call();
+            else closure.call(binding);
+        });
+    }
+
     public void since(String version, Action<Boundary> action) {
         Version key = Version.parse(version);
         action.execute(rules.computeIfAbsent(key, ignored -> new Boundary(version)));

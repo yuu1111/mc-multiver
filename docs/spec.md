@@ -91,11 +91,25 @@ ID は `<Minecraft版>-<小文字のローダー>`。設定評価後に `.multiv
 
 Fabric では `nodes.modId` を指定し、[fabric.mod.json のテンプレート](../packages/sample/src/loaders/fabric/resources/fabric.mod.json) をローダー別リソースに置く。`processResources` が `${modId}`、`${minecraft}`、`${loader}`、`${api}`、`${java}`、`${version}`（ルートプロジェクトの版）を展開する。エントリーポイント、Mixin、AW は使用するものだけをテンプレートに記す。旧版の配布物は `remapJar` の出力で、`jar` の出力は開発用。新版は `jar` の出力をそのまま配布する。
 
-## 複数の既存プロジェクトを持つノード
+## 既存プロジェクトに配置する場合
 
-既にクライアント・サーバーを別々の JAR にしている場合は、`include` 済みの Java プロジェクトを `node` の代わりに `projectNode` で束ねる。例えば Groovy の `settings.gradle` では `nodes { projectNode("26.4.1", dev.mcmultiver.Loader.NEOFORGE, "26.4.1.5-beta", ":mods:client", ":mods:server") }` と書く。版とローダーから Java toolchain を選び、各プロジェクトに `nodeMinecraft` と `nodeDependency`（NeoForge または Fabric API の版）を渡す。プロジェクトはノード間で共有せず、共有コードは別のライブラリに置く。
+ノード宣言は `node` のみ。`node(版, ローダー)` は専用の Java プロジェクトを生成する。既存の起動タスクや配布単位を保つ場合は、依存版と `include` 済みの Java プロジェクトの絶対パスを続けて指定する。同じビルド内で両配置を併用できる。次は Groovy の `settings.gradle` の例。
 
-生成ノードは各プロジェクトの `build`、`test`、`verifyArtifacts` を集約する。既存の起動タスク、ソース配置、ローダー設定、パッケージングは各プロジェクトが持つ。通常ノードの自動変換・IDE スタブは適用しない。検査対象は各 `jar` と `main` のクラス。別プロジェクトのクラスを同梱する場合は `verifyArtifacts.classes.from` で入力に加える。
+```groovy
+include 'mods:legacy', 'mods:client', 'mods:server'
+nodes {
+    node("1.21.1", dev.mcmultiver.Loader.NEOFORGE, "21.1.269", ":mods:legacy")
+    node("26.4.1", dev.mcmultiver.Loader.NEOFORGE, "26.4.1.5-beta", ":mods:client", ":mods:server")
+}
+```
+
+`node` が Java toolchain と `nodeMinecraft`・`nodeDependency`（NeoForge または Fabric API の版）を各プロジェクトに設定する。ローダーとその依存、起動、配布先は既存のビルドで設定する。プロジェクトパスの重複やノード間の使い回しはできない。
+
+**共有ソースをコンパイルするのは各ノードの先頭のプロジェクト**。例では `:mods:legacy` と `:mods:client` がルートの `src` から同じ規則でオーバーレイを選び、`compat` の実装と生成ファクトリーを加え、旧版なら `renameSources` を経てコンパイルする。参照クラスパスは最新の Minecraft 版を使い、同じローダーを優先して、そのノードの実際の共有ソース配置先から取得する。手動生成する依存には `builtBy` 等で生成元を設定する。`switchNode` の選択先にだけ共有ソースを IDE 用に登録し、改名があれば `generateIdeStubs` を実行する。既存プロジェクト独自のソース・リソースはそのまま残すため、共通化・改名するものをルートの `src` に移し、二重登録しない。後続のプロジェクトにも必要な型は、先頭への依存または共有ライブラリで渡す。
+
+`:<ID>` は各プロジェクトの `build`、`test`、`verifyArtifacts` を集約する。検査は `main` と `jar` を照合し、旧版の Fabric Loom remap プラグインを適用した場合は `remapJar` を検査する。ほかのクラスを同梱するときは `verifyArtifacts.classes.from` で検査対象に加える。追加の配布物はタスクとソースセットを作成後、該当プロジェクトのビルドに `multiverArtifacts.verify("testModJar", "testMod")`、再マップ版には `multiverArtifacts.verifyRemapped("remapTestModJar", "testMod")` を指定する。`verifyAll` で全配布物を検査する。
+
+[既存配置の結合試験](../packages/plugin/src/test/java/dev/mcmultiver/NodePipelineTest.java) は `./gradlew test` で実行し、[生成配置のサンプル](../packages/sample/settings.gradle.kts) は `./gradlew -p packages/sample verifyAll` で検証する。
 
 ## 新しい Minecraft 版への対応
 

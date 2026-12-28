@@ -17,6 +17,15 @@ public final class Nodes {
 
     private final Map<String, Compat> apis = new LinkedHashMap<>();
 
+    public void compat(String api, groovy.lang.Closure<?> configure) {
+        compat(api, binding -> {
+            var closure = (groovy.lang.Closure<?>) configure.rehydrate(binding, configure.getOwner(), configure.getThisObject());
+            closure.setResolveStrategy(groovy.lang.Closure.DELEGATE_FIRST);
+            if (closure.getMaximumNumberOfParameters() == 0) closure.call();
+            else closure.call(binding);
+        });
+    }
+
     public void compat(String api, Action<Compat> configure) {
         var binding = new Compat();
         if (apis.putIfAbsent(Compat.type(api), binding) != null)
@@ -57,17 +66,32 @@ public final class Nodes {
 
     final Map<String, Target> owners = new LinkedHashMap<>();
 
-    public void projectNode(String minecraft, Loader loader, String dependency, String... projects) {
+    public void node(String minecraft, Loader loader, String dependency, String... projects) {
         if (projects.length == 0 || dependency.isBlank())
-            throw new GradleException("A project node needs a loader dependency and at least one project");
+            throw new GradleException("Specify a loader dependency and at least one project");
+        var seen = new java.util.HashSet<String>();
+        for (String path : projects) {
+            if (!path.matches(":[^:]+(:[^:]+)*") || owners.containsKey(path) || !seen.add(path))
+                throw new GradleException("Invalid or duplicate node project: " + path);
+        }
         node(minecraft, loader);
         var profile = targets.get(id(minecraft, loader));
         var target = new Target(minecraft, loader, profile.javaVersion(), dependency, profile.dataType());
         targets.put(target.id(), target);
-        for (String path : projects) {
-            if (!path.matches(":[^:]+(:[^:]+)*") || owners.putIfAbsent(path, target) != null)
-                throw new GradleException("Invalid or duplicate node project: " + path);
+        for (String path : projects) owners.put(path, target);
+    }
+
+    String sourceProject(Target target) {
+        for (var entry : owners.entrySet()) {
+            if (target.equals(entry.getValue())) return entry.getKey();
         }
+        return ":" + target.id();
+    }
+
+    Target reference(Target target) {
+        var latest = targets.values().stream().max(java.util.Comparator.comparing(
+                n -> Renames.Version.parse(n.minecraft()))).orElseThrow();
+        return targets.getOrDefault(id(latest.minecraft(), target.loader()), latest);
     }
 
     String select(String override) {

@@ -19,12 +19,24 @@ class NodesTest {
         assertThrows(GradleException.class, () -> nodes.select("other"));
     }
 
-    @Test void projectNodesCannotShareAProjectAcrossToolchains() {
+    @Test void nodesCannotShareAProjectAcrossToolchains() {
         var nodes = new Nodes();
-        nodes.projectNode("26.4.1", NEOFORGE, "26.4.1.5-beta", ":mods:client", ":mods:server");
+        nodes.node("26.4.1", NEOFORGE, "26.4.1.5-beta", ":mods:client", ":mods:server");
         assertEquals("26.4.1-neoforge", nodes.select(null));
         assertThrows(GradleException.class, () ->
-                nodes.projectNode("1.21.1", FABRIC, "0.116.19+1.21.1", ":mods:server"));
+                nodes.node("1.21.1", FABRIC, "0.116.19+1.21.1", ":mods:server"));
+    }
+
+    @Test void referenceUsesLatestRealSourceProjectOfTheSameLoader() {
+        var nodes = new Nodes();
+        nodes.node("1.21.1", FABRIC);
+        nodes.node("26.4.1", NEOFORGE);
+        nodes.node("26.4.1", FABRIC, "0.170.1+26.4.1", ":mods:fabric", ":mods:other");
+        var old = nodes.targets.get("1.21.1-fabric");
+        assertEquals(":1.21.1-fabric", nodes.sourceProject(old));
+        assertEquals(":mods:fabric", nodes.sourceProject(nodes.reference(old)));
+        assertThrows(GradleException.class, () -> nodes.node("1.21.1", NEOFORGE, "21.1.269", ":a", ":a"));
+        assertFalse(nodes.targets.containsKey("1.21.1-neoforge"));
     }
 
     @Test void rejectsDuplicateAndUnavailableProfiles() {
