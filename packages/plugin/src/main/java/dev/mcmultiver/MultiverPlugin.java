@@ -182,10 +182,17 @@ public final class MultiverPlugin implements Plugin<Settings> {
         overlay.apply(resources, "resources");
         if (active) main.getResources().source(resources);
         else project.getTasks().named("processResources", ProcessResources.class, task -> task.from(resources));
+        project.getTasks().register("multiverReference", ReferenceClasspath.class, task -> {
+            task.getLibraries().from(main.getCompileClasspath());
+            task.getIndex().set(project.getLayout().getBuildDirectory().file("multiver/reference.txt"));
+        });
         if (!rows.isEmpty()) {
             var reference = root.project(nodes.sourceProject(nodes.reference(target)));
-            var latestClasspath = project.files(project.provider(() -> reference.getExtensions()
-                    .getByType(JavaPluginExtension.class).getSourceSets().getByName("main").getCompileClasspath()));
+            var latestClasspath = project.files();
+            project.getGradle().projectsEvaluated(ignored -> {
+                var export = reference.getTasks().named("multiverReference", ReferenceClasspath.class);
+                latestClasspath.from(export.flatMap(ReferenceClasspath::getIndex).map(ReferenceClasspath::entries));
+            });
             if (active) {
                 var stubs = project.getTasks().register("generateIdeStubs", IdeStubs.class, task -> {
                     task.getRows().set(rows);

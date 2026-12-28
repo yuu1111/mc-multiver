@@ -69,7 +69,7 @@ class NodePipelineTest {
         write("src/compat/26.4.1-neoforge/java/example/Newer.java", "package example; public class Newer implements Api {}");
         var result = GradleRunner.create().withProjectDir(root.toFile()).withPluginClasspath()
                 .withArguments("verifyAll", "switchNode", "-Pmultiver.active=1.21.1-neoforge", "--offline",
-                        "--max-workers=2", "--warning-mode=fail", "-Dorg.gradle.java.installations.fromEnv=JDK21,JAVA_HOME_21_X64,JAVA_HOME")
+                        "--parallel", "--no-configuration-cache", "--max-workers=2", "--warning-mode=fail", "-Dorg.gradle.java.installations.fromEnv=JDK21,JAVA_HOME_21_X64,JAVA_HOME")
                 .build();
         assertNotNull(result.task(":old:verifyFixtureJar"));
         assertTrue(isRegularFile(root.resolve("old/build/ide/multiver-stubs/game/Modern.class")));
