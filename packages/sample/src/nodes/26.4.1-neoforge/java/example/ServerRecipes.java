@@ -2,7 +2,9 @@ package example;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+
 import java.util.concurrent.CompletableFuture;
+
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
@@ -19,9 +21,13 @@ public record ServerRecipes(PackOutput output) implements DataProvider {
         event.addProvider(ServerRecipes::new);
     }
 
-    @Override public String getName() { return "hello_multiver recipes"; }
+    @Override
+    public String getName() {
+        return "hello_multiver recipes";
+    }
 
-    @Override public CompletableFuture<?> run(CachedOutput cache) {
+    @Override
+    public CompletableFuture<?> run(CachedOutput cache) {
         var path = output.createPathProvider(PackOutput.Target.DATA_PACK, "recipe")
                 .json(Identifier.parse("hello_multiver:sticks_from_bamboo"));
         var recipe = new JsonObject();

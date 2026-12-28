@@ -6,7 +6,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 
 public final class Hello implements ModInitializer {
-    @Override public void onInitialize() {
+    @Override
+    public void onInitialize() {
         var key = ResourceKey.createRegistryKey(Identifier.parse("hello_multiver:example"));
         if (!key.identifier.equals(key.identifier())) throw new IllegalStateException("AW field mismatch");
         if (!LoaderInfo.installed("fabric-api")) throw new IllegalStateException("Fabric API not loaded");

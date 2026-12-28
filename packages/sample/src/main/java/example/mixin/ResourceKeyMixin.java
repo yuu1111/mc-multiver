@@ -10,7 +10,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(ResourceKey.class)
 abstract class ResourceKeyMixin {
-    @Unique private static boolean hello_multiver$reported;
+    @Unique
+    private static boolean hello_multiver$reported;
 
     @Inject(method = "identifier()Lnet/minecraft/resources/Identifier;",
             at = @At(value = "FIELD",

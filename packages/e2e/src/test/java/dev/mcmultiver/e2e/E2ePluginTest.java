@@ -1,6 +1,9 @@
 package dev.mcmultiver.e2e;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.gradle.testkit.runner.GradleRunner;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -9,15 +12,15 @@ import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
-import org.gradle.testkit.runner.GradleRunner;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 class E2ePluginTest {
-    @TempDir Path root;
+    @TempDir
+    Path root;
 
-    @BeforeEach void fixture() throws IOException {
+    @BeforeEach
+    void fixture() throws IOException {
         Files.writeString(root.resolve("settings.gradle"), "include '1.21.1-fabric', '26.4.1-neoforge'");
         for (String node : new String[]{"1.21.1-fabric", "26.4.1-neoforge"})
             Files.createDirectory(root.resolve(node));
@@ -56,7 +59,8 @@ class E2ePluginTest {
                 "-PmcE2e.runnerJar=runner root/runner.jar", "-PmcE2e.scenario=scenario file.json", "--offline");
     }
 
-    @Test void runnerReceivesOnlyTheSelectedArchiveAcrossSwitches() throws IOException {
+    @Test
+    void runnerReceivesOnlyTheSelectedArchiveAcrossSwitches() throws IOException {
         var libs = Files.createDirectories(root.resolve("build/libs"));
         Files.writeString(libs.resolve("stale.jar"), "old");
         assertTrue(run("1.21.1-fabric", false).build().getOutput().contains("fabric: [mapped.jar]"));
@@ -66,14 +70,16 @@ class E2ePluginTest {
         assertEquals("old", Files.readString(libs.resolve("stale.jar")));
     }
 
-    @Test void taskDiscoveryRequiresNoLocalRunnerSettings() {
+    @Test
+    void taskDiscoveryRequiresNoLocalRunnerSettings() {
         var runner = GradleRunner.create().withPluginClasspath().withProjectDir(root.toFile());
         assertTrue(runner.withArguments("tasks", "--all", "--offline").build().getOutput().contains("mcE2e"));
         String failure = run("", false).buildAndFail().getOutput();
         assertTrue(failure.contains("-PmcE2e.node"), failure);
     }
 
-    @Test void runnerFailureFailsGradle() throws IOException {
+    @Test
+    void runnerFailureFailsGradle() throws IOException {
         Files.writeString(root.resolve("scenario file.json"), "fail");
         assertTrue(run("1.21.1-fabric", false).buildAndFail().getOutput().contains("non-zero exit value 42"));
     }
