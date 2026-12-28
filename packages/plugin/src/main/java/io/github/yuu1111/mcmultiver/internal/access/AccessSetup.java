@@ -24,30 +24,13 @@ public final class AccessSetup {
             return;
         }
 
-        TaskProvider<GenerateAccess> generate = project.getTasks()
-                .register("generateAccess", GenerateAccess.class, task -> {
-                    task.getOfficial().set(official);
-                    task.getSource().set(source);
-                    task.getRows().set(rows);
-                    Provider<Directory> output = project.getLayout().getBuildDirectory().dir("generated/access");
-                    task.getTransformer().set(output.map(dir -> dir.file("META-INF/accesstransformer.cfg")));
-                    task.getWidener().set(output.map(dir -> dir.file("mod.accesswidener")));
-                });
-
+        TaskProvider<GenerateAccess> generation = registerGeneration(project, source, rows, official);
         if (neoForge == null) {
             FabricAdapter.access(project, source, rows, official);
-            project.getTasks().named("processResources", ProcessResources.class, task ->
-                    task.from(generate.flatMap(GenerateAccess::getWidener)));
-            return;
+            includeWidener(project, generation.flatMap(GenerateAccess::getWidener));
+        } else {
+            configureTransformer(project, neoForge, generation.flatMap(GenerateAccess::getTransformer));
         }
-
-        Provider<RegularFile> transformer = generate.flatMap(GenerateAccess::getTransformer);
-        neoForge.getAccessTransformers().from(transformer);
-        project.getTasks().named("processResources", ProcessResources.class, task ->
-                task.from(transformer, spec -> {
-                    spec.into("META-INF");
-                    spec.setDuplicatesStrategy(DuplicatesStrategy.FAIL);
-                }));
     }
 
     private static File accessFile(Project root) {
@@ -60,5 +43,32 @@ public final class AccessSetup {
             return widener;
         }
         return transformer.isFile() ? transformer : null;
+    }
+
+    private static TaskProvider<GenerateAccess> registerGeneration(
+            Project project, File source, List<String> rows, boolean official) {
+        return project.getTasks().register("generateAccess", GenerateAccess.class, task -> {
+            task.getSource().set(source);
+            task.getRows().set(rows);
+            task.getOfficial().set(official);
+
+            Provider<Directory> output = project.getLayout().getBuildDirectory().dir("generated/access");
+            task.getTransformer().set(output.map(dir -> dir.file("META-INF/accesstransformer.cfg")));
+            task.getWidener().set(output.map(dir -> dir.file("mod.accesswidener")));
+        });
+    }
+
+    private static void includeWidener(Project project, Provider<RegularFile> widener) {
+        project.getTasks().named("processResources", ProcessResources.class, task -> task.from(widener));
+    }
+
+    private static void configureTransformer(Project project, NeoForgeExtension neoForge,
+                                             Provider<RegularFile> transformer) {
+        neoForge.getAccessTransformers().from(transformer);
+        project.getTasks().named("processResources", ProcessResources.class, task ->
+                task.from(transformer, spec -> {
+                    spec.into("META-INF");
+                    spec.setDuplicatesStrategy(DuplicatesStrategy.FAIL);
+                }));
     }
 }

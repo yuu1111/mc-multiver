@@ -4,28 +4,24 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.gradle.api.DefaultTask;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.Property;
-import org.gradle.api.tasks.*;
+import org.gradle.api.tasks.CacheableTask;
+import org.gradle.api.tasks.Input;
+import org.gradle.api.tasks.InputFile;
+import org.gradle.api.tasks.OutputFile;
+import org.gradle.api.tasks.PathSensitive;
+import org.gradle.api.tasks.PathSensitivity;
+import org.gradle.api.tasks.TaskAction;
 
 @CacheableTask
 public abstract class GenerateAccess extends DefaultTask {
-    public static String widener(String text, boolean inputWidener, List<String> rows, boolean official) {
-        String result = AccessRules.convert(text, inputWidener, true, rows);
-        if (!official) {
-            return result;
-        }
-        return result.replaceFirst("(?m)^(\\h*accessWidener\\h+v[12]\\h+)named", "$1official");
-    }
-
-    private static void write(RegularFileProperty property, String text) throws IOException {
-        Path path = property.get().getAsFile().toPath();
-        Files.createDirectories(path.getParent());
-        Files.writeString(path, text);
-    }
+    private static final Pattern NAMED_HEADER =
+            Pattern.compile("(?m)^(\\h*accessWidener\\h+v[12]\\h+)named");
 
     @InputFile
     @PathSensitive(PathSensitivity.NAME_ONLY)
@@ -46,12 +42,28 @@ public abstract class GenerateAccess extends DefaultTask {
     @TaskAction
     public void generate() throws IOException {
         Path source = getSource().get().getAsFile().toPath();
-        boolean inputWidener = source.toString().endsWith(".accesswidener");
-        String text = Files.readString(source);
-        List<String> rows = getRows().get();
-        String transformer = AccessRules.convert(text, inputWidener, false, rows);
-        String widener = widener(text, inputWidener, rows, getOfficial().get());
-        write(getTransformer(), transformer);
-        write(getWidener(), widener);
+        boolean inputWidener = source.getFileName().toString().endsWith(".accesswidener");
+        String sourceText = Files.readString(source);
+        List<String> renameRows = getRows().get();
+
+        String transformerText = AccessRules.convert(sourceText, inputWidener, false, renameRows);
+        String widenerText = widener(sourceText, inputWidener, renameRows, getOfficial().get());
+
+        write(getTransformer(), transformerText);
+        write(getWidener(), widenerText);
+    }
+
+    public static String widener(String text, boolean inputWidener, List<String> renameRows, boolean official) {
+        String named = AccessRules.convert(text, inputWidener, true, renameRows);
+        if (!official) {
+            return named;
+        }
+        return NAMED_HEADER.matcher(named).replaceFirst("$1official");
+    }
+
+    private static void write(RegularFileProperty property, String text) throws IOException {
+        Path path = property.get().getAsFile().toPath();
+        Files.createDirectories(path.getParent());
+        Files.writeString(path, text);
     }
 }
