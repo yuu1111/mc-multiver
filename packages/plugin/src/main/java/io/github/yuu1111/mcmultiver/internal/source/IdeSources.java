@@ -28,9 +28,10 @@ final class IdeSources {
     }
 
     static void configure(Project project, SourceSet main, SourceSet ide, FileCollection latestClasspath,
-                          List<String> rows) {
+                          List<String> rows, int classMajor) {
         TaskProvider<IdeStubs> stubs = project.getTasks().register("generateIdeStubs", IdeStubs.class, task -> {
             task.getRows().set(rows);
+            task.getMajor().set(classMajor);
             task.getLatest().from(latestClasspath);
             task.getTarget().from(main.getCompileClasspath());
             task.getOutput().set(project.getLayout().getBuildDirectory().dir("ide/multiver-stubs"));

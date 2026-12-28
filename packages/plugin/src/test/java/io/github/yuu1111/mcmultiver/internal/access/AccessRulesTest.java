@@ -1,5 +1,7 @@
 package io.github.yuu1111.mcmultiver.internal.access;
 
+import io.github.yuu1111.mcmultiver.Renames;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -86,6 +88,32 @@ class AccessRulesTest {
                 public-f api.Modern get([Lapi/Modern;)Lapi/Modern;
                 protected-f api.Modern hook()V
                 """, false, true, ROWS));
+    }
+
+    @Test
+    void inferredFieldTracksOwnerNameAndArrayTypeAcrossReleaseBoundaries() {
+        var rules = new Renames();
+        rules.since("1.20", b -> b.field("api.First#earlier", "original", "[Lapi/First;"));
+        rules.since("1.21.9", b -> {
+            b.type("api.First", "api.Middle");
+            b.field("api.Middle#original", "intermediate", "[Lapi/Middle;");
+        });
+        rules.since("1.21.10", b -> {
+            b.type("api.Middle", "api.Modern");
+            b.field("api.Modern#intermediate", "current", "[Lapi/Modern;");
+        });
+        assertEquals(HEADER + "accessible field api/First original [Lapi/First;\n",
+                AccessRules.convert("public api.Modern current", false, true, rules.rows("1.20.0", "1.21.10")));
+    }
+
+    @Test
+    void fieldMatchesInSeparateReleasesRequireAnExplicitDescriptor() {
+        var rows = List.of("26.2\tfield\tapi.Owner\tid\tI\tcount", "26.1\tfield\tapi.Owner\tid\tJ\tkey");
+        var failure = assertThrows(IllegalArgumentException.class, () ->
+                AccessRules.convert("public api.Owner id", false, true, rows));
+        assertTrue(failure.getMessage().contains("Need unique field mapping"));
+        assertEquals(HEADER + "accessible field api/Owner key J\n",
+                AccessRules.convert("public api.Owner id # descriptor=J", false, true, rows));
     }
 
     @Test

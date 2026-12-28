@@ -41,7 +41,7 @@ class IdeStubsTest {
         var rules = new Renames();
         rules.since("26.1", b -> b.field("api.Api#oldName", "newName", "Ljava/lang/Object;"));
         var output = temp.resolve("headers");
-        IdeStubs.write(output, List.of(latest.toFile()), List.of(old.toFile()), rules.rows("1.21.1", "26.4.1"));
+        IdeStubs.write(output, List.of(latest.toFile()), List.of(old.toFile()), rules.rows("1.21.1", "26.4.1"), 65);
         compile("caller", """
                 package use;
                 class Use extends api.Api<String> {
@@ -61,7 +61,7 @@ class IdeStubsTest {
             b.field("api.Api#oldField", "x", "I");
         });
         var output = temp.resolve("headers");
-        IdeStubs.write(output, List.of(latest.toFile()), List.of(old.toFile()), rules.rows("1.21.1", "26.4.1"));
+        IdeStubs.write(output, List.of(latest.toFile()), List.of(old.toFile()), rules.rows("1.21.1", "26.4.1"), 65);
         assertFalse(Files.exists(output.resolve("api/Api.class")));
     }
 }

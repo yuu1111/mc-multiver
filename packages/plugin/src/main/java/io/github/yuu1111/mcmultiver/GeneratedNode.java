@@ -29,30 +29,37 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
         }
         project.getRepositories().mavenCentral();
         JavaPluginExtension java = NodeProjects.configureToolchain(project, target);
-        NeoForgeExtension neo = fabric ? null : project.getExtensions().getByType(NeoForgeExtension.class);
-        if (!fabric) {
+        if (fabric) {
+            FabricAdapter.access(project, target, sources.rows());
+        } else {
+            NeoForgeExtension neo = neoForge();
             neo.setVersion(target.dependency());
+            AccessSetup.configureTransformer(project, neo, sources.rows());
         }
 
-        AccessSetup.configure(project, neo, sources.rows(), fabric && !FabricAdapter.remap(target));
         SourceSet main = java.getSourceSets().getByName("main");
         configureTests(java, main);
         sources.configureGenerated(project);
 
         if (modId != null) {
-            configureMod(modId, neo, java, main);
+            configureMod(modId, main);
         }
         configureResources();
         configureArchive(main);
     }
 
-    private void configureMod(String modId, NeoForgeExtension neo, JavaPluginExtension java, SourceSet main) {
+    private NeoForgeExtension neoForge() {
+        return project.getExtensions().getByType(NeoForgeExtension.class);
+    }
+
+    private void configureMod(String modId, SourceSet main) {
         if (target.loader() == Loader.FABRIC) {
             FabricAdapter.metadata(project, target, modId);
             FabricDatagen.configure(project, target, modId);
         } else {
+            NeoForgeExtension neo = neoForge();
             neo.getMods().create(modId, mod -> mod.sourceSet(main));
-            NeoForgeDatagen.configure(project, target, modId, neo, java);
+            NeoForgeDatagen.configure(project, target, modId, neo);
         }
     }
 
@@ -81,8 +88,7 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
         String archive = root.getName() + "-" + target.id() + ".jar";
         project.getTasks().named("clean", Delete.class, task ->
                 task.delete(root.getLayout().getBuildDirectory().file("libs/" + archive)));
-        boolean remap = target.loader() == Loader.FABRIC && FabricAdapter.remap(target);
-        String artifact = remap ? "remapJar" : "jar";
+        String artifact = target.remapped() ? "remapJar" : "jar";
         project.getTasks().named(artifact, Jar.class, task -> {
             task.getArchiveFileName().set(archive);
             task.getDestinationDirectory().set(root.getLayout().getBuildDirectory().dir("libs"));

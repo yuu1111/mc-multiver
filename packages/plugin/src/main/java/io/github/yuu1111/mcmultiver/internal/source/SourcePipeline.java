@@ -41,7 +41,7 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
         if (!rows.isEmpty()) {
             FileCollection classpath = referenceClasspath(project);
             if (ide != null) {
-                IdeSources.configure(project, main, ide, classpath, rows);
+                IdeSources.configure(project, main, ide, classpath, rows, target.profile().classMajor());
             }
             compileRenamed(project, sources, classpath);
         } else if (active) {

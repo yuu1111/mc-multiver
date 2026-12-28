@@ -43,7 +43,8 @@ public final class MultiverPlugin implements Plugin<Settings> {
         try {
             String saved = request == null && Files.exists(state) ? Files.readString(state).strip() : request;
             selected = nodes.select(saved);
-            for (String id : nodes.ids()) {
+            for (Nodes.Registration node : nodes.registrations()) {
+                String id = node.target().id();
                 Path directory = Files.createDirectories(local.resolve("nodes").resolve(id));
                 settings.include(":" + id);
                 settings.project(":" + id).setProjectDir(directory.toFile());
@@ -52,8 +53,10 @@ public final class MultiverPlugin implements Plugin<Settings> {
             throw new GradleException("Cannot prepare " + local, ex);
         }
 
-        for (String path : nodes.projectOwners().keySet()) {
-            settings.project(path);
+        for (Nodes.Registration node : nodes.registrations()) {
+            for (String path : node.projects()) {
+                settings.project(path);
+            }
         }
         return selected;
     }

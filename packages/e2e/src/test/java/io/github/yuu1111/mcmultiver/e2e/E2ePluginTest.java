@@ -79,6 +79,12 @@ class E2ePluginTest {
     }
 
     @Test
+    void unknownNodeWithValidLoaderReportsTheRequestedId() {
+        String failure = run("missing-fabric", false).buildAndFail().getOutput();
+        assertTrue(failure.contains("Unknown mcE2e node: missing-fabric"), failure);
+    }
+
+    @Test
     void runnerFailureFailsGradle() throws IOException {
         Files.writeString(root.resolve("scenario file.json"), "fail");
         assertTrue(run("1.21.1-fabric", false).buildAndFail().getOutput().contains("non-zero exit value 42"));

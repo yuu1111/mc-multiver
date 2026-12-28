@@ -26,6 +26,7 @@ import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.FileSystemOperations;
 import org.gradle.api.provider.ListProperty;
+import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.CacheableTask;
 import org.gradle.api.tasks.Classpath;
 import org.gradle.api.tasks.Input;
@@ -46,6 +47,9 @@ public abstract class IdeStubs extends DefaultTask {
     @Input
     public abstract ListProperty<String> getRows();
 
+    @Input
+    public abstract Property<Integer> getMajor();
+
     @OutputDirectory
     public abstract DirectoryProperty getOutput();
 
@@ -56,21 +60,21 @@ public abstract class IdeStubs extends DefaultTask {
     public void generate() throws IOException {
         File output = getOutput().get().getAsFile();
         getFiles().delete(spec -> spec.delete(output));
-        write(output.toPath(), getLatest().getFiles(), getTarget().getFiles(), getRows().get());
+        write(output.toPath(), getLatest().getFiles(), getTarget().getFiles(), getRows().get(), getMajor().get());
     }
 
-    static void write(Path output, Collection<File> latest, Collection<File> target, List<String> rows)
+    static void write(Path output, Collection<File> latest, Collection<File> target, List<String> rows, int major)
             throws IOException {
         Map<String, List<Key>> requests = groupByOwner(rows);
         Files.createDirectories(output);
         try (URLClassLoader latestClasses = classLoader(latest);
              URLClassLoader targetClasses = classLoader(target)) {
-            generateStubs(output, requests, latestClasses, targetClasses);
+            generateStubs(output, requests, latestClasses, targetClasses, major);
         }
     }
 
     private static void generateStubs(Path output, Map<String, List<Key>> requests,
-                                      ClassLoader latestClasses, ClassLoader targetClasses) throws IOException {
+                                      ClassLoader latestClasses, ClassLoader targetClasses, int major) throws IOException {
         Deque<String> pending = new ArrayDeque<>(requests.keySet());
         Set<String> visited = new HashSet<>();
         while (!pending.isEmpty()) {
@@ -86,7 +90,7 @@ public abstract class IdeStubs extends DefaultTask {
             }
 
             enqueueRelatedClasses(pending, name, stub);
-            writeStub(output, name, stub, target);
+            writeStub(output, name, stub, target, major);
         }
     }
 
@@ -144,13 +148,13 @@ public abstract class IdeStubs extends DefaultTask {
         }
     }
 
-    private static void writeStub(Path output, String name, ClassNode stub, ClassNode target)
+    private static void writeStub(Path output, String name, ClassNode stub, ClassNode target, int major)
             throws IOException {
         Path file = output.resolve(name + ".class").normalize();
         if (!file.startsWith(output)) {
             throw new IOException("Invalid stub path: " + name);
         }
         Files.createDirectories(file.getParent());
-        Files.write(file, StubBytecode.generate(stub, target));
+        Files.write(file, StubBytecode.generate(stub, target, major));
     }
 }

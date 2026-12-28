@@ -1,20 +1,14 @@
 package io.github.yuu1111.mcmultiver.internal.loader;
 
-import io.github.yuu1111.mcmultiver.internal.access.GenerateAccess;
+import io.github.yuu1111.mcmultiver.internal.access.AccessSetup;
 import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
-import java.io.File;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
 import net.fabricmc.loom.api.LoomGradleExtensionAPI;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.dsl.DependencyHandler;
-import org.gradle.api.file.RegularFile;
 import org.gradle.language.jvm.tasks.ProcessResources;
 
 public final class FabricAdapter {
@@ -24,12 +18,8 @@ public final class FabricAdapter {
 
     private FabricAdapter() {}
 
-    public static boolean remap(NodeTarget target) {
-        return target.minecraft().equals("1.21.1");
-    }
-
     public static void apply(Project project, NodeTarget target) {
-        boolean needsRemap = remap(target);
+        boolean needsRemap = target.remapped();
         project.getPluginManager().apply(needsRemap ? REMAP_PLUGIN : LOOM_PLUGIN);
 
         DependencyHandler dependencies = project.getDependencies();
@@ -57,25 +47,8 @@ public final class FabricAdapter {
         });
     }
 
-    public static void access(Project project, File source, List<String> renameRows, boolean official) {
-        RegularFile widener = project.getLayout().getProjectDirectory().file("loom-input/mod.accesswidener");
-        try {
-            String sourceText = Files.readString(source.toPath());
-            boolean inputWidener = source.getName().endsWith(".accesswidener");
-            String contents = GenerateAccess.widener(sourceText, inputWidener, renameRows, official);
-            writeIfChanged(widener.getAsFile().toPath(), contents);
-        } catch (IOException ex) {
-            throw new UncheckedIOException(ex);
-        }
-        loom(project).getAccessWidenerPath().set(widener);
-    }
-
-    private static void writeIfChanged(Path path, String contents) throws IOException {
-        if (Files.exists(path) && Files.readString(path).equals(contents)) {
-            return;
-        }
-        Files.createDirectories(path.getParent());
-        Files.writeString(path, contents);
+    public static void access(Project project, NodeTarget target, List<String> renameRows) {
+        AccessSetup.configureWidener(project, renameRows, !target.remapped(), loom(project).getAccessWidenerPath());
     }
 
     private static LoomGradleExtensionAPI loom(Project project) {

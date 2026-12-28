@@ -1,10 +1,12 @@
 plugins { id("io.github.yuu1111.mcmultiver.e2e") }
 
+val junit = libs.junit
+
 subprojects {
     pluginManager.withPlugin("java") {
         dependencies {
-            add("testImplementation", "org.junit.jupiter:junit-jupiter:6.1.3")
-            add("testRuntimeOnly", "org.junit.platform:junit-platform-launcher:6.1.3")
+            add("testImplementation", junit.jupiter)
+            add("testRuntimeOnly", junit.launcher)
         }
         tasks.named<Test>("test") {
             useJUnitPlatform()

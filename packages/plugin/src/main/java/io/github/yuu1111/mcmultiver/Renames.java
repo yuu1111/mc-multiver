@@ -2,6 +2,7 @@ package io.github.yuu1111.mcmultiver;
 
 import groovy.lang.Closure;
 import io.github.yuu1111.mcmultiver.internal.mapping.RenameMap;
+import io.github.yuu1111.mcmultiver.internal.mapping.RenameRow;
 import io.github.yuu1111.mcmultiver.internal.model.JavaTypes;
 
 import java.io.BufferedReader;
@@ -61,12 +62,8 @@ public final class Renames {
     }
 
     private void readRow(String row) {
-        String[] columns = row.split("\t", -1);
-        if (columns.length != 6) {
-            throw new IllegalArgumentException(row);
-        }
-        RenameMap.Key key = new RenameMap.Key(columns[1], columns[2], columns[3], columns[4]);
-        boundary(columns[0]).put(key, columns[5]);
+        RenameRow rule = RenameRow.parse(row);
+        boundary(rule.version()).put(rule.key(), rule.previousName());
     }
 
     public static final class Boundary {
@@ -110,10 +107,8 @@ public final class Renames {
         }
 
         private Stream<String> rows() {
-            return entries.entrySet().stream().map(entry -> {
-                RenameMap.Key key = entry.getKey();
-                return String.join("\t", since, key.kind(), key.owner(), key.name(), key.descriptor(), entry.getValue());
-            });
+            return entries.entrySet().stream()
+                    .map(entry -> new RenameRow(since, entry.getKey(), entry.getValue()).encode());
         }
 
         private static void validateTypeRename(String oldType, String newType) {

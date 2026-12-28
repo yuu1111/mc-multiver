@@ -3,21 +3,13 @@ plugins {
     checkstyle
 }
 
-checkstyle {
-    toolVersion = "10.26.1"
-    sourceSets = listOf(project.sourceSets.main.get())
-}
-
-group = "io.github.yuu1111.mcmultiver"
-version = "0.1.0"
+apply(from = rootProject.file("gradle/plugin-conventions.gradle.kts"))
 
 repositories { mavenCentral() }
 
-java.toolchain.languageVersion.set(JavaLanguageVersion.of(25))
-
 dependencies {
-    testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3")
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.launcher)
 }
 
 gradlePlugin {
@@ -26,5 +18,3 @@ gradlePlugin {
         implementationClass = "io.github.yuu1111.mcmultiver.e2e.E2ePlugin"
     }
 }
-
-tasks.test { useJUnitPlatform() }

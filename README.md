@@ -16,6 +16,8 @@ Windows では `./gradlew.bat` を使います。4 ノードのテストと JAR 
 ./gradlew -p packages/sample switchNode '-Pmultiver.active=1.21.1-neoforge'
 ```
 
+通常の `verifyAll` はデータ生成を起動しません。言語ファイルやレシピを生成して JAR に含めるには、`./gradlew -p packages/sample datagen verifyAll` を実行してください。
+
 ## 対応範囲
 
 Minecraft **1.21.1・26.4.1** と **NeoForge・Fabric** の 4 通りに対応します。任意のバージョンへの自動移植やインライン条件分岐の変換は行いません。編集用スタブはすべての API 差を補うものではありません。

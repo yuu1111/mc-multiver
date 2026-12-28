@@ -37,11 +37,11 @@ final class StubBytecode {
         };
     }
 
-    static byte[] generate(ClassNode stub, ClassNode target) {
+    static byte[] generate(ClassNode stub, ClassNode target, int major) {
         if (target != null) {
             mergeTargetMembers(stub, target);
         }
-        stub.version = Opcodes.V21;
+        stub.version = major;
         stub.visitAnnotation(MARKER, false).visitEnd();
         stub.sourceFile = null;
         stub.sourceDebug = null;

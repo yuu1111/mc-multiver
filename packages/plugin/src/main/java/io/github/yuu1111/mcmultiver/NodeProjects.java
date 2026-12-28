@@ -13,10 +13,15 @@ import org.gradle.jvm.toolchain.JavaLanguageVersion;
 
 record NodeProjects(Nodes nodes, Renames renames, String selected) {
     void configureExisting(Project root) {
-        nodes.projectOwners().forEach((path, target) -> configureExisting(root.project(path), target));
+        for (Nodes.Registration node : nodes.registrations()) {
+            for (String path : node.projects()) {
+                configureExisting(root.project(path), node);
+            }
+        }
     }
 
-    private void configureExisting(Project project, NodeTarget target) {
+    private void configureExisting(Project project, Nodes.Registration node) {
+        NodeTarget target = node.target();
         ExtraPropertiesExtension properties = project.getExtensions().getExtraProperties();
         properties.set("nodeMinecraft", target.minecraft());
         properties.set("nodeDependency", target.dependency());
@@ -31,22 +36,23 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
             if (!evaluated.getPluginManager().hasPlugin("java")) {
                 throw new GradleException("Node project requires Java: " + path);
             }
-            if (path.equals(nodes.sourceProject(target))) {
+            if (path.equals(node.sourceProject())) {
                 sourcePipeline(target).configureExisting(evaluated);
             }
         });
     }
 
     void configureNode(Project project) {
-        NodeTarget target = nodes.target(project.getName());
-        if (target == null) {
+        Nodes.Registration node = nodes.registration(project.getName());
+        if (node == null) {
             return;
         }
 
-        if (nodes.projectOwners().containsValue(target)) {
-            aggregateProjects(project, target);
-        } else {
+        if (node.projects().isEmpty()) {
+            NodeTarget target = node.target();
             new GeneratedNode(project, target, nodes).configure(sourcePipeline(target));
+        } else {
+            aggregateProjects(project, node.projects());
         }
     }
 
@@ -56,28 +62,25 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
         return java;
     }
 
-    private void aggregateProjects(Project project, NodeTarget target) {
+    private void aggregateProjects(Project project, List<String> projects) {
         project.getPluginManager().apply("base");
         for (String name : List.of("test", "verifyArtifacts")) {
             if (!project.getTasks().getNames().contains(name)) {
                 project.getTasks().register(name);
             }
         }
-        nodes.projectOwners().forEach((path, owner) -> {
-            if (!owner.equals(target)) {
-                return;
-            }
+        for (String path : projects) {
             for (String name : List.of("build", "test", "verifyArtifacts")) {
                 project.getTasks().named(name, task -> task.dependsOn(path + ":" + name));
             }
-        });
+        }
         project.getTasks().named("check", task -> task.dependsOn("verifyArtifacts"));
     }
 
     private SourcePipeline sourcePipeline(NodeTarget target) {
-        NodeTarget reference = nodes.reference(target);
-        List<String> rows = renames.rows(target.minecraft(), reference.minecraft());
+        Nodes.Registration reference = nodes.reference(target);
+        List<String> rows = renames.rows(target.minecraft(), reference.target().minecraft());
         return new SourcePipeline(target, target.id().equals(selected), nodes.bindings(target.id()),
-                nodes.sourceProject(reference), rows);
+                reference.sourceProject(), rows);
     }
 }

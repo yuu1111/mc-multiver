@@ -90,7 +90,7 @@ class VerifyArtifactsTest {
         rules.since("26.1", b -> b.type("api.Old", "api.New"));
         var output = root.resolve("classes");
         var latest = Files.move(output, root.resolve("latest"));
-        IdeStubs.write(output, Set.of(latest.toFile()), Set.of(), rules.rows("1.21.1", "26.4.1"));
+        IdeStubs.write(output, Set.of(latest.toFile()), Set.of(), rules.rows("1.21.1", "26.4.1"), Opcodes.V21);
         jar(Map.of("api/New.class", Files.readAllBytes(output.resolve("api/New.class"))));
         rejects("IDE stub in JAR: api/New.class");
     }

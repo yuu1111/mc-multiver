@@ -4,9 +4,7 @@ import io.github.yuu1111.mcmultiver.internal.mapping.RenameMap;
 
 import java.lang.constant.ClassDesc;
 import java.lang.constant.MethodTypeDesc;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import javax.lang.model.SourceVersion;
 
 record AccessTarget(String kind, String owner, String name, String descriptor) {
@@ -33,7 +31,7 @@ record AccessTarget(String kind, String owner, String name, String descriptor) {
         return member(kind, parts[2], parts[3], parts[4]);
     }
 
-    static AccessTarget fromTransformer(String[] parts, String hint, boolean outputWidener, List<String> rows) {
+    static AccessTarget fromTransformer(String[] parts, String hint, boolean outputWidener, RenameMap mappings) {
         require(parts.length == 2 || parts.length == 3, "Expected AT owner and optional member");
         require(parts[0].matches("(public|protected|default|private)([+-]f)?"), "Invalid AT access");
         require(SourceVersion.isName(parts[1]), "Invalid AT owner");
@@ -51,22 +49,11 @@ record AccessTarget(String kind, String owner, String name, String descriptor) {
             return member("method", owner, token.substring(0, paren), token.substring(paren));
         }
         if (outputWidener && hint == null) {
-            hint = fieldDescriptor(rows, parts[1], token);
+            List<String> matches = mappings.fieldDescriptors(parts[1], token);
+            require(matches.size() == 1, "Need unique field mapping or # descriptor=<JVM descriptor>");
+            hint = matches.getFirst();
         }
         return member("field", owner, token, hint);
-    }
-
-    private static String fieldDescriptor(List<String> rows, String owner, String name) {
-        List<String> matches = new ArrayList<>();
-        for (Map<RenameMap.Key, String> layer : RenameMap.layers(rows)) {
-            for (RenameMap.Key key : layer.keySet()) {
-                if (key.kind().equals("field") && key.owner().equals(owner) && key.name().equals(name)) {
-                    matches.add(key.descriptor());
-                }
-            }
-        }
-        require(matches.size() == 1, "Need unique field mapping or # descriptor=<JVM descriptor>");
-        return matches.getFirst();
     }
 
     private static AccessTarget member(String kind, String owner, String name, String descriptor) {

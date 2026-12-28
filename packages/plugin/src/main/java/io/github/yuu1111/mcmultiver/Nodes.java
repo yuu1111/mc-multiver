@@ -4,19 +4,22 @@ import groovy.lang.Closure;
 import io.github.yuu1111.mcmultiver.internal.model.JavaTypes;
 import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 import org.gradle.api.Action;
 import org.gradle.api.GradleException;
 
 public final class Nodes {
-    private final Map<String, NodeTarget> targets = new LinkedHashMap<>();
-    private final Map<String, NodeTarget> projectOwners = new LinkedHashMap<>();
+    private final Map<String, Registration> registrations = new LinkedHashMap<>();
+    private final Set<String> assignedProjects = new HashSet<>();
     private final Map<String, Compat> apis = new LinkedHashMap<>();
     private String active;
     private String modId;
@@ -41,7 +44,7 @@ public final class Nodes {
     }
 
     public void node(String minecraft, Loader loader) {
-        register(NodeTarget.forVersion(minecraft, loader));
+        register(NodeTarget.forVersion(minecraft, loader), List.of());
     }
 
     public void node(String minecraft, Loader loader, String dependency, String... projects) {
@@ -51,10 +54,7 @@ public final class Nodes {
         validateProjects(projects);
 
         NodeTarget target = NodeTarget.forVersion(minecraft, loader).withDependency(dependency);
-        register(target);
-        for (String path : projects) {
-            projectOwners.put(path, target);
-        }
+        register(target, List.of(projects));
     }
 
     public void compat(String api, Closure<?> configure) {
@@ -69,47 +69,34 @@ public final class Nodes {
         configure.execute(binding);
     }
 
-    Set<String> ids() {
-        return Collections.unmodifiableSet(targets.keySet());
+    Collection<Registration> registrations() {
+        return Collections.unmodifiableCollection(registrations.values());
     }
 
-    NodeTarget target(String id) {
-        return targets.get(id);
-    }
-
-    Map<String, NodeTarget> projectOwners() {
-        return Collections.unmodifiableMap(projectOwners);
+    Registration registration(String id) {
+        return registrations.get(id);
     }
 
     String select(String override) {
-        if (targets.isEmpty()) {
+        if (registrations.isEmpty()) {
             throw new GradleException("Declare at least one node");
         }
         String id = override != null ? override : active;
         if (id == null) {
-            return targets.keySet().iterator().next();
+            return registrations.keySet().iterator().next();
         }
-        if (!targets.containsKey(id)) {
-            throw new GradleException("Unknown node: " + id + "; choose " + targets.keySet());
+        if (!registrations.containsKey(id)) {
+            throw new GradleException("Unknown node: " + id + "; choose " + registrations.keySet());
         }
         return id;
     }
 
-    NodeTarget reference(NodeTarget target) {
-        NodeTarget latest = targets.values().stream()
-                .max(Comparator.comparing(node -> ReleaseVersion.parse(node.minecraft())))
+    Registration reference(NodeTarget target) {
+        Registration latest = registrations.values().stream()
+                .max(Comparator.comparing(node -> ReleaseVersion.parse(node.target().minecraft())))
                 .orElseThrow();
-        String sameLoaderId = NodeTarget.id(latest.minecraft(), target.loader());
-        return targets.getOrDefault(sameLoaderId, latest);
-    }
-
-    String sourceProject(NodeTarget target) {
-        for (Map.Entry<String, NodeTarget> entry : projectOwners.entrySet()) {
-            if (target.equals(entry.getValue())) {
-                return entry.getKey();
-            }
-        }
-        return ":" + target.id();
+        String sameLoaderId = NodeTarget.id(latest.target().minecraft(), target.loader());
+        return registrations.getOrDefault(sameLoaderId, latest);
     }
 
     Map<String, String> bindings(String nodeId) {
@@ -118,18 +105,37 @@ public final class Nodes {
         return result;
     }
 
+    Set<String> foreignImplementations(NodeTarget target) {
+        Set<String> foreign = new TreeSet<>();
+        Set<String> local = new HashSet<>();
+        for (String id : registrations.keySet()) {
+            Set<String> implementations = id.equals(target.id()) ? local : foreign;
+            implementations.addAll(bindings(id).values());
+        }
+        foreign.removeAll(local);
+        return foreign;
+    }
+
     private void validateProjects(String[] projects) {
         Set<String> seen = new HashSet<>();
         for (String path : projects) {
-            if (!path.matches(":[^:]+(:[^:]+)*") || projectOwners.containsKey(path) || !seen.add(path)) {
+            if (!path.matches(":[^:]+(:[^:]+)*") || assignedProjects.contains(path) || !seen.add(path)) {
                 throw new GradleException("Invalid or duplicate node project: " + path);
             }
         }
     }
 
-    private void register(NodeTarget target) {
-        if (targets.putIfAbsent(target.id(), target) != null) {
+    private void register(NodeTarget target, List<String> projects) {
+        Registration node = new Registration(target, projects);
+        if (registrations.putIfAbsent(target.id(), node) != null) {
             throw new GradleException("Duplicate node: " + target.id());
+        }
+        assignedProjects.addAll(projects);
+    }
+
+    record Registration(NodeTarget target, List<String> projects) {
+        String sourceProject() {
+            return projects.isEmpty() ? ":" + target.id() : projects.getFirst();
         }
     }
 }

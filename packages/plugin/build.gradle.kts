@@ -3,13 +3,7 @@ plugins {
     checkstyle
 }
 
-checkstyle {
-    toolVersion = "10.26.1"
-    sourceSets = listOf(project.sourceSets.main.get())
-}
-
-group = "io.github.yuu1111.mcmultiver"
-version = "0.1.0"
+apply(from = rootProject.file("gradle/plugin-conventions.gradle.kts"))
 
 repositories {
     maven("https://maven.neoforged.net/releases") { content { includeGroupByRegex("net[.]neoforged.*") } }
@@ -18,14 +12,12 @@ repositories {
     mavenCentral()
 }
 
-java.toolchain.languageVersion.set(JavaLanguageVersion.of(25))
-
 dependencies {
     implementation("net.neoforged:moddev-gradle:2.0.152")
     implementation("net.fabricmc:fabric-loom:1.20.2")
     implementation("org.ow2.asm:asm-tree:9.8")
-    testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3")
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.launcher)
 }
 
 gradlePlugin {
@@ -34,5 +26,3 @@ gradlePlugin {
         implementationClass = "io.github.yuu1111.mcmultiver.MultiverPlugin"
     }
 }
-
-tasks.test { useJUnitPlatform() }

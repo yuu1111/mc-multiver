@@ -2,22 +2,26 @@ package io.github.yuu1111.mcmultiver.internal.model;
 
 import io.github.yuu1111.mcmultiver.Loader;
 
-import org.gradle.api.GradleException;
-
-public record NodeTarget(String minecraft, Loader loader, int javaVersion, String dependency, String dataType) {
+public record NodeTarget(MinecraftProfile profile, Loader loader, String dependency) {
     public static NodeTarget forVersion(String minecraft, Loader loader) {
-        boolean fabric = loader == Loader.FABRIC;
-        return switch (minecraft) {
-            case "1.21.1" -> new NodeTarget(minecraft, loader, 21,
-                    fabric ? "0.116.19+1.21.1" : "21.1.269", "data");
-            case "26.4.1" -> new NodeTarget(minecraft, loader, 25,
-                    fabric ? "0.170.1+26.4.1" : "26.4.1.7-beta", "clientData");
-            default -> throw new GradleException("No toolchain profile for " + minecraft + " / " + loader);
-        };
+        MinecraftProfile profile = MinecraftProfile.forVersion(minecraft, loader);
+        return new NodeTarget(profile, loader, profile.dependency(loader));
     }
 
     public NodeTarget withDependency(String dependency) {
-        return new NodeTarget(minecraft, loader, javaVersion, dependency, dataType);
+        return new NodeTarget(profile, loader, dependency);
+    }
+
+    public String minecraft() {
+        return profile.version();
+    }
+
+    public int javaVersion() {
+        return profile.javaVersion();
+    }
+
+    public boolean remapped() {
+        return loader == Loader.FABRIC && profile.fabricRemap();
     }
 
     public static String id(String minecraft, Loader loader) {
@@ -25,6 +29,6 @@ public record NodeTarget(String minecraft, Loader loader, int javaVersion, Strin
     }
 
     public String id() {
-        return id(minecraft, loader);
+        return id(minecraft(), loader);
     }
 }

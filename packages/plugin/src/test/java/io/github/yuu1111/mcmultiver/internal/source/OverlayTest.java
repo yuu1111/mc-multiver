@@ -29,7 +29,7 @@ class OverlayTest {
     }
 
     private SourceDirectorySet sources() {
-        var target = new NodeTarget("1.21.1", Loader.NEOFORGE, 21, "21.1.269", "data");
+        var target = NodeTarget.forVersion("1.21.1", Loader.NEOFORGE);
         var files = ProjectBuilder.builder().build().getObjects().sourceDirectorySet("java", "sources");
         new Overlay(src.toFile(), target).apply(files, "java");
         return files;

@@ -3,9 +3,6 @@ package io.github.yuu1111.mcmultiver;
 import io.github.yuu1111.mcmultiver.internal.bytecode.VerifyArtifacts;
 import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
-import java.util.Set;
-import java.util.TreeSet;
-
 import org.gradle.api.Project;
 import org.gradle.api.file.RegularFile;
 import org.gradle.api.plugins.JavaPluginExtension;
@@ -17,7 +14,6 @@ import org.gradle.jvm.tasks.Jar;
 public final class Artifacts {
     private static final String VERIFY_ARTIFACTS = "verifyArtifacts";
     private static final String REMAP_JAR = "remapJar";
-    private static final int CLASS_MAJOR_OFFSET = 44;
 
     private final Project project;
     private final Nodes nodes;
@@ -33,8 +29,8 @@ public final class Artifacts {
         root.getTasks().register("verifyAll", task -> {
             task.setGroup("verification");
             task.setDescription("Build, test and verify the distribution JAR of every node.");
-            for (String id : nodes.ids()) {
-                String path = ":" + id + ":";
+            for (Nodes.Registration node : nodes.registrations()) {
+                String path = ":" + node.target().id() + ":";
                 task.dependsOn(path + "build", path + "test", path + VERIFY_ARTIFACTS);
             }
         });
@@ -77,22 +73,13 @@ public final class Artifacts {
             task.setGroup("verification");
             task.getArchive().set(archive);
             task.getClasses().from(sources.getOutput().getClassesDirs());
-            task.getMajor().set(target.javaVersion() + CLASS_MAJOR_OFFSET);
+            task.getMajor().set(target.profile().classMajor());
             task.getRemapped().set(remapped);
-            task.getForeignImplementations().set(foreignImplementations());
+            task.getForeignImplementations().set(nodes.foreignImplementations(target));
         });
     }
 
     private static Provider<RegularFile> archiveFile(Project project, String taskName) {
         return project.getTasks().named(taskName, Jar.class).flatMap(Jar::getArchiveFile);
-    }
-
-    private Set<String> foreignImplementations() {
-        Set<String> foreign = new TreeSet<>();
-        for (String id : nodes.ids()) {
-            foreign.addAll(nodes.bindings(id).values());
-        }
-        foreign.removeAll(nodes.bindings(target.id()).values());
-        return foreign;
     }
 }

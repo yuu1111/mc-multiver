@@ -14,7 +14,6 @@ final class AccessRules {
     private static final String DESCRIPTOR_HINT = "# descriptor=";
 
     private final RenameMap mappings;
-    private final List<String> rows;
     private final boolean outputWidener;
     private final List<String> output = new ArrayList<>();
     private final TransformerRules transformerRules = new TransformerRules();
@@ -22,7 +21,6 @@ final class AccessRules {
 
     private AccessRules(List<String> rows, boolean outputWidener) {
         this.mappings = new RenameMap(rows);
-        this.rows = rows;
         this.outputWidener = outputWidener;
     }
 
@@ -91,7 +89,7 @@ final class AccessRules {
     private void readTransformer(String[] parts, String comment) {
         DescriptorHint hint = DescriptorHint.parse(comment);
         String access = parts[0];
-        AccessTarget target = AccessTarget.fromTransformer(parts, hint.descriptor(), outputWidener, rows)
+        AccessTarget target = AccessTarget.fromTransformer(parts, hint.descriptor(), outputWidener, mappings)
                 .mapped(mappings);
         if (outputWidener) {
             appendIfPresent(hint.comment());

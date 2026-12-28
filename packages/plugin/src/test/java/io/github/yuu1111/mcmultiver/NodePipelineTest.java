@@ -22,6 +22,29 @@ class NodePipelineTest {
     }
 
     @Test
+    void referenceIndexFollowsClasspathOrderAcrossBuilds() throws IOException {
+        write("settings.gradle", """
+                import io.github.yuu1111.mcmultiver.Loader
+                plugins { id 'io.github.yuu1111.mcmultiver' }
+                include 'mod'
+                nodes.node('1.21.1', Loader.NEOFORGE, '21.1.269', ':mod')
+                """);
+        write("mod/build.gradle", """
+                plugins { id 'java' }
+                sourceSets.main.compileClasspath = files(providers.gradleProperty('order').get().split(','))
+                """);
+        write("mod/a/game/T.class", "first");
+        write("mod/b/game/T.class", "second");
+        var runner = GradleRunner.create().withProjectDir(root.toFile()).withPluginClasspath();
+        var index = root.resolve("mod/build/multiver/reference.txt");
+        runner.withArguments(":mod:multiverReference", "-Porder=a,b", "--offline").build();
+        var original = readAllLines(index);
+        assertEquals(2, original.size());
+        runner.withArguments(":mod:multiverReference", "-Porder=b,a", "--offline").build();
+        assertEquals(original.reversed(), readAllLines(index));
+    }
+
+    @Test
     void existingModulesCompileOverlayWithCorrectBindingsAndKeepIdeHeadersOutOfTheJar() throws IOException {
         write("settings.gradle", """
                 import io.github.yuu1111.mcmultiver.Loader

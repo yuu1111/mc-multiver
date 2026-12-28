@@ -3,9 +3,10 @@ package io.github.yuu1111.mcmultiver.e2e;
 import org.gradle.api.GradleException;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
+import org.gradle.api.file.RegularFile;
+import org.gradle.api.provider.Provider;
 import org.gradle.api.provider.ProviderFactory;
 import org.gradle.api.tasks.TaskContainer;
-import org.gradle.api.tasks.TaskProvider;
 import org.gradle.jvm.tasks.Jar;
 
 public final class E2ePlugin implements Plugin<Project> {
@@ -20,10 +21,9 @@ public final class E2ePlugin implements Plugin<Project> {
             task.setGroup("verification");
             task.setDescription("Run a scenario with the selected multiver node jar in mc-e2e.");
 
-            task.getModJar().set(providers.provider(() -> selectArchive(root, task))
-                    .flatMap(archive -> archive.flatMap(Jar::getArchiveFile)));
-            task.getLoader().set(providers.gradleProperty("mcE2e.node")
-                    .map(node -> node.substring(node.lastIndexOf('-') + 1)));
+            Provider<Node> node = providers.provider(() -> selectNode(root));
+            task.getModJar().set(node.flatMap(selected -> selectArchive(root, selected, task)));
+            task.getLoader().set(node.map(Node::loader));
 
             task.getRepoRoot().set(providers.provider(() -> root.file(required(root, "repoRoot")).getAbsolutePath()));
             task.getRunnerJar().fileProvider(providers.provider(() -> root.file(required(root, "runnerJar"))));
@@ -33,22 +33,28 @@ public final class E2ePlugin implements Plugin<Project> {
         });
     }
 
-    private static TaskProvider<Jar> selectArchive(Project root, McE2e task) {
-        String node = required(root, "node");
-        boolean fabric = node.endsWith("-fabric");
-        if (!fabric && !node.endsWith("-neoforge")) {
-            throw new GradleException("Unknown mcE2e node: " + node);
-        }
+    private record Node(Project project, String loader) {}
 
-        Project target = root.getChildProjects().get(node);
-        TaskContainer tasks = target.getTasks();
-        boolean remapped = fabric && tasks.getNames().contains("remapJar");
+    private static Node selectNode(Project root) {
+        String id = required(root, "node");
+        int separator = id.lastIndexOf('-');
+        String loader = id.substring(separator + 1);
+        Project project = root.getChildProjects().get(id);
+        if (separator < 1 || project == null || !(loader.equals("fabric") || loader.equals("neoforge"))) {
+            throw new GradleException("Unknown mcE2e node: " + id);
+        }
+        return new Node(project, loader);
+    }
+
+    private static Provider<RegularFile> selectArchive(Project root, Node node, McE2e task) {
+        TaskContainer tasks = node.project().getTasks();
+        boolean remapped = node.loader().equals("fabric") && tasks.getNames().contains("remapJar");
         boolean devJar = flag(root, "devJar", false);
         if (devJar && (!remapped || task.getProductionClient().isPresent())) {
             throw new GradleException("mcE2e.devJar requires a remapped Fabric node and a named development client");
         }
         String archiveTask = remapped && !devJar ? "remapJar" : "jar";
-        return tasks.named(archiveTask, Jar.class);
+        return tasks.named(archiveTask, Jar.class).flatMap(Jar::getArchiveFile);
     }
 
     private static String required(Project root, String name) {

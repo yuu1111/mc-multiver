@@ -22,7 +22,7 @@
 
 Gradle 9.9.4 と JDK 21・25 を用意する。26 系のシンボル解析には JDK 25 を使うため、`JAVA_HOME` と IDE の Gradle JVM を JDK 25 に設定し、`./gradlew -q javaToolchains` などで検出を確認する。初回は Maven と Minecraft の配布物の取得にネットワークが必要。プラグイン本体は Java 25 でビルドする。
 
-Mod プロジェクトには [サンプル](../packages/sample/settings.gradle.kts) と同じ `settings.gradle.kts` を 1 つ置く。`includeBuild` は mc-multiver のルートへの相対パスに変更する。例えば兄弟プロジェクトからは `includeBuild("../mc-multiver")`。別の Gradle プロジェクトとして `packages/sample` を開くときは Gradle 9.9.4 を選択する。
+Mod プロジェクトには次の例をもとに `settings.gradle.kts` を 1 つ置く。`includeBuild` は mc-multiver のルートへの相対パスに変更する。例えば兄弟プロジェクトからは `includeBuild("../mc-multiver")`。別の Gradle プロジェクトとして `packages/sample` を開くときは Gradle 9.9.4 を選択する。
 
 ```kotlin
 import io.github.yuu1111.mcmultiver.Loader
@@ -76,6 +76,8 @@ renames {
 
 ルートの Gradle ビルドには `:packages:plugin`（本体）と `:packages:e2e`（任意の連携）を登録する。`packages/sample` は独立した Mod ビルドで、`includeBuild("../..")` から両プラグインを解決する。
 
+[サンプルの設定](../packages/sample/settings.gradle.kts) は、テスト用の JUnit を両プラグインと同じ[バージョンカタログ](../gradle/libs.versions.toml)から取得する。自分の Mod で別のカタログを使う場合、サンプルの `versionCatalogs` ブロックは不要。サンプルのテスト用依存もコピーする場合は `libs.junit.jupiter` と `libs.junit.launcher` を自分の設定に合わせる。
+
 ## ノードと成果物
 
 | Minecraft | Loader | NeoForge または Fabric API | Java | 名前の解決 |
@@ -113,7 +115,7 @@ nodes {
 
 ## 新しい Minecraft 版への対応
 
-1. `Nodes` の対応プロファイルに必要な JDK、ローダー、API、データ生成方式を登録し、Fabric の remap 要否を確かめる。利用側の `nodes` にローダー別の宣言を追加する。
+1. [MinecraftProfile](../packages/plugin/src/main/java/io/github/yuu1111/mcmultiver/internal/model/MinecraftProfile.java) に JDK、NeoForge と Fabric API の版、Fabric の remap 要否、NeoForge のデータ生成方式（`COMBINED` または `SPLIT`）を登録する。利用側の `nodes` にローダー別の宣言を追加する。
 2. 実際の新旧 JAR で名前の変更を照合し、意味とシグネチャが同じものだけリネーム表に加える。
 3. 引数や登録の違いは利用側の互換 API に実装して各ノードに割り当てる。継承や起動点の変更はオーバーレイに分ける。
 4. 新規チェックアウトから `verifyAll` を実行し、スタブ、クラス版、既存 JAR の差を調べる。各ローダーの実ゲームで起動・操作・終了を確認してから対応範囲を更新する。
@@ -219,7 +221,7 @@ renames {
 
 `renameSources` は最新の Minecraft 版に同じローダーがあればそのノードを、なければ最新の版で先に宣言したノードを参照する。参照ノードのコンパイルクラスパスと選択済みソースを JDK の `JavacTask` に渡す。アノテーション処理は実行しない。`Trees` が解決した型、フィールド、メソッドの参照に対し、AST の識別子位置だけを編集する。後述の Mixin 属性以外の文字列、コメント、ローカル変数、別の所有者、異なる記述子は対象外。旧版でしか成立しないオーバーレイがあるため、解析時の未解決名は推測で置換せず、最終的な型検査は対象ノードのコンパイラで行う。構文エラーや複数の置換先がある静的 import では停止する。後者は所有者を明示して呼び出す。
 
-変換結果は `.multiver/nodes/<ID>/build/generated/renames/java/` に相対パスを保って出力する。元ファイルは書き換えない。適用行のないノードは元の入力を直接コンパイルする。旧版だけをビルドする場合も最新のクラスパスを準備する。IDE には編集用の元ソースを公開する。メソッド宣言・override、パッケージ移動、引数や処理の変更は上記の互換 API 側で扱い、リネーム置換では変換しない。インライン分岐は対象外。
+変換結果は `.multiver/nodes/<ID>/build/generated/renames/java/` に相対パスを保って出力する。元ファイルは書き換えない。適用行のないノードは元の入力を直接コンパイルする。旧版だけをビルドする場合も最新のクラスパスを準備する。`multiverReference` は参照先の絶対パスを検索順に記録し、順序だけが変わっても索引を更新する。IDE には編集用の元ソースを公開する。メソッド宣言・override、パッケージ移動、引数や処理の変更は上記の互換 API 側で扱い、リネーム置換では変換しない。インライン分岐は対象外。
 
 ### 同梱表と候補の生成
 
@@ -240,7 +242,7 @@ JDK 25 の `javap` を PATH に置くか `--javap` で指定する。`-p -s` で
 
 ### バージョン更新時の回帰検証
 
-1. Minecraft のリリース情報、各 Maven のメタデータ、Loom と ModDevGradle の対応 Gradle/JDK を確認する。`Nodes` の依存版、`FabricAdapter` の Loader、必要に応じて Java の版と remap の境界を見直す。サンプル、ノード選択の試験、CI の座標もそろえる。
+1. Minecraft のリリース情報、各 Maven のメタデータ、Loom と ModDevGradle の対応 Gradle/JDK を確認する。`MinecraftProfile` の各設定と `FabricAdapter` の Fabric Loader 版を見直す。サンプル、ノード選択の試験、CI の座標もそろえる。
 2. 旧版と新版のプロファイルを宣言し、`./gradlew -p packages/sample verifyAll` で各版の実 JAR を用意する。NeoForge の `build/moddev/artifacts/` から下記の本体を使い、sources、merged、resources は使わない。Fabric API は配布用の一式を使う。
 3. 公式の移行ガイド、Javadoc、前後の版の配布物で改名の境界を確認し、[Minecraft](../scripts/rename_hints.txt) と [Fabric](../scripts/fabric_hints.txt) のヒントを更新する。JDK 25 の `javap` を PATH に置き、次の例の版を置き換えて実行する。
 
@@ -316,7 +318,7 @@ Mod ルートの `src/main/access/mod.accesswidener`（AW、v1/v2 named）また
 
 IntelliJ IDEA GUI での目視確認は未実施。Tooling API での依存順とコンパイルだけでは、エディターの補完や再同期時の表示までは保証できない。
 
-スタブ生成は `asm-tree:9.8` に依存し、Java 25（class major 69）を読み、Java 21（65）のスタブを出力する。Minecraft 側の Java 版が上がるときは daemon と toolchain の変更だけでなく、ASM が新しいクラス形式を読めるか確認する。必要に応じて ASM と Gradle 側の依存を更新し、実 JAR の読み取り、出力バージョン、旧版 IDE コンパイル、配布物への混入防止を再検証する。
+スタブ生成は `asm-tree:9.8` に依存し、Java 25（class major 69）を読み、対象プロファイルの Java 版でスタブを出力する。1.21.1 では Java 21（65）になる。Minecraft 側の Java 版が上がるときは daemon と toolchain の変更だけでなく、ASM が新しいクラス形式を読めるか確認する。必要に応じて ASM と Gradle 側の依存を更新し、実 JAR の読み取り、出力バージョン、旧版 IDE コンパイル、配布物への混入防止を再検証する。
 
 ## ノード別 datagen
 
@@ -360,6 +362,8 @@ repo="$(cd ../mc-e2e && pwd)"
   -PmcE2e.runnerJar="$repo/packages/runner-cli/build/libs/runner-cli-0.2.0-all.jar" \
   -PmcE2e.scenario="$repo/packages/scenario/examples/title-screen.json"
 ```
+
+`mcE2e.node` には `1.21.1-fabric` のような登録済みのノード ID を指定する。未登録の ID ならランナーの起動前に `Unknown mcE2e node` と指定値を表示する。
 
 パスは絶対パスか Mod ルートからの相対パス。指定ノードの配布 JAR だけを一時ディレクトリに置き、ランナーの `MCE2E_MODS_DIR` に渡す。終了時に一時コピーを削除し、失敗は Gradle に伝える。結果はランナー側の `artifacts/runs/` に残る。`-PmcE2e.headless=false` でウィンドウを表示する。`-PmcE2e.productionClient=<args>` は本番用起動引数を指定する。旧版 Fabric の named 開発環境だけは `-PmcE2e.devJar=true` を使い、productionClient とは併用しない。ノードに合うゲーム、ローダー、起動引数を用意するのはランナー側であり、ノード ID だけでゲームの版は変わらない。
 

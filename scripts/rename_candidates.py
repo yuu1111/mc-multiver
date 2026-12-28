@@ -12,7 +12,6 @@ def classes(jar):
         return {s[:-6].replace("/", ".") for s in archive.namelist() if s.endswith(".class")}
 
 
-@lru_cache(maxsize=128)
 def declarations(javap, jar, owner):
     output = subprocess.check_output(
         [javap, "-s", "-p", "-classpath", jar, owner], text=True, errors="replace"
@@ -28,10 +27,64 @@ def declarations(javap, jar, owner):
     return result
 
 
-def members(javap, jar, owner, name, kind):
-    for desc, static in declarations(javap, jar, owner).get(name, []):
-        if not kind or (kind == "method") == desc.startswith("("):
-            yield desc, static
+def read_hints(path):
+    with open(path, encoding="utf-8-sig") as stream:
+        hints = [s.split() for s in stream if s.strip() and not s.lstrip().startswith("#")]
+    for row in hints:
+        if len(row) == 3:
+            continue
+        if len(row) != 4 or row[3] not in ("method", "field") or "#" not in row[1]:
+            raise ValueError("invalid hint: " + " ".join(row))
+    return hints
+
+
+def resolve_types(hints, old, new):
+    removed, added = old - new, new - old
+    return {after: before for _, before, after, *_ in hints
+            if "#" not in before and before in removed and after in added}
+
+
+def previous_descriptor(descriptor, types):
+    def replace(match):
+        fqcn = match[1].replace("/", ".")
+        return "L" + types.get(fqcn, fqcn).replace(".", "/") + ";"
+
+    return re.sub("L([^;]+);", replace, descriptor)
+
+
+def members(entries, kind):
+    for descriptor, static in entries:
+        if not kind or (kind == "method") == descriptor.startswith("("):
+            yield descriptor, static
+
+
+def resolve_member(old_entries, new_entries, kind, types):
+    previous = set(members(old_entries, kind))
+    matches = [desc for desc, static in members(new_entries, kind)
+               if (previous_descriptor(desc, types), static) in previous]
+    return matches[0] if len(matches) == 1 else None
+
+
+def candidates(old_jar, new_jar, hints, javap="javap"):
+    old, new = classes(old_jar), classes(new_jar)
+    types = resolve_types(hints, old, new)
+    lookup = lru_cache(maxsize=128)(declarations)
+    rows, errors = [], []
+    for since, before, after, *options in hints:
+        owner, sep, name = before.partition("#")
+        if not sep and types.get(after) == before:
+            rows.append("\t".join((since, "type", after, "-", "-", before)))
+            continue
+        if sep and owner in old and owner in new:
+            old_entries = lookup(javap, old_jar, owner).get(name, ())
+            new_entries = lookup(javap, new_jar, owner).get(after, ())
+            desc = resolve_member(old_entries, new_entries, options[0] if options else None, types)
+            if desc is not None:
+                kind = "method" if desc.startswith("(") else "field"
+                rows.append("\t".join((since, kind, owner, after, desc, name)))
+                continue
+        errors.append(f"No unique compatible match: {before} {after}")
+    return rows, errors
 
 
 def main():
@@ -41,40 +94,16 @@ def main():
     parser.add_argument("hints", help="lines: since oldFQCN[#member] newFQCN-or-member [method|field]")
     parser.add_argument("--javap", default="javap")
     args = parser.parse_args()
-    old, new = classes(args.old_jar), classes(args.new_jar)
-    with open(args.hints, encoding="utf-8-sig") as stream:
-        hints = [s.split() for s in stream if s.strip() and not s.lstrip().startswith("#")]
-    types = {}
-    for row in hints:
-        if len(row) not in (3, 4) or (len(row) == 4 and (row[3] not in ("method", "field") or "#" not in row[1])):
-            parser.error("invalid hint: " + " ".join(row))
-        _, before, after = row[:3]
-        if "#" not in before and before in old - new and after in new - old:
-            types[after] = before
-    rejected = False
-    for since, before, after, *options in hints:
-        kind = options[0] if options else None
-        owner, sep, name = before.partition("#")
-        if not sep and types.get(after) == before:
-            print(since, "type", after, "-", "-", before, sep="\t")
-            continue
-        if sep and owner in old and owner in new:
-            previous = set(members(args.javap, args.old_jar, owner, name, kind))
-            matches = []
-            for desc, static in members(args.javap, args.new_jar, owner, after, kind):
-                def back(match):
-                    fqcn = match[1].replace("/", ".")
-                    return "L" + types.get(fqcn, fqcn).replace(".", "/") + ";"
-                if (re.sub("L([^;]+);", back, desc), static) in previous:
-                    matches.append(desc)
-            if len(matches) == 1:
-                desc = matches[0]
-                kind = "method" if desc.startswith("(") else "field"
-                print(since, kind, owner, after, desc, name, sep="\t")
-                continue
-        print("No unique compatible match:", before, after, file=sys.stderr)
-        rejected = True
-    return int(rejected)
+    try:
+        hints = read_hints(args.hints)
+    except ValueError as error:
+        parser.error(str(error))
+    rows, errors = candidates(args.old_jar, args.new_jar, hints, args.javap)
+    for row in rows:
+        print(row)
+    for error in errors:
+        print(error, file=sys.stderr)
+    return int(bool(errors))
 
 
 if __name__ == "__main__":

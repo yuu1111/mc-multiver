@@ -1,11 +1,14 @@
 package io.github.yuu1111.mcmultiver;
 
+import java.util.Set;
+
 import org.gradle.api.GradleException;
 import org.junit.jupiter.api.Test;
 
 import static io.github.yuu1111.mcmultiver.Loader.FABRIC;
 import static io.github.yuu1111.mcmultiver.Loader.NEOFORGE;
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class NodesTest {
     @Test
@@ -36,11 +39,34 @@ class NodesTest {
         nodes.node("1.21.1", FABRIC);
         nodes.node("26.4.1", NEOFORGE);
         nodes.node("26.4.1", FABRIC, "0.170.1+26.4.1", ":mods:fabric", ":mods:other");
-        var old = nodes.target("1.21.1-fabric");
-        assertEquals(":1.21.1-fabric", nodes.sourceProject(old));
-        assertEquals(":mods:fabric", nodes.sourceProject(nodes.reference(old)));
+        var old = nodes.registration("1.21.1-fabric");
+        assertEquals(":1.21.1-fabric", old.sourceProject());
+        assertEquals(":mods:fabric", nodes.reference(old.target()).sourceProject());
+    }
+
+    @Test
+    void failedRegistrationReservesNeitherNodeNorProjects() {
+        var nodes = new Nodes();
         assertThrows(GradleException.class, () -> nodes.node("1.21.1", NEOFORGE, "21.1.269", ":a", ":a"));
-        assertFalse(nodes.ids().contains("1.21.1-neoforge"));
+        nodes.node("1.21.1", NEOFORGE, "21.1.269", ":a");
+        assertEquals("1.21.1-neoforge", nodes.select(null));
+    }
+
+    @Test
+    void sharedImplementationsAreNotForeign() {
+        var nodes = new Nodes();
+        nodes.node("1.21.1", NEOFORGE);
+        nodes.node("26.4.1", NEOFORGE);
+        nodes.compat("mod.Api", api -> {
+            api.bind("1.21.1", NEOFORGE, "mod.Legacy");
+            api.bind("26.4.1", NEOFORGE, "mod.Modern");
+        });
+        nodes.compat("mod.Common", api -> {
+            api.bind("1.21.1", NEOFORGE, "mod.Shared");
+            api.bind("26.4.1", NEOFORGE, "mod.Shared");
+        });
+        var target = nodes.registration("1.21.1-neoforge").target();
+        assertEquals(Set.of("mod.Modern"), nodes.foreignImplementations(target));
     }
 
     @Test

@@ -6,15 +6,11 @@ import net.fabricmc.loom.api.LoomGradleExtensionAPI;
 import org.gradle.api.Project;
 import org.gradle.api.file.Directory;
 import org.gradle.api.file.DirectoryProperty;
-import org.gradle.api.file.DuplicatesStrategy;
-import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.provider.MapProperty;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.JavaExec;
 import org.gradle.api.tasks.TaskProvider;
-import org.gradle.jvm.tasks.Jar;
 import org.gradle.jvm.toolchain.JavaLauncher;
-import org.gradle.jvm.toolchain.JavaToolchainService;
 
 public final class FabricDatagen {
     private FabricDatagen() {}
@@ -25,14 +21,11 @@ public final class FabricDatagen {
         LoomGradleExtensionAPI loom = project.getExtensions().getByType(LoomGradleExtensionAPI.class);
 
         createDataRun(loom, modId, build.dir("run/datagen"), output);
-        TaskProvider<JavaExec> runData = configureLauncher(project);
-
-        project.getTasks().register("datagen", task -> {
-            task.setGroup("mc-multiver");
-            task.setDescription("Generate resources for " + target.id());
-            task.dependsOn(runData);
-        });
-        includeGeneratedResources(project, output, runData);
+        Provider<JavaLauncher> launcher = DatagenTasks.launcher(project);
+        TaskProvider<JavaExec> runData = project.getTasks().named("runData", JavaExec.class, task ->
+                task.getJavaLauncher().set(launcher));
+        DatagenTasks.register(project, target).configure(task -> task.dependsOn(runData));
+        DatagenTasks.include(project, output, runData.getName());
     }
 
     private static void createDataRun(LoomGradleExtensionAPI loom, String modId,
@@ -44,25 +37,6 @@ public final class FabricDatagen {
             properties.put("fabric-api.datagen", "true");
             properties.put("fabric-api.datagen.modid", modId);
             properties.put("fabric-api.datagen.output-dir", output.map(dir -> dir.getAsFile().getAbsolutePath()));
-        });
-    }
-
-    private static TaskProvider<JavaExec> configureLauncher(Project project) {
-        JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
-        Provider<JavaLauncher> launcher = project.getExtensions().getByType(JavaToolchainService.class)
-                .launcherFor(java.getToolchain());
-        return project.getTasks().named("runData", JavaExec.class, task ->
-                task.getJavaLauncher().set(launcher));
-    }
-
-    private static void includeGeneratedResources(Project project, Provider<Directory> output,
-                                                  TaskProvider<JavaExec> runData) {
-        project.getTasks().named("jar", Jar.class, task -> {
-            task.mustRunAfter(runData);
-            task.from(output, spec -> {
-                spec.exclude(".cache/**");
-                spec.setDuplicatesStrategy(DuplicatesStrategy.FAIL);
-            });
         });
     }
 }

@@ -11,6 +11,12 @@ pluginManagement {
 
 plugins { id("io.github.yuu1111.mcmultiver") }
 
+dependencyResolutionManagement {
+    versionCatalogs {
+        create("libs") { from(files("../../gradle/libs.versions.toml")) }
+    }
+}
+
 rootProject.name = "hello-multiver"
 nodes {
     modId = "hello_multiver"

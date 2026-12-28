@@ -11,7 +11,11 @@ public final class RenameMap {
     private static final Pattern OBJECT_TYPE = Pattern.compile("L([^;]+);");
     private final List<Layer> layers;
 
-    public record Key(String kind, String owner, String name, String descriptor) {}
+    public record Key(String kind, String owner, String name, String descriptor) {
+        private boolean matchesField(String binaryOwner, String fieldName) {
+            return kind.equals("field") && owner.equals(binaryOwner) && name.equals(fieldName);
+        }
+    }
 
     public RenameMap(List<String> rows) {
         layers = layers(rows).stream().map(Layer::new).toList();
@@ -20,13 +24,19 @@ public final class RenameMap {
     public static List<Map<Key, String>> layers(List<String> rows) {
         Map<String, Map<Key, String>> byVersion = new LinkedHashMap<>();
         for (String row : rows) {
-            String[] columns = row.split("\t");
-            String version = columns[0];
-            Key key = new Key(columns[1], columns[2], columns[3], columns[4]);
-            String previousName = columns[5];
-            byVersion.computeIfAbsent(version, ignored -> new HashMap<>()).put(key, previousName);
+            RenameRow rule = RenameRow.parse(row);
+            byVersion.computeIfAbsent(rule.version(), ignored -> new HashMap<>())
+                    .put(rule.key(), rule.previousName());
         }
         return List.copyOf(byVersion.values());
+    }
+
+    public List<String> fieldDescriptors(String binaryOwner, String name) {
+        return layers.stream()
+                .flatMap(layer -> layer.entries().keySet().stream())
+                .filter(key -> key.matchesField(binaryOwner, name))
+                .map(Key::descriptor)
+                .toList();
     }
 
     public String type(String internalName) {
@@ -80,7 +90,7 @@ public final class RenameMap {
             String match = null;
             for (Map.Entry<Key, String> entry : entries.entrySet()) {
                 Key key = entry.getKey();
-                if (!key.kind().equals("field") || !key.owner().equals(binaryName) || !key.name().equals(name)) {
+                if (!key.matchesField(binaryName, name)) {
                     continue;
                 }
                 if (match != null) {

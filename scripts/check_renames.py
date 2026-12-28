@@ -1,20 +1,25 @@
 """Regenerate the reviewed Minecraft and Fabric rows and compare with the bundled table."""
 import argparse
 import difflib
-from pathlib import Path
-import subprocess
 import sys
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
+
+if __package__:
+    from .rename_candidates import candidates, read_hints
+else:
+    from rename_candidates import candidates, read_hints
 
 ROOT = Path(__file__).resolve().parent.parent
 TABLE = ROOT / "packages/plugin/src/main/resources/io/github/yuu1111/mcmultiver/renames.tsv"
 
 
-def candidates(old, new, hints):
-    tool = ROOT / "scripts/rename_candidates.py"
-    return subprocess.check_output([sys.executable, tool, old, new, tool.with_name(hints)],
-                                   text=True, encoding="utf-8").splitlines()
+def checked_rows(old, new, hints):
+    rows, errors = candidates(old, new, read_hints(Path(__file__).with_name(hints)))
+    if errors:
+        raise ValueError("\n".join(errors))
+    return rows
 
 
 def networking(bundle, dest):
@@ -35,11 +40,15 @@ def main():
     args = parser.parse_args()
     if args.output and args.output.resolve() == TABLE.resolve():
         parser.error("Choose a separate candidate file, not the bundled table")
-    rows = candidates(args.old_minecraft, args.new_minecraft, "rename_hints.txt")
-    with TemporaryDirectory() as tmp:
-        old = networking(args.old_fabric_api, Path(tmp) / "old.jar")
-        new = networking(args.new_fabric_api, Path(tmp) / "new.jar")
-        rows.extend(candidates(old, new, "fabric_hints.txt"))
+    try:
+        rows = checked_rows(args.old_minecraft, args.new_minecraft, "rename_hints.txt")
+        with TemporaryDirectory() as tmp:
+            old = networking(args.old_fabric_api, Path(tmp) / "old.jar")
+            new = networking(args.new_fabric_api, Path(tmp) / "new.jar")
+            rows.extend(checked_rows(old, new, "fabric_hints.txt"))
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 1
     expected = [s for s in TABLE.read_text(encoding="utf-8").splitlines() if s and not s.startswith("#")]
     if args.output:
         args.output.write_text("\n".join(rows) + "\n", encoding="utf-8")

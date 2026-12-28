@@ -11,6 +11,7 @@ import org.gradle.api.DefaultTask;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.RegularFile;
 import org.gradle.api.file.RegularFileProperty;
+import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputFiles;
 import org.gradle.api.tasks.OutputFile;
 import org.gradle.api.tasks.PathSensitive;
@@ -24,16 +25,18 @@ public abstract class ReferenceClasspath extends DefaultTask {
     @PathSensitive(PathSensitivity.ABSOLUTE)
     public abstract ConfigurableFileCollection getLibraries();
 
+    @Input
+    public List<String> getOrderedPaths() {
+        return getLibraries().getFiles().stream().map(File::getAbsolutePath).toList();
+    }
+
     @OutputFile
     public abstract RegularFileProperty getIndex();
 
     @TaskAction
     public void write() throws IOException {
         Path index = getIndex().get().getAsFile().toPath();
-        List<String> paths = getLibraries().getFiles().stream()
-                .map(File::getAbsolutePath)
-                .toList();
-        Files.write(index, paths);
+        Files.write(index, getOrderedPaths());
     }
 
     static List<File> entries(RegularFile index) {
