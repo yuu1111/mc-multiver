@@ -1,0 +1,92 @@
+package io.github.yuu1111.mcmultiver;
+
+import io.github.yuu1111.mcmultiver.internal.access.AccessSetup;
+import io.github.yuu1111.mcmultiver.internal.loader.FabricAdapter;
+import io.github.yuu1111.mcmultiver.internal.loader.FabricDatagen;
+import io.github.yuu1111.mcmultiver.internal.loader.NeoForgeDatagen;
+import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
+import io.github.yuu1111.mcmultiver.internal.source.SourcePipeline;
+
+import java.util.List;
+
+import net.neoforged.moddevgradle.dsl.NeoForgeExtension;
+import org.gradle.api.Project;
+import org.gradle.api.plugins.JavaPluginExtension;
+import org.gradle.api.tasks.Delete;
+import org.gradle.api.tasks.SourceSet;
+import org.gradle.jvm.tasks.Jar;
+import org.gradle.language.jvm.tasks.ProcessResources;
+
+record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
+    void configure(SourcePipeline sources) {
+        String modId = nodes.getModId();
+        project.getPluginManager().apply("java");
+        boolean fabric = target.loader() == Loader.FABRIC;
+        if (fabric) {
+            FabricAdapter.apply(project, target);
+        } else {
+            project.getPluginManager().apply("net.neoforged.moddev");
+        }
+        project.getRepositories().mavenCentral();
+        JavaPluginExtension java = NodeProjects.configureToolchain(project, target);
+        NeoForgeExtension neo = fabric ? null : project.getExtensions().getByType(NeoForgeExtension.class);
+        if (!fabric) {
+            neo.setVersion(target.dependency());
+        }
+
+        AccessSetup.configure(project, neo, sources.rows(), fabric && !FabricAdapter.remap(target));
+        SourceSet main = java.getSourceSets().getByName("main");
+        configureTests(java, main);
+        sources.configureGenerated(project);
+
+        if (modId != null) {
+            configureMod(modId, neo, java, main);
+        }
+        configureResources();
+        configureArchive(main);
+    }
+
+    private void configureMod(String modId, NeoForgeExtension neo, JavaPluginExtension java, SourceSet main) {
+        if (target.loader() == Loader.FABRIC) {
+            FabricAdapter.metadata(project, target, modId);
+            FabricDatagen.configure(project, target, modId);
+        } else {
+            neo.getMods().create(modId, mod -> mod.sourceSet(main));
+            NeoForgeDatagen.configure(project, target, modId, neo, java);
+        }
+    }
+
+    private void configureResources() {
+        project.getTasks().named("processResources", ProcessResources.class, task -> {
+            task.getInputs().property("minecraft", target.minecraft());
+            task.filesMatching("META-INF/neoforge.mods.toml", file ->
+                    file.filter(line -> line.replace("${minecraft}", target.minecraft())));
+        });
+    }
+
+    private void configureTests(JavaPluginExtension java, SourceSet main) {
+        Project root = project.getRootProject();
+        String nodeTests = "src/test/node/" + target.id();
+        SourceSet test = java.getSourceSets().getByName("test");
+        test.getJava().setSrcDirs(List.of(root.file("src/test/java"), root.file(nodeTests + "/java")));
+        test.getResources().setSrcDirs(List.of(root.file("src/test/resources"), root.file(nodeTests + "/resources")));
+        if (target.loader() != Loader.FABRIC) {
+            test.setCompileClasspath(test.getCompileClasspath().plus(main.getCompileClasspath()));
+            test.setRuntimeClasspath(test.getRuntimeClasspath().plus(main.getCompileClasspath()));
+        }
+    }
+
+    private void configureArchive(SourceSet main) {
+        Project root = project.getRootProject();
+        String archive = root.getName() + "-" + target.id() + ".jar";
+        project.getTasks().named("clean", Delete.class, task ->
+                task.delete(root.getLayout().getBuildDirectory().file("libs/" + archive)));
+        boolean remap = target.loader() == Loader.FABRIC && FabricAdapter.remap(target);
+        String artifact = remap ? "remapJar" : "jar";
+        project.getTasks().named(artifact, Jar.class, task -> {
+            task.getArchiveFileName().set(archive);
+            task.getDestinationDirectory().set(root.getLayout().getBuildDirectory().dir("libs"));
+        });
+        Artifacts.register(project, target, nodes, main, artifact);
+    }
+}

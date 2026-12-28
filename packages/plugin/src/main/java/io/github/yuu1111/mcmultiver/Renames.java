@@ -3,9 +3,7 @@ package io.github.yuu1111.mcmultiver;
 import groovy.lang.Closure;
 import io.github.yuu1111.mcmultiver.internal.mapping.RenameMap;
 import io.github.yuu1111.mcmultiver.internal.model.JavaTypes;
-import org.gradle.api.Action;
 
-import javax.lang.model.SourceVersion;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -21,9 +19,12 @@ import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.stream.Stream;
+import javax.lang.model.SourceVersion;
+
+import org.gradle.api.Action;
 
 public final class Renames {
-    private final NavigableMap<Version, Boundary> rules = new TreeMap<>();
+    private final NavigableMap<ReleaseVersion, Boundary> rules = new TreeMap<>();
 
     public Renames() {
         InputStream table = Objects.requireNonNull(Renames.class.getResourceAsStream("renames.tsv"));
@@ -36,51 +37,36 @@ public final class Renames {
         }
     }
 
-    private void readRow(String row) {
-        String[] columns = row.split("\t", -1);
-        if (columns.length != 6) {
-            throw new IllegalArgumentException(row);
-        }
-        since(columns[0], boundary -> boundary.put(columns[1], columns[2], columns[3], columns[4], columns[5]));
-    }
-
     public void since(String version, Closure<?> configure) {
         since(version, GroovyAction.from(configure));
     }
 
     public void since(String version, Action<Boundary> action) {
-        Version key = Version.parse(version);
-        action.execute(rules.computeIfAbsent(key, ignored -> new Boundary(version)));
+        action.execute(boundary(version));
     }
 
     public List<String> rows(String target, String latest) {
-        return rules.subMap(Version.parse(target), false, Version.parse(latest), true)
+        ReleaseVersion targetVersion = ReleaseVersion.parse(target);
+        ReleaseVersion latestVersion = ReleaseVersion.parse(latest);
+        return rules.subMap(targetVersion, false, latestVersion, true)
                 .descendingMap()
                 .values().stream()
                 .flatMap(Boundary::rows)
                 .toList();
     }
 
-    record Version(int major, int minor, int patch) implements Comparable<Version> {
-        static Version parse(String text) {
-            if (!text.matches("[0-9]+[.][0-9]+([.][0-9]+)?")) {
-                throw new IllegalArgumentException("Expected a release version: " + text);
-            }
-            String[] parts = text.split("[.]");
-            int patch = parts.length == 3 ? Integer.parseInt(parts[2]) : 0;
-            return new Version(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), patch);
-        }
+    private Boundary boundary(String version) {
+        ReleaseVersion key = ReleaseVersion.parse(version);
+        return rules.computeIfAbsent(key, ignored -> new Boundary(version));
+    }
 
-        @Override
-        public int compareTo(Version other) {
-            if (major != other.major) {
-                return Integer.compare(major, other.major);
-            }
-            if (minor != other.minor) {
-                return Integer.compare(minor, other.minor);
-            }
-            return Integer.compare(patch, other.patch);
+    private void readRow(String row) {
+        String[] columns = row.split("\t", -1);
+        if (columns.length != 6) {
+            throw new IllegalArgumentException(row);
         }
+        RenameMap.Key key = new RenameMap.Key(columns[1], columns[2], columns[3], columns[4]);
+        boundary(columns[0]).put(key, columns[5]);
     }
 
     public static final class Boundary {
@@ -91,15 +77,8 @@ public final class Renames {
             this.since = since;
         }
 
-        private Stream<String> rows() {
-            return entries.entrySet().stream().map(entry -> {
-                RenameMap.Key key = entry.getKey();
-                return String.join("\t", since, key.kind(), key.owner(), key.name(), key.descriptor(), entry.getValue());
-            });
-        }
-
         public void type(String oldType, String newType) {
-            put("type", newType, "-", "-", oldType);
+            put(new RenameMap.Key("type", newType, "-", "-"), oldType);
         }
 
         public void method(String oldMember, String newName, String descriptor) {
@@ -117,20 +96,31 @@ public final class Renames {
             }
             String owner = oldMember.substring(0, split);
             String oldName = oldMember.substring(split + 1);
-            put(kind, owner, newName, descriptor, oldName);
+            put(new RenameMap.Key(kind, owner, newName, descriptor), oldName);
         }
 
-        private void put(String kind, String owner, String name, String descriptor, String oldName) {
-            requireQualifiedType(owner);
-            if (kind.equals("type")) {
-                requireQualifiedType(oldName);
-                if (!packageName(oldName).equals(packageName(owner))) {
-                    throw new IllegalArgumentException("Package moves require an overlay: " + oldName + " -> " + owner);
-                }
+        private void put(RenameMap.Key key, String oldName) {
+            requireQualifiedType(key.owner());
+            if (key.kind().equals("type")) {
+                validateTypeRename(oldName, key.owner());
             } else {
-                validateMember(kind, oldName, name, descriptor);
+                validateMember(key.kind(), oldName, key.name(), key.descriptor());
             }
-            entries.put(new RenameMap.Key(kind, owner, name, descriptor), oldName);
+            entries.put(key, oldName);
+        }
+
+        private Stream<String> rows() {
+            return entries.entrySet().stream().map(entry -> {
+                RenameMap.Key key = entry.getKey();
+                return String.join("\t", since, key.kind(), key.owner(), key.name(), key.descriptor(), entry.getValue());
+            });
+        }
+
+        private static void validateTypeRename(String oldType, String newType) {
+            requireQualifiedType(oldType);
+            if (!packageName(oldType).equals(packageName(newType))) {
+                throw new IllegalArgumentException("Package moves require an overlay: " + oldType + " -> " + newType);
+            }
         }
 
         private static void requireQualifiedType(String type) {

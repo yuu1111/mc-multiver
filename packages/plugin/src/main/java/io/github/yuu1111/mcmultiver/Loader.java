@@ -1,3 +1,12 @@
 package io.github.yuu1111.mcmultiver;
 
-public enum Loader {NEOFORGE, FABRIC}
+import java.util.Locale;
+
+public enum Loader {
+    NEOFORGE,
+    FABRIC;
+
+    public String id() {
+        return name().toLowerCase(Locale.ROOT);
+    }
+}

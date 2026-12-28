@@ -4,7 +4,6 @@ import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
 import java.io.File;
 import java.util.List;
-import java.util.Locale;
 
 import org.gradle.api.file.FileTreeElement;
 import org.gradle.api.file.SourceDirectorySet;
@@ -13,11 +12,10 @@ final class Overlay {
     private final List<File> layersByPriority;
 
     Overlay(File src, NodeTarget target) {
-        String loader = target.loader().name().toLowerCase(Locale.ROOT);
         layersByPriority = List.of(
                 new File(src, "node/" + target.id()),
                 new File(src, "version/" + target.minecraft()),
-                new File(src, "loader/" + loader),
+                new File(src, "loader/" + target.loader().id()),
                 new File(src, "main"));
     }
 

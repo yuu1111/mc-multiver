@@ -2,8 +2,6 @@ package io.github.yuu1111.mcmultiver.internal.model;
 
 import io.github.yuu1111.mcmultiver.Loader;
 
-import java.util.Locale;
-
 import org.gradle.api.GradleException;
 
 public record NodeTarget(String minecraft, Loader loader, int javaVersion, String dependency, String dataType) {
@@ -23,7 +21,7 @@ public record NodeTarget(String minecraft, Loader loader, int javaVersion, Strin
     }
 
     public static String id(String minecraft, Loader loader) {
-        return minecraft + "-" + loader.name().toLowerCase(Locale.ROOT);
+        return minecraft + "-" + loader.id();
     }
 
     public String id() {

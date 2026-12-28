@@ -36,11 +36,11 @@ class NodesTest {
         nodes.node("1.21.1", FABRIC);
         nodes.node("26.4.1", NEOFORGE);
         nodes.node("26.4.1", FABRIC, "0.170.1+26.4.1", ":mods:fabric", ":mods:other");
-        var old = nodes.targets.get("1.21.1-fabric");
+        var old = nodes.target("1.21.1-fabric");
         assertEquals(":1.21.1-fabric", nodes.sourceProject(old));
         assertEquals(":mods:fabric", nodes.sourceProject(nodes.reference(old)));
         assertThrows(GradleException.class, () -> nodes.node("1.21.1", NEOFORGE, "21.1.269", ":a", ":a"));
-        assertFalse(nodes.targets.containsKey("1.21.1-neoforge"));
+        assertFalse(nodes.ids().contains("1.21.1-neoforge"));
     }
 
     @Test
