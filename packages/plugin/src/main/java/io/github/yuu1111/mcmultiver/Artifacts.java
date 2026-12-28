@@ -3,11 +3,15 @@ package io.github.yuu1111.mcmultiver;
 import io.github.yuu1111.mcmultiver.internal.bytecode.VerifyArtifacts;
 import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
+import java.util.Set;
+import java.util.TreeSet;
+
 import org.gradle.api.Project;
+import org.gradle.api.file.RegularFile;
+import org.gradle.api.plugins.JavaPluginExtension;
+import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.SourceSet;
 import org.gradle.jvm.tasks.Jar;
-import java.util.TreeSet;
-import org.gradle.api.plugins.JavaPluginExtension;
 
 public final class Artifacts {
     private final Project project;
@@ -38,7 +42,7 @@ public final class Artifacts {
     }
 
     static void remapped(Project project) {
-        var archive = project.getTasks().named("remapJar", Jar.class).flatMap(Jar::getArchiveFile);
+        Provider<RegularFile> archive = project.getTasks().named("remapJar", Jar.class).flatMap(Jar::getArchiveFile);
         project.getTasks().named("verifyArtifacts", VerifyArtifacts.class, task -> {
             task.getArchive().set(archive);
             task.getRemapped().set(true);
@@ -47,15 +51,17 @@ public final class Artifacts {
 
     static void registerArchive(Project project, NodeTarget target, Nodes nodes, SourceSet main,
                                 String artifact, String verification, boolean remap) {
-        var archive = project.getTasks().named(artifact, Jar.class).flatMap(Jar::getArchiveFile);
+        Provider<RegularFile> archive = project.getTasks().named(artifact, Jar.class).flatMap(Jar::getArchiveFile);
         project.getTasks().register(verification, VerifyArtifacts.class, task -> {
             task.setGroup("verification");
             task.getArchive().set(archive);
             task.getClasses().from(main.getOutput().getClassesDirs());
             task.getMajor().set(target.javaVersion() + 44);
             task.getRemapped().set(remap);
-            var foreign = new TreeSet<String>();
-            for (String id : nodes.targets.keySet()) foreign.addAll(nodes.bindings(id).values());
+            Set<String> foreign = new TreeSet<>();
+            for (String id : nodes.targets.keySet()) {
+                foreign.addAll(nodes.bindings(id).values());
+            }
             foreign.removeAll(nodes.bindings(target.id()).values());
             task.getForeignImplementations().set(foreign);
         });
@@ -70,8 +76,9 @@ public final class Artifacts {
     }
 
     private void register(String archive, String sourceSet, boolean remapped) {
-        var sources = project.getExtensions().getByType(JavaPluginExtension.class).getSourceSets().getByName(sourceSet);
-        var name = "verify" + Character.toUpperCase(archive.charAt(0)) + archive.substring(1);
+        JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
+        SourceSet sources = java.getSourceSets().getByName(sourceSet);
+        String name = "verify" + Character.toUpperCase(archive.charAt(0)) + archive.substring(1);
         registerArchive(project, target, nodes, sources, archive, name, remapped);
         project.getTasks().named("verifyArtifacts", task -> task.dependsOn(name));
     }

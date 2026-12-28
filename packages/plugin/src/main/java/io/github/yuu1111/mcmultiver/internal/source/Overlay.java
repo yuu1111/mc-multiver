@@ -22,11 +22,17 @@ final class Overlay {
         List<File> roots = layers.stream().map(layer -> new File(layer, kind)).toList();
         sources.setSrcDirs(roots);
         sources.exclude(entry -> {
-            if (entry.isDirectory()) return false;
+            if (entry.isDirectory()) {
+                return false;
+            }
             for (File root : roots) {
                 File candidate = new File(root, entry.getPath());
-                if (candidate.equals(entry.getFile())) return false;
-                if (candidate.isFile()) return true;
+                if (candidate.equals(entry.getFile())) {
+                    return false;
+                }
+                if (candidate.isFile()) {
+                    return true;
+                }
             }
             return false;
         });

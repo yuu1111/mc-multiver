@@ -1,14 +1,19 @@
 package io.github.yuu1111.mcmultiver.internal.mapping;
 
 import com.sun.source.tree.*;
-import com.sun.source.util.*;
+import com.sun.source.util.JavacTask;
+import com.sun.source.util.TreePath;
+import com.sun.source.util.Trees;
 
 import java.util.*;
-import java.util.function.*;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.lang.model.element.*;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeKind;
+import javax.lang.model.util.ElementFilter;
 
 final class MixinTargets {
     private static final String MIXIN = "org.spongepowered.asm.mixin.Mixin";
@@ -29,81 +34,139 @@ final class MixinTargets {
         this.signature = signature;
     }
 
-    private String internal(TypeElement type) {
-        return task.getElements().getBinaryName(type).toString().replace('.', '/');
+    void visit(TreePath path, AnnotationTree annotation, BiConsumer<LiteralTree, String> edit) {
+        Element symbol = trees.getElement(new TreePath(path, annotation.getAnnotationType()));
+        if (!(symbol instanceof TypeElement type) || type.asType().getKind() != TypeKind.DECLARED) {
+            return;
+        }
+        String attribute = targetAttribute(type.getQualifiedName().toString());
+        if (attribute == null) {
+            return;
+        }
+
+        Set<String> owners = owners(path);
+        for (ExpressionTree argument : annotation.getArguments()) {
+            if (!(argument instanceof AssignmentTree assignment)
+                    || !assignment.getVariable().toString().equals(attribute)) {
+                continue;
+            }
+            ExpressionTree value = assignment.getExpression();
+            List<? extends ExpressionTree> items = value instanceof NewArrayTree array
+                    ? array.getInitializers() : List.of(value);
+            for (ExpressionTree item : items) {
+                if (!(item instanceof LiteralTree literal) || !(literal.getValue() instanceof String text)) {
+                    continue;
+                }
+                String mapped = mapLiteral(attribute, text, owners);
+                if (!mapped.equals(text)) {
+                    edit.accept(literal, mapped);
+                }
+            }
+        }
+    }
+
+    private static String targetAttribute(String annotation) {
+        if (annotation.equals(MIXIN)) {
+            return "targets";
+        }
+        if (annotation.equals(INJECTION + "At")) {
+            return "target";
+        }
+        if (annotation.startsWith(INJECTION) && INJECTORS.contains(annotation.substring(INJECTION.length()))) {
+            return "method";
+        }
+        return null;
+    }
+
+    private String mapLiteral(String attribute, String text, Set<String> owners) {
+        if (attribute.equals("targets")) {
+            return text.contains(".") ? names.type(text).replace('/', '.') : names.type(text);
+        }
+        boolean at = attribute.equals("target");
+        if (at && text.startsWith("L") && text.endsWith(";") && text.indexOf(';') == text.length() - 1) {
+            return names.descriptor(text);
+        }
+        return selector(text, owners, at);
     }
 
     private Set<String> owners(TreePath path) {
-        while (path != null && !(path.getLeaf() instanceof ClassTree)) path = path.getParentPath();
-        if (path == null || !(trees.getElement(path) instanceof TypeElement enclosing)) return Set.of();
-        var owners = new LinkedHashSet<String>();
-        for (var annotation : enclosing.getAnnotationMirrors()) {
-            if (!annotation.getAnnotationType().toString().equals(MIXIN)) continue;
-            annotation.getElementValues().forEach((key, value) -> {
-                if (!(value.getValue() instanceof List<?> array)) return;
-                for (var item : array) {
-                    var target = ((AnnotationValue) item).getValue();
-                    if (target instanceof DeclaredType t && t.asElement() instanceof TypeElement type)
-                        owners.add(internal(type));
-                    if (key.getSimpleName().contentEquals("targets") && target instanceof String s)
-                        owners.add(s.replace('.', '/'));
-                }
-            });
+        while (path != null && !(path.getLeaf() instanceof ClassTree)) {
+            path = path.getParentPath();
+        }
+        if (path == null || !(trees.getElement(path) instanceof TypeElement enclosing)) {
+            return Set.of();
+        }
+        Set<String> owners = new LinkedHashSet<>();
+        for (AnnotationMirror annotation : enclosing.getAnnotationMirrors()) {
+            if (annotation.getAnnotationType().toString().equals(MIXIN)) {
+                annotation.getElementValues().forEach((key, value) ->
+                        collectOwners(key.getSimpleName(), value, owners));
+            }
         }
         return owners;
     }
 
-    private String bareMethod(String owner, String method) {
-        var type = task.getElements().getTypeElement(owner.replace('/', '.').replace('$', '.'));
-        if (type == null) return method;
-        var targets = new HashSet<String>();
-        for (var e : type.getEnclosedElements()) {
-            if (e.getKind() == ElementKind.METHOD && e.getSimpleName().contentEquals(method))
-                targets.add(names.member(owner, method, signature.apply((ExecutableElement) e)));
-        }
-        if (targets.size() > 1) throw new IllegalArgumentException("Specify Mixin descriptor: " + owner + "." + method);
-        return targets.isEmpty() ? method : targets.iterator().next();
-    }
-
-    private String selector(String text, Set<String> owners, boolean at) {
-        var m = SELECTOR.matcher(text);
-        if (!m.matches() || (at && m.group(1) == null)) return text;
-        String explicit = m.group(1), method = m.group(2), suffix = m.group(3);
-        if (explicit != null) owners = Set.of(explicit);
-        if (owners.isEmpty()) return text;
-        var targets = new HashSet<String>();
-        boolean field = suffix != null && suffix.startsWith(":");
-        String desc = field ? suffix.substring(1) : suffix;
-        for (String owner : owners)
-            targets.add(desc == null ? bareMethod(owner, method)
-                    : names.member(owner, method, desc));
-        if (targets.size() != 1) throw new IllegalArgumentException("Conflicting Mixin targets: " + text);
-        return (explicit == null ? "" : "L" + names.type(explicit) + ";") + targets.iterator().next()
-                + (desc == null ? "" : (field ? ":" : "") + names.descriptor(desc));
-    }
-
-    void visit(TreePath path, AnnotationTree annotation, BiConsumer<LiteralTree, String> edit) {
-        var symbol = trees.getElement(new TreePath(path, annotation.getAnnotationType()));
-        if (!(symbol instanceof TypeElement type) || type.asType().getKind() != TypeKind.DECLARED) return;
-        String fqcn = type.getQualifiedName().toString();
-        boolean mixin = fqcn.equals(MIXIN), at = fqcn.equals(INJECTION + "At");
-        if (!mixin && !at && !(fqcn.startsWith(INJECTION) && INJECTORS.contains(fqcn.substring(INJECTION.length()))))
+    private void collectOwners(Name attribute, AnnotationValue value, Set<String> owners) {
+        if (!(value.getValue() instanceof List<?> array)) {
             return;
-        var owners = owners(path);
-        String attribute = mixin ? "targets" : at ? "target" : "method";
-        for (var argument : annotation.getArguments()) {
-            if (!(argument instanceof AssignmentTree arg) || !arg.getVariable().toString().equals(attribute)) continue;
-            var value = arg.getExpression();
-            var items = value instanceof NewArrayTree a ? a.getInitializers() : List.of(value);
-            for (var item : items) {
-                if (!(item instanceof LiteralTree literal) || !(literal.getValue() instanceof String text)) continue;
-                String result;
-                if (mixin) result = text.contains(".") ? names.type(text).replace('/', '.') : names.type(text);
-                else if (at && text.startsWith("L") && text.endsWith(";") && text.indexOf(';') == text.length() - 1)
-                    result = names.descriptor(text);
-                else result = selector(text, owners, at);
-                if (!result.equals(text)) edit.accept(literal, result);
+        }
+        for (Object item : array) {
+            Object target = ((AnnotationValue) item).getValue();
+            if (target instanceof DeclaredType declared && declared.asElement() instanceof TypeElement type) {
+                owners.add(task.getElements().getBinaryName(type).toString().replace('.', '/'));
+            } else if (attribute.contentEquals("targets") && target instanceof String name) {
+                owners.add(name.replace('.', '/'));
             }
         }
+    }
+
+    private String selector(String text, Set<String> mixinOwners, boolean requireOwner) {
+        Matcher matcher = SELECTOR.matcher(text);
+        if (!matcher.matches()) {
+            return text;
+        }
+        String explicitOwner = matcher.group(1);
+        if (explicitOwner == null && (requireOwner || mixinOwners.isEmpty())) {
+            return text;
+        }
+        Set<String> owners = explicitOwner == null ? mixinOwners : Set.of(explicitOwner);
+        String member = matcher.group(2);
+        String suffix = matcher.group(3);
+        boolean field = suffix != null && suffix.startsWith(":");
+        String descriptor = field ? suffix.substring(1) : suffix;
+
+        Set<String> targets = new HashSet<>();
+        for (String owner : owners) {
+            String mapped = descriptor == null ? bareMethod(owner, member) : names.member(owner, member, descriptor);
+            targets.add(mapped);
+        }
+        if (targets.size() != 1) {
+            throw new IllegalArgumentException("Conflicting Mixin targets: " + text);
+        }
+
+        String prefix = explicitOwner == null ? "" : "L" + names.type(explicitOwner) + ";";
+        String result = prefix + targets.iterator().next();
+        if (descriptor == null) {
+            return result;
+        }
+        return result + (field ? ":" : "") + names.descriptor(descriptor);
+    }
+
+    private String bareMethod(String owner, String method) {
+        String className = owner.replace('/', '.').replace('$', '.');
+        TypeElement type = task.getElements().getTypeElement(className);
+        if (type == null) {
+            return method;
+        }
+        Set<String> targets = new HashSet<>();
+        for (ExecutableElement candidate : ElementFilter.methodsIn(type.getEnclosedElements())) {
+            if (candidate.getSimpleName().contentEquals(method)) {
+                targets.add(names.member(owner, method, signature.apply(candidate)));
+            }
+        }
+        if (targets.size() > 1) {
+            throw new IllegalArgumentException("Specify Mixin descriptor: " + owner + "." + method);
+        }
+        return targets.isEmpty() ? method : targets.iterator().next();
     }
 }

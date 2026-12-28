@@ -2,6 +2,7 @@ package io.github.yuu1111.mcmultiver.internal.mapping;
 
 import com.sun.source.tree.*;
 import com.sun.source.util.JavacTask;
+import com.sun.source.util.SourcePositions;
 import com.sun.source.util.TreePath;
 import com.sun.source.util.TreePathScanner;
 import com.sun.source.util.Trees;
@@ -24,6 +25,7 @@ public final class SymbolRewriter extends TreePathScanner<Void, Void> {
     private final CompilationUnitTree unit;
     private final RenameMap names;
     private final String source;
+    private final MixinTargets mixinTargets;
     private final NavigableMap<Integer, Edit> edits = new TreeMap<>(Comparator.reverseOrder());
 
     private SymbolRewriter(JavacTask javac, CompilationUnitTree unit, RenameMap names)
@@ -32,42 +34,58 @@ public final class SymbolRewriter extends TreePathScanner<Void, Void> {
         this.trees = Trees.instance(javac);
         this.unit = unit;
         this.names = names;
-        source = unit.getSourceFile().getCharContent(true).toString();
+        this.mixinTargets = new MixinTargets(javac, names, this::signature);
+        this.source = unit.getSourceFile().getCharContent(true).toString();
     }
 
     public static Map<Path, String> rewrite(Collection<File> inputs, Collection<File> classpath, List<String> rows)
             throws IOException {
-        var compiler = Objects.requireNonNull(ToolProvider.getSystemJavaCompiler(), "A full JDK is required");
-        var result = new LinkedHashMap<Path, String>();
-        var names = new RenameMap(rows);
-        var diagnostics = new DiagnosticCollector<JavaFileObject>();
-        try (var fm = compiler.getStandardFileManager(diagnostics, Locale.ROOT, StandardCharsets.UTF_8)) {
-            fm.setLocation(StandardLocation.CLASS_PATH, classpath);
-            var task = (JavacTask) compiler.getTask(null, fm, diagnostics, List.of("-proc:none", "-implicit:none"),
-                    null, fm.getJavaFileObjectsFromFiles(inputs));
-            var units = task.parse();
-            for (var diagnostic : diagnostics.getDiagnostics()) {
-                if (diagnostic.getKind() == Diagnostic.Kind.ERROR) throw new IOException(diagnostic.toString());
+        JavaCompiler compiler = Objects.requireNonNull(ToolProvider.getSystemJavaCompiler(), "A full JDK is required");
+        RenameMap names = new RenameMap(rows);
+        DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
+        try (StandardJavaFileManager files = compiler.getStandardFileManager(
+                diagnostics, Locale.ROOT, StandardCharsets.UTF_8)) {
+            files.setLocation(StandardLocation.CLASS_PATH, classpath);
+            List<String> options = List.of("-proc:none", "-implicit:none");
+            JavacTask task = (JavacTask) compiler.getTask(null, files, diagnostics, options, null,
+                    files.getJavaFileObjectsFromFiles(inputs));
+            Iterable<? extends CompilationUnitTree> units = task.parse();
+            for (Diagnostic<? extends JavaFileObject> diagnostic : diagnostics.getDiagnostics()) {
+                if (diagnostic.getKind() == Diagnostic.Kind.ERROR) {
+                    throw new IOException(diagnostic.toString());
+                }
             }
+
             task.analyze();
-            for (var unit : units) {
-                var scanner = new SymbolRewriter(task, unit, names);
-                scanner.scan(unit, null);
-                var text = new StringBuilder(scanner.source);
-                scanner.edits.forEach((start, edit) -> text.replace(start, edit.end, edit.text));
-                result.put(Path.of(unit.getSourceFile().toUri()), text.toString());
+            Map<Path, String> result = new LinkedHashMap<>();
+            for (CompilationUnitTree unit : units) {
+                Path path = Path.of(unit.getSourceFile().toUri());
+                result.put(path, new SymbolRewriter(task, unit, names).rewriteUnit());
             }
+            return result;
         }
-        return result;
+    }
+
+    private String rewriteUnit() {
+        scan(unit, null);
+        StringBuilder text = new StringBuilder(source);
+        edits.forEach((start, edit) -> text.replace(start, edit.end, edit.text));
+        return text.toString();
     }
 
     private String member(Element symbol) {
-        if (!(symbol.getEnclosingElement() instanceof TypeElement owner)) return null;
-        String desc;
-        if (symbol.getKind() == ElementKind.METHOD) desc = signature((ExecutableElement) symbol);
-        else if (symbol.getKind().isField()) desc = descriptor(symbol.asType());
-        else return null;
-        return names.member(internal(owner), symbol.getSimpleName().toString(), desc);
+        if (!(symbol.getEnclosingElement() instanceof TypeElement owner)) {
+            return null;
+        }
+        String descriptor;
+        if (symbol.getKind() == ElementKind.METHOD) {
+            descriptor = signature((ExecutableElement) symbol);
+        } else if (symbol.getKind().isField()) {
+            descriptor = descriptor(symbol.asType());
+        } else {
+            return null;
+        }
+        return names.member(internal(owner), symbol.getSimpleName().toString(), descriptor);
     }
 
     private String internal(TypeElement owner) {
@@ -75,13 +93,15 @@ public final class SymbolRewriter extends TreePathScanner<Void, Void> {
     }
 
     private String signature(ExecutableElement method) {
-        var signature = new StringBuilder("(");
-        for (var p : method.getParameters()) signature.append(descriptor(p.asType()));
+        StringBuilder signature = new StringBuilder("(");
+        for (VariableElement parameter : method.getParameters()) {
+            signature.append(descriptor(parameter.asType()));
+        }
         return signature.append(")").append(descriptor(method.getReturnType())).toString();
     }
 
     private String descriptor(TypeMirror mirror) {
-        var erased = javac.getTypes().erasure(mirror);
+        TypeMirror erased = javac.getTypes().erasure(mirror);
         return switch (erased.getKind()) {
             case BOOLEAN -> "Z";
             case BYTE -> "B";
@@ -93,71 +113,94 @@ public final class SymbolRewriter extends TreePathScanner<Void, Void> {
             case CHAR -> "C";
             case VOID -> "V";
             case ARRAY -> "[" + descriptor(((ArrayType) erased).getComponentType());
-            case DECLARED -> "L" + javac.getElements().getBinaryName(
-                    (TypeElement) ((DeclaredType) erased).asElement()).toString().replace('.', '/') + ";";
+            case DECLARED -> "L" + internal((TypeElement) ((DeclaredType) erased).asElement()) + ";";
             default -> "?";
         };
     }
 
     private void reference(Tree node, Name token) {
         Element symbol = trees.getElement(getCurrentPath());
-        if (symbol == null || !symbol.getSimpleName().contentEquals(token)) return;
-        String replacement;
-        if (symbol instanceof TypeElement t) {
-            if (t.asType().getKind() != TypeKind.DECLARED) return;
-            String binary = javac.getElements().getBinaryName(t).toString();
-            String target = names.type(internal(t)).replace('/', '.');
-            if (target.equals(binary)) return;
-            int prefix = Math.max(binary.lastIndexOf('.'), binary.lastIndexOf('$')) + 1;
-            if (!target.startsWith(binary.substring(0, prefix)) || target.lastIndexOf('.') != binary.lastIndexOf('.'))
-                throw new IllegalArgumentException("Package moves are not supported: " + binary + " -> " + target);
-            replacement = target.substring(prefix);
-        } else replacement = member(symbol);
+        if (symbol == null || !symbol.getSimpleName().contentEquals(token)) {
+            return;
+        }
+        String replacement = symbol instanceof TypeElement type ? typeName(type) : member(symbol);
         replace(node, token, replacement);
     }
 
+    private String typeName(TypeElement type) {
+        if (type.asType().getKind() != TypeKind.DECLARED) {
+            return null;
+        }
+        String binary = javac.getElements().getBinaryName(type).toString();
+        String target = names.type(internal(type)).replace('/', '.');
+        if (target.equals(binary)) {
+            return null;
+        }
+        int prefix = Math.max(binary.lastIndexOf('.'), binary.lastIndexOf('$')) + 1;
+        if (!target.startsWith(binary.substring(0, prefix)) || target.lastIndexOf('.') != binary.lastIndexOf('.')) {
+            throw new IllegalArgumentException("Package moves are not supported: " + binary + " -> " + target);
+        }
+        return target.substring(prefix);
+    }
+
     private void replace(Tree node, Name token, String replacement) {
-        if (replacement == null || token.contentEquals(replacement)) return;
+        if (replacement == null || token.contentEquals(replacement)) {
+            return;
+        }
         int end = (int) trees.getSourcePositions().getEndPosition(unit, node);
         int start = end - token.length();
-        if (start < 0 || !source.regionMatches(start, token.toString(), 0, token.length()))
+        if (start < 0 || !source.regionMatches(start, token.toString(), 0, token.length())) {
             throw new IllegalArgumentException("Cannot isolate identifier " + token + " in " + unit.getSourceFile());
+        }
         edits.put(start, new Edit(end, replacement));
     }
 
     @Override
     public Void visitAnnotation(AnnotationTree node, Void unused) {
-        new MixinTargets(javac, names, this::signature).visit(getCurrentPath(), node, (literal, text) -> {
-            var positions = trees.getSourcePositions();
-            int start = (int) positions.getStartPosition(unit, literal);
-            int end = (int) positions.getEndPosition(unit, literal);
-            if (start >= 0 && end > start && source.substring(start, end).equals("\"" + literal.getValue() + "\""))
-                edits.put(start + 1, new Edit(end - 1, text));
-        });
+        mixinTargets.visit(getCurrentPath(), node, this::replaceLiteral);
         return super.visitAnnotation(node, unused);
+    }
+
+    private void replaceLiteral(LiteralTree literal, String text) {
+        SourcePositions positions = trees.getSourcePositions();
+        int start = (int) positions.getStartPosition(unit, literal);
+        int end = (int) positions.getEndPosition(unit, literal);
+        if (start >= 0 && end > start && source.substring(start, end).equals("\"" + literal.getValue() + "\"")) {
+            edits.put(start + 1, new Edit(end - 1, text));
+        }
     }
 
     @Override
     public Void visitImport(ImportTree node, Void unused) {
-        if (!node.isStatic() || !(node.getQualifiedIdentifier() instanceof MemberSelectTree select))
-            return super.visitImport(node, unused);
-        var path = new TreePath(getCurrentPath(), select);
-        var symbol = trees.getElement(new TreePath(path, select.getExpression()));
-        if (symbol instanceof TypeElement owner && !select.getIdentifier().contentEquals("*")) {
-            // A static import can cover several overloads, not just the one used at a call site.
-            var names = new HashSet<String>();
-            for (var element : javac.getElements().getAllMembers(owner)) {
-                if (element.getModifiers().contains(Modifier.STATIC)
-                        && element.getSimpleName().contentEquals(select.getIdentifier())) {
-                    var mapped = member(element);
-                    if (mapped != null) names.add(mapped);
-                }
+        if (node.isStatic() && node.getQualifiedIdentifier() instanceof MemberSelectTree select
+                && !select.getIdentifier().contentEquals("*")) {
+            TreePath path = new TreePath(getCurrentPath(), select);
+            Element symbol = trees.getElement(new TreePath(path, select.getExpression()));
+            if (symbol instanceof TypeElement owner) {
+                replaceStaticImport(owner, select);
             }
-            if (names.size() > 1) throw new IllegalArgumentException(
-                    "Ambiguous renamed static import; qualify uses explicitly: " + select);
-            if (!names.isEmpty()) replace(select, select.getIdentifier(), names.iterator().next());
         }
         return super.visitImport(node, unused);
+    }
+
+    private void replaceStaticImport(TypeElement owner, MemberSelectTree select) {
+        Set<String> replacements = new HashSet<>();
+        for (Element element : javac.getElements().getAllMembers(owner)) {
+            if (!element.getModifiers().contains(Modifier.STATIC)
+                    || !element.getSimpleName().contentEquals(select.getIdentifier())) {
+                continue;
+            }
+            String mapped = member(element);
+            if (mapped != null) {
+                replacements.add(mapped);
+            }
+        }
+        if (replacements.size() > 1) {
+            throw new IllegalArgumentException("Ambiguous renamed static import; qualify uses explicitly: " + select);
+        }
+        if (!replacements.isEmpty()) {
+            replace(select, select.getIdentifier(), replacements.iterator().next());
+        }
     }
 
     @Override

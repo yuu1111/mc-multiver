@@ -1,4 +1,12 @@
-plugins { `java-gradle-plugin` }
+plugins {
+    `java-gradle-plugin`
+    checkstyle
+}
+
+checkstyle {
+    toolVersion = "10.26.1"
+    sourceSets = listOf(project.sourceSets.main.get())
+}
 
 group = "io.github.yuu1111.mcmultiver"
 version = "0.1.0"

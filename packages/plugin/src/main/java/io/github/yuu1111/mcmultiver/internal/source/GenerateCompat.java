@@ -2,6 +2,7 @@ package io.github.yuu1111.mcmultiver.internal.source;
 
 import io.github.yuu1111.mcmultiver.internal.model.JavaTypes;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,21 +21,21 @@ import org.gradle.api.tasks.TaskAction;
 @CacheableTask
 public abstract class GenerateCompat extends DefaultTask {
     public static void write(Path root, Map<String, String> bindings) throws IOException {
-        for (var entry : bindings.entrySet()) {
+        for (Map.Entry<String, String> entry : bindings.entrySet()) {
             String api = JavaTypes.qualifiedName(entry.getKey());
-            String impl = JavaTypes.qualifiedName(entry.getValue());
+            String implementation = JavaTypes.qualifiedName(entry.getValue());
             int split = api.lastIndexOf('.');
-            String pkg = api.substring(0, split);
+            String packageName = api.substring(0, split);
             String name = api.substring(split + 1) + "Binding";
-            Path directory = Files.createDirectories(root.resolve(pkg.replace('.', '/')));
+            Path directory = Files.createDirectories(root.resolve(packageName.replace('.', '/')));
             Files.writeString(directory.resolve(name + ".java"), """
                     package %s;
-                    
+
                     public final class %s {
                         private %s() {}
                         public static %s create() { return new %s(); }
                     }
-                    """.formatted(pkg, name, name, api, impl));
+                    """.formatted(packageName, name, name, api, implementation));
         }
     }
 
@@ -49,7 +50,7 @@ public abstract class GenerateCompat extends DefaultTask {
 
     @TaskAction
     public void generate() throws IOException {
-        var root = getOutput().get().getAsFile();
+        File root = getOutput().get().getAsFile();
         getFiles().delete(spec -> spec.delete(root));
         write(root.toPath(), getBindings().get());
     }
