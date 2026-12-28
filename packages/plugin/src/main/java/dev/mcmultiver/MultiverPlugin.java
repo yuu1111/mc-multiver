@@ -52,6 +52,17 @@ public final class MultiverPlugin implements Plugin<Settings> {
         for (String path : nodes.owners.keySet()) settings.project(path);
         var latest = nodes.targets.values().stream().max(java.util.Comparator.comparing(
                 n -> Renames.Version.parse(n.minecraft()))).orElseThrow();
+        settings.getGradle().projectsLoaded(gradle -> nodes.owners.forEach((path, target) -> {
+            var project = gradle.getRootProject().project(path);
+            var properties = project.getExtensions().getExtraProperties();
+            properties.set("nodeMinecraft", target.minecraft());
+            properties.set("nodeDependency", target.dependency());
+            project.getPluginManager().withPlugin("java", ignored -> {
+                var java = project.getExtensions().getByType(JavaPluginExtension.class);
+                java.getToolchain().getLanguageVersion().set(JavaLanguageVersion.of(target.javaVersion()));
+                VerifyArtifacts.register(project, target, nodes, java.getSourceSets().getByName("main"), "jar");
+            });
+        }));
         settings.getGradle().beforeProject(project -> {
             if (project.getPath().equals(":")) {
                 VerifyArtifacts.registerAll(project, nodes);
@@ -66,16 +77,6 @@ public final class MultiverPlugin implements Plugin<Settings> {
                 }));
                 project.getTasks().register("activeNode", task -> task.doLast(t ->
                         t.getLogger().lifecycle("Active node: {}", selected)));
-            } else if (nodes.owners.containsKey(project.getPath())) {
-                var target = nodes.owners.get(project.getPath());
-                var properties = project.getExtensions().getExtraProperties();
-                properties.set("nodeMinecraft", target.minecraft());
-                properties.set("nodeDependency", target.dependency());
-                project.getPluginManager().withPlugin("java", ignored -> {
-                    var java = project.getExtensions().getByType(JavaPluginExtension.class);
-                    java.getToolchain().getLanguageVersion().set(JavaLanguageVersion.of(target.javaVersion()));
-                    VerifyArtifacts.register(project, target, nodes, java.getSourceSets().getByName("main"), "jar");
-                });
             } else if (project.getDepth() == 1) {
                 var target = nodes.targets.get(project.getName());
                 if (target != null && nodes.owners.containsValue(target)) {
