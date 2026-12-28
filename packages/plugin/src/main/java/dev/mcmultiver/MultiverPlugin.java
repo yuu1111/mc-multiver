@@ -210,7 +210,6 @@ public final class MultiverPlugin implements Plugin<Settings> {
                 project.getPluginManager().apply("idea");
                 var module = project.getExtensions().getByType(IdeaModel.class).getModule();
                 module.setSourceDirs(project.files(main.getJava().getSrcDirs(), sources.getSrcDirs()).getFiles());
-                // Ordinary scope dependencies follow Minecraft and would hide merged owners.
                 var libraries = new LinkedHashMap<String, Iterable<File>>();
                 if (module.getSingleEntryLibraries() != null) libraries.putAll(module.getSingleEntryLibraries());
                 libraries.put("PROVIDED", headers.plus(project.files(libraries.getOrDefault("PROVIDED", List.of()))));

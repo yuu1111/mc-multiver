@@ -34,7 +34,6 @@ final class FabricAdapter {
     }
 
     static void access(Project project, File source, List<String> rows, boolean official) {
-        // Loom reads the widener during project evaluation, before any task can produce it.
         var file = project.getLayout().getProjectDirectory().file("loom-input/mod.accesswidener");
         try {
             var path = file.getAsFile().toPath();

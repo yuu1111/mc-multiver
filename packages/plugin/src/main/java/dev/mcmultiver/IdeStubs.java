@@ -95,7 +95,6 @@ public abstract class IdeStubs extends DefaultTask {
     }
 
     private static void merge(ClassNode stub, ClassNode old) {
-        // Java cannot overload by return type alone. Prefer the declaration used to author the source.
         var methods = new HashSet<String>();
         for (var method : stub.methods) methods.add(signature(method));
         for (var method : old.methods) {

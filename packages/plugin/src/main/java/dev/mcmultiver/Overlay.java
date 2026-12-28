@@ -18,7 +18,6 @@ final class Overlay {
     void apply(SourceDirectorySet sources, String kind) {
         List<File> roots = layers.stream().map(layer -> new File(layer, kind)).toList();
         sources.setSrcDirs(roots);
-        // Excluding directories would also hide unrelated files from lower layers.
         sources.exclude(entry -> {
             if (entry.isDirectory()) return false;
             for (File root : roots) {
