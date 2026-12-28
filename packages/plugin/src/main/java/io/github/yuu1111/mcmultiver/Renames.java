@@ -2,6 +2,7 @@ package io.github.yuu1111.mcmultiver;
 
 import groovy.lang.Closure;
 import io.github.yuu1111.mcmultiver.internal.mapping.RenameMap;
+import io.github.yuu1111.mcmultiver.internal.model.JavaTypes;
 import org.gradle.api.Action;
 
 import javax.lang.model.SourceVersion;
@@ -133,7 +134,7 @@ public final class Renames {
         }
 
         private static void requireQualifiedType(String type) {
-            if (!SourceVersion.isName(type) || !type.contains(".")) {
+            if (!JavaTypes.isQualifiedName(type)) {
                 throw new IllegalArgumentException(type);
             }
         }

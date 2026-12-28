@@ -39,7 +39,7 @@ public final class Nodes {
     }
 
     public void node(String minecraft, Loader loader) {
-        register(profile(minecraft, loader));
+        register(NodeTarget.forVersion(minecraft, loader));
     }
 
     public void node(String minecraft, Loader loader, String dependency, String... projects) {
@@ -48,23 +48,11 @@ public final class Nodes {
         }
         validateProjects(projects);
 
-        NodeTarget profile = profile(minecraft, loader);
-        NodeTarget target = new NodeTarget(minecraft, loader, profile.javaVersion(), dependency, profile.dataType());
+        NodeTarget target = NodeTarget.forVersion(minecraft, loader).withDependency(dependency);
         register(target);
         for (String path : projects) {
             owners.put(path, target);
         }
-    }
-
-    private static NodeTarget profile(String minecraft, Loader loader) {
-        boolean fabric = loader == Loader.FABRIC;
-        return switch (minecraft) {
-            case "1.21.1" -> new NodeTarget(minecraft, loader, 21,
-                    fabric ? "0.116.19+1.21.1" : "21.1.269", "data");
-            case "26.4.1" -> new NodeTarget(minecraft, loader, 25,
-                    fabric ? "0.170.1+26.4.1" : "26.4.1.7-beta", "clientData");
-            default -> throw new GradleException("No toolchain profile for " + minecraft + " / " + loader);
-        };
     }
 
     private void validateProjects(String[] projects) {

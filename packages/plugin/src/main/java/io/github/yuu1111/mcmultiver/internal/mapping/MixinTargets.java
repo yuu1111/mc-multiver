@@ -1,16 +1,29 @@
 package io.github.yuu1111.mcmultiver.internal.mapping;
 
-import com.sun.source.tree.*;
+import com.sun.source.tree.AnnotationTree;
+import com.sun.source.tree.AssignmentTree;
+import com.sun.source.tree.ClassTree;
+import com.sun.source.tree.ExpressionTree;
+import com.sun.source.tree.LiteralTree;
+import com.sun.source.tree.NewArrayTree;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.TreePath;
 import com.sun.source.util.Trees;
 
-import java.util.*;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import javax.lang.model.element.*;
+import javax.lang.model.element.AnnotationMirror;
+import javax.lang.model.element.AnnotationValue;
+import javax.lang.model.element.Element;
+import javax.lang.model.element.ExecutableElement;
+import javax.lang.model.element.Name;
+import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.util.ElementFilter;
@@ -20,8 +33,7 @@ final class MixinTargets {
     private static final String INJECTION = "org.spongepowered.asm.mixin.injection.";
     private static final Set<String> INJECTORS = Set.of("Inject", "Redirect", "ModifyArg",
             "ModifyArgs", "ModifyVariable", "ModifyConstant");
-    private static final Pattern SELECTOR = Pattern.compile(
-            "(?:L([a-zA-Z0-9_$/]+);)?([a-zA-Z_$][a-zA-Z0-9_$]*|<init>)([(][^)]*[)].+|:.+)?");
+
     private final Trees trees;
     private final JavacTask task;
     private final RenameMap names;
@@ -44,23 +56,11 @@ final class MixinTargets {
             return;
         }
 
-        Set<String> owners = owners(path);
+        Set<String> owners = attribute.equals("method") ? mixinOwners(path) : Set.of();
         for (ExpressionTree argument : annotation.getArguments()) {
-            if (!(argument instanceof AssignmentTree assignment)
-                    || !assignment.getVariable().toString().equals(attribute)) {
-                continue;
-            }
-            ExpressionTree value = assignment.getExpression();
-            List<? extends ExpressionTree> items = value instanceof NewArrayTree array
-                    ? array.getInitializers() : List.of(value);
-            for (ExpressionTree item : items) {
-                if (!(item instanceof LiteralTree literal) || !(literal.getValue() instanceof String text)) {
-                    continue;
-                }
-                String mapped = mapLiteral(attribute, text, owners);
-                if (!mapped.equals(text)) {
-                    edit.accept(literal, mapped);
-                }
+            if (argument instanceof AssignmentTree assignment
+                    && assignment.getVariable().toString().equals(attribute)) {
+                rewriteValues(assignment.getExpression(), attribute, owners, edit);
             }
         }
     }
@@ -78,18 +78,46 @@ final class MixinTargets {
         return null;
     }
 
+    private void rewriteValues(ExpressionTree value, String attribute, Set<String> owners,
+                               BiConsumer<LiteralTree, String> edit) {
+        List<? extends ExpressionTree> items = value instanceof NewArrayTree array
+                ? array.getInitializers() : List.of(value);
+        for (ExpressionTree item : items) {
+            if (!(item instanceof LiteralTree literal) || !(literal.getValue() instanceof String text)) {
+                continue;
+            }
+            String mapped = mapLiteral(attribute, text, owners);
+            if (!mapped.equals(text)) {
+                edit.accept(literal, mapped);
+            }
+        }
+    }
+
     private String mapLiteral(String attribute, String text, Set<String> owners) {
         if (attribute.equals("targets")) {
             return text.contains(".") ? names.type(text).replace('/', '.') : names.type(text);
         }
-        boolean at = attribute.equals("target");
-        if (at && text.startsWith("L") && text.endsWith(";") && text.indexOf(';') == text.length() - 1) {
+        if (attribute.equals("target") && isClassDescriptor(text)) {
             return names.descriptor(text);
         }
-        return selector(text, owners, at);
+
+        Selector selector = Selector.parse(text);
+        if (selector == null) {
+            return text;
+        }
+        Set<String> candidates = selector.owner() == null ? owners : Set.of(selector.owner());
+        if (candidates.isEmpty()) {
+            return text;
+        }
+        String member = resolveMember(selector, candidates, text);
+        return selector.render(names, member);
     }
 
-    private Set<String> owners(TreePath path) {
+    private static boolean isClassDescriptor(String text) {
+        return text.startsWith("L") && text.endsWith(";") && text.indexOf(';') == text.length() - 1;
+    }
+
+    private Set<String> mixinOwners(TreePath path) {
         while (path != null && !(path.getLeaf() instanceof ClassTree)) {
             path = path.getParentPath();
         }
@@ -120,36 +148,18 @@ final class MixinTargets {
         }
     }
 
-    private String selector(String text, Set<String> mixinOwners, boolean requireOwner) {
-        Matcher matcher = SELECTOR.matcher(text);
-        if (!matcher.matches()) {
-            return text;
-        }
-        String explicitOwner = matcher.group(1);
-        if (explicitOwner == null && (requireOwner || mixinOwners.isEmpty())) {
-            return text;
-        }
-        Set<String> owners = explicitOwner == null ? mixinOwners : Set.of(explicitOwner);
-        String member = matcher.group(2);
-        String suffix = matcher.group(3);
-        boolean field = suffix != null && suffix.startsWith(":");
-        String descriptor = field ? suffix.substring(1) : suffix;
-
+    private String resolveMember(Selector selector, Set<String> owners, String text) {
         Set<String> targets = new HashSet<>();
         for (String owner : owners) {
-            String mapped = descriptor == null ? bareMethod(owner, member) : names.member(owner, member, descriptor);
+            String mapped = selector.descriptor() == null
+                    ? bareMethod(owner, selector.member())
+                    : names.member(owner, selector.member(), selector.descriptor());
             targets.add(mapped);
         }
         if (targets.size() != 1) {
             throw new IllegalArgumentException("Conflicting Mixin targets: " + text);
         }
-
-        String prefix = explicitOwner == null ? "" : "L" + names.type(explicitOwner) + ";";
-        String result = prefix + targets.iterator().next();
-        if (descriptor == null) {
-            return result;
-        }
-        return result + (field ? ":" : "") + names.descriptor(descriptor);
+        return targets.iterator().next();
     }
 
     private String bareMethod(String owner, String method) {
@@ -168,5 +178,31 @@ final class MixinTargets {
             throw new IllegalArgumentException("Specify Mixin descriptor: " + owner + "." + method);
         }
         return targets.isEmpty() ? method : targets.iterator().next();
+    }
+
+    private record Selector(String owner, String member, String descriptor, boolean field) {
+        private static final Pattern PATTERN = Pattern.compile(
+                "(?:L(?<owner>[a-zA-Z0-9_$/]+);)?"
+                + "(?<member>[a-zA-Z_$][a-zA-Z0-9_$]*|<init>)"
+                + "(?<suffix>[(][^)]*[)].+|:.+)?");
+
+        static Selector parse(String text) {
+            Matcher matcher = PATTERN.matcher(text);
+            if (!matcher.matches()) {
+                return null;
+            }
+            String suffix = matcher.group("suffix");
+            boolean field = suffix != null && suffix.startsWith(":");
+            String descriptor = field ? suffix.substring(1) : suffix;
+            return new Selector(matcher.group("owner"), matcher.group("member"), descriptor, field);
+        }
+
+        String render(RenameMap names, String mappedMember) {
+            String prefix = owner == null ? "" : "L" + names.type(owner) + ";";
+            if (descriptor == null) {
+                return prefix + mappedMember;
+            }
+            return prefix + mappedMember + (field ? ":" : "") + names.descriptor(descriptor);
+        }
     }
 }

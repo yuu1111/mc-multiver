@@ -8,80 +8,87 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class RenameMap {
-    private static final Pattern OBJECT = Pattern.compile("L([^;]+);");
-    private final List<Map<Key, String>> layers;
+    private static final Pattern OBJECT_TYPE = Pattern.compile("L([^;]+);");
+    private final List<Layer> layers;
 
-    public record Key(String kind, String owner, String name, String descriptor) {
-    }
+    public record Key(String kind, String owner, String name, String descriptor) {}
 
     public RenameMap(List<String> rows) {
-        layers = layers(rows);
+        layers = layers(rows).stream().map(Layer::new).toList();
     }
 
     public static List<Map<Key, String>> layers(List<String> rows) {
         Map<String, Map<Key, String>> byVersion = new LinkedHashMap<>();
         for (String row : rows) {
-            String[] columns = row.split("	");
+            String[] columns = row.split("\t");
             String version = columns[0];
             Key key = new Key(columns[1], columns[2], columns[3], columns[4]);
-            byVersion.computeIfAbsent(version, ignored -> new HashMap<>()).put(key, columns[5]);
+            String previousName = columns[5];
+            byVersion.computeIfAbsent(version, ignored -> new HashMap<>()).put(key, previousName);
         }
         return List.copyOf(byVersion.values());
     }
 
     public String type(String internalName) {
-        for (Map<Key, String> layer : layers) {
-            internalName = type(layer, internalName);
+        for (Layer layer : layers) {
+            internalName = layer.type(internalName);
         }
         return internalName;
     }
 
-    private static String type(Map<Key, String> layer, String internalName) {
-        String binaryName = internalName.replace('/', '.');
-        Key key = new Key("type", binaryName, "-", "-");
-        return layer.getOrDefault(key, binaryName).replace('.', '/');
-    }
-
     public String descriptor(String descriptor) {
-        for (Map<Key, String> layer : layers) {
-            descriptor = descriptor(layer, descriptor);
+        for (Layer layer : layers) {
+            descriptor = layer.descriptor(descriptor);
         }
         return descriptor;
     }
 
-    private static String descriptor(Map<Key, String> layer, String descriptor) {
-        return OBJECT.matcher(descriptor).replaceAll(match ->
-                Matcher.quoteReplacement("L" + type(layer, match.group(1)) + ";"));
-    }
-
     public String member(String owner, String name, String descriptor) {
-        for (Map<Key, String> layer : layers) {
-            if (descriptor == null) {
-                name = fieldWithoutDescriptor(layer, owner, name);
-            } else {
-                String kind = descriptor.startsWith("(") ? "method" : "field";
-                Key key = new Key(kind, owner.replace('/', '.'), name, descriptor);
-                name = layer.getOrDefault(key, name);
-                descriptor = descriptor(layer, descriptor);
+        for (Layer layer : layers) {
+            name = layer.member(owner, name, descriptor);
+            owner = layer.type(owner);
+            if (descriptor != null) {
+                descriptor = layer.descriptor(descriptor);
             }
-            owner = type(layer, owner);
         }
         return name;
     }
 
-    private static String fieldWithoutDescriptor(Map<Key, String> layer, String owner, String name) {
-        String binaryName = owner.replace('/', '.');
-        String match = null;
-        for (Map.Entry<Key, String> entry : layer.entrySet()) {
-            Key key = entry.getKey();
-            if (!key.kind().equals("field") || !key.owner().equals(binaryName) || !key.name().equals(name)) {
-                continue;
-            }
-            if (match != null) {
-                throw new IllegalArgumentException("Ambiguous field: " + owner + "." + name);
-            }
-            match = entry.getValue();
+    private record Layer(Map<Key, String> entries) {
+        String type(String internalName) {
+            String binaryName = internalName.replace('/', '.');
+            Key key = new Key("type", binaryName, "-", "-");
+            return entries.getOrDefault(key, binaryName).replace('.', '/');
         }
-        return match == null ? name : match;
+
+        String descriptor(String descriptor) {
+            return OBJECT_TYPE.matcher(descriptor).replaceAll(match ->
+                    Matcher.quoteReplacement("L" + type(match.group(1)) + ";"));
+        }
+
+        String member(String owner, String name, String descriptor) {
+            if (descriptor == null) {
+                return fieldWithoutDescriptor(owner, name);
+            }
+            String kind = descriptor.startsWith("(") ? "method" : "field";
+            Key key = new Key(kind, owner.replace('/', '.'), name, descriptor);
+            return entries.getOrDefault(key, name);
+        }
+
+        private String fieldWithoutDescriptor(String owner, String name) {
+            String binaryName = owner.replace('/', '.');
+            String match = null;
+            for (Map.Entry<Key, String> entry : entries.entrySet()) {
+                Key key = entry.getKey();
+                if (!key.kind().equals("field") || !key.owner().equals(binaryName) || !key.name().equals(name)) {
+                    continue;
+                }
+                if (match != null) {
+                    throw new IllegalArgumentException("Ambiguous field: " + owner + "." + name);
+                }
+                match = entry.getValue();
+            }
+            return match == null ? name : match;
+        }
     }
 }

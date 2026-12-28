@@ -20,25 +20,6 @@ import org.gradle.api.tasks.TaskAction;
 
 @CacheableTask
 public abstract class GenerateCompat extends DefaultTask {
-    public static void write(Path root, Map<String, String> bindings) throws IOException {
-        for (Map.Entry<String, String> entry : bindings.entrySet()) {
-            String api = JavaTypes.qualifiedName(entry.getKey());
-            String implementation = JavaTypes.qualifiedName(entry.getValue());
-            int split = api.lastIndexOf('.');
-            String packageName = api.substring(0, split);
-            String name = api.substring(split + 1) + "Binding";
-            Path directory = Files.createDirectories(root.resolve(packageName.replace('.', '/')));
-            Files.writeString(directory.resolve(name + ".java"), """
-                    package %s;
-
-                    public final class %s {
-                        private %s() {}
-                        public static %s create() { return new %s(); }
-                    }
-                    """.formatted(packageName, name, name, api, implementation));
-        }
-    }
-
     @Input
     public abstract MapProperty<String, String> getBindings();
 
@@ -53,5 +34,32 @@ public abstract class GenerateCompat extends DefaultTask {
         File root = getOutput().get().getAsFile();
         getFiles().delete(spec -> spec.delete(root));
         write(root.toPath(), getBindings().get());
+    }
+
+    public static void write(Path root, Map<String, String> bindings) throws IOException {
+        for (Map.Entry<String, String> binding : bindings.entrySet()) {
+            String api = JavaTypes.qualifiedName(binding.getKey());
+            String implementation = JavaTypes.qualifiedName(binding.getValue());
+            writeBinding(root, api, implementation);
+        }
+    }
+
+    private static void writeBinding(Path root, String api, String implementation) throws IOException {
+        int separator = api.lastIndexOf('.');
+        String packageName = api.substring(0, separator);
+        String className = api.substring(separator + 1) + "Binding";
+        Path directory = root.resolve(packageName.replace('.', '/'));
+
+        String source = """
+                package %s;
+
+                public final class %s {
+                    private %s() {}
+                    public static %s create() { return new %s(); }
+                }
+                """.formatted(packageName, className, className, api, implementation);
+
+        Files.createDirectories(directory);
+        Files.writeString(directory.resolve(className + ".java"), source);
     }
 }

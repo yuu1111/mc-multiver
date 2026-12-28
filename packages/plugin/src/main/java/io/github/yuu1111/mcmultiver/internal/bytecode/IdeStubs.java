@@ -32,17 +32,11 @@ import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.OutputDirectory;
 import org.gradle.api.tasks.TaskAction;
 import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.InnerClassNode;
-import org.objectweb.asm.tree.MethodNode;
 
 @CacheableTask
 public abstract class IdeStubs extends DefaultTask {
-    static final String MARKER = "Lio/github/yuu1111/mcmultiver/IdeStub;";
-
     @Classpath
     public abstract ConfigurableFileCollection getLatest();
 
@@ -71,35 +65,41 @@ public abstract class IdeStubs extends DefaultTask {
         Files.createDirectories(output);
         try (URLClassLoader latestClasses = classLoader(latest);
              URLClassLoader targetClasses = classLoader(target)) {
-            Deque<String> pending = new ArrayDeque<>(requests.keySet());
-            Set<String> visited = new HashSet<>();
-            while (!pending.isEmpty()) {
-                String name = pending.removeFirst();
-                if (!visited.add(name) || name.startsWith("java/")) {
-                    continue;
-                }
-
-                ClassNode targetClass = readClass(targetClasses, name);
-                List<Key> requested = requests.get(name);
-                if (targetClass != null && requested == null) {
-                    continue;
-                }
-
-                ClassNode stub = readClass(latestClasses, name);
-                if (stub == null) {
-                    continue;
-                }
-                if (requested != null && !addsRequestedMember(stub, targetClass, requested)) {
-                    continue;
-                }
-
-                enqueueRelatedClasses(pending, name, stub);
-                if (targetClass != null) {
-                    mergeTargetMembers(stub, targetClass);
-                }
-                writeStub(output, name, stub);
-            }
+            generateStubs(output, requests, latestClasses, targetClasses);
         }
+    }
+
+    private static void generateStubs(Path output, Map<String, List<Key>> requests,
+                                      ClassLoader latestClasses, ClassLoader targetClasses) throws IOException {
+        Deque<String> pending = new ArrayDeque<>(requests.keySet());
+        Set<String> visited = new HashSet<>();
+        while (!pending.isEmpty()) {
+            String name = pending.removeFirst();
+            if (!visited.add(name) || name.startsWith("java/")) {
+                continue;
+            }
+
+            ClassNode target = readClass(targetClasses, name);
+            ClassNode stub = selectStub(latestClasses, name, target, requests.get(name));
+            if (stub == null) {
+                continue;
+            }
+
+            enqueueRelatedClasses(pending, name, stub);
+            writeStub(output, name, stub, target);
+        }
+    }
+
+    private static ClassNode selectStub(ClassLoader latestClasses, String name, ClassNode target,
+                                        List<Key> requested) throws IOException {
+        if (target != null && requested == null) {
+            return null;
+        }
+        ClassNode latest = readClass(latestClasses, name);
+        if (latest == null || requested == null) {
+            return latest;
+        }
+        return StubBytecode.addsRequestedMember(latest, target, requested) ? latest : null;
     }
 
     private static Map<String, List<Key>> groupByOwner(List<String> rows) {
@@ -121,7 +121,7 @@ public abstract class IdeStubs extends DefaultTask {
         return new URLClassLoader(urls.toArray(URL[]::new), null);
     }
 
-    private static ClassNode readClass(URLClassLoader loader, String name) throws IOException {
+    private static ClassNode readClass(ClassLoader loader, String name) throws IOException {
         try (InputStream input = loader.getResourceAsStream(name + ".class")) {
             if (input == null) {
                 return null;
@@ -130,21 +130,6 @@ public abstract class IdeStubs extends DefaultTask {
             new ClassReader(input).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_FRAMES);
             return node;
         }
-    }
-
-    private static boolean addsRequestedMember(ClassNode latest, ClassNode target, List<Key> requested) {
-        return requested.stream().anyMatch(key -> declares(latest, key) && (target == null || !declares(target, key)));
-    }
-
-    private static boolean declares(ClassNode node, Key key) {
-        return switch (key.kind()) {
-            case "type" -> true;
-            case "field" -> node.fields.stream().anyMatch(f ->
-                    f.name.equals(key.name()) && f.desc.equals(key.descriptor()));
-            case "method" -> node.methods.stream().anyMatch(m ->
-                    m.name.equals(key.name()) && m.desc.equals(key.descriptor()));
-            default -> throw new IllegalArgumentException(key.kind());
-        };
     }
 
     private static void enqueueRelatedClasses(Deque<String> pending, String name, ClassNode stub) {
@@ -159,63 +144,13 @@ public abstract class IdeStubs extends DefaultTask {
         }
     }
 
-    private static void mergeTargetMembers(ClassNode stub, ClassNode target) {
-        Set<String> signatures = new HashSet<>();
-        for (MethodNode method : stub.methods) {
-            signatures.add(javaSignature(method));
-        }
-        for (MethodNode method : target.methods) {
-            if (isSourceVisible(method.access) && signatures.add(javaSignature(method))) {
-                stub.methods.add(method);
-            }
-        }
-
-        Set<String> fieldNames = new HashSet<>();
-        for (FieldNode field : stub.fields) {
-            fieldNames.add(field.name);
-        }
-        for (FieldNode field : target.fields) {
-            if (isSourceVisible(field.access) && fieldNames.add(field.name)) {
-                stub.fields.add(field);
-            }
-        }
-    }
-
-    private static boolean isSourceVisible(int access) {
-        return (access & (Opcodes.ACC_PRIVATE | Opcodes.ACC_SYNTHETIC)) == 0;
-    }
-
-    private static String javaSignature(MethodNode method) {
-        return method.name + method.desc.substring(0, method.desc.indexOf(')') + 1);
-    }
-
-    private static void writeStub(Path output, String name, ClassNode stub) throws IOException {
+    private static void writeStub(Path output, String name, ClassNode stub, ClassNode target)
+            throws IOException {
         Path file = output.resolve(name + ".class").normalize();
         if (!file.startsWith(output)) {
             throw new IOException("Invalid stub path: " + name);
         }
         Files.createDirectories(file.getParent());
-        Files.write(file, header(stub));
-    }
-
-    private static byte[] header(ClassNode stub) {
-        stub.version = Opcodes.V21;
-        stub.visitAnnotation(MARKER, false).visitEnd();
-        stub.sourceFile = null;
-        stub.sourceDebug = null;
-        stub.methods.removeIf(method -> method.name.equals("<clinit>"));
-        for (MethodNode method : stub.methods) {
-            if ((method.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
-                continue;
-            }
-            method.visitCode();
-            method.visitInsn(Opcodes.ACONST_NULL);
-            method.visitInsn(Opcodes.ATHROW);
-            method.visitMaxs(0, 0);
-            method.visitEnd();
-        }
-        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-        stub.accept(writer);
-        return writer.toByteArray();
+        Files.write(file, StubBytecode.generate(stub, target));
     }
 }

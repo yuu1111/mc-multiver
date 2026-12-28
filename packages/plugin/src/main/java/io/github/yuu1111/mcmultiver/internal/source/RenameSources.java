@@ -16,7 +16,13 @@ import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.FileSystemOperations;
 import org.gradle.api.provider.ListProperty;
-import org.gradle.api.tasks.*;
+import org.gradle.api.tasks.Classpath;
+import org.gradle.api.tasks.Input;
+import org.gradle.api.tasks.InputFiles;
+import org.gradle.api.tasks.OutputDirectory;
+import org.gradle.api.tasks.PathSensitive;
+import org.gradle.api.tasks.PathSensitivity;
+import org.gradle.api.tasks.TaskAction;
 import org.gradle.work.DisableCachingByDefault;
 
 @DisableCachingByDefault(because = "Symbol resolution uses the daemon JDK")
@@ -48,22 +54,35 @@ public abstract class RenameSources extends DefaultTask {
             throw new IllegalStateException("Use JDK 25 for the Gradle daemon to resolve Minecraft 26 symbols");
         }
         Path output = getOutput().get().getAsFile().toPath();
-        Map<Path, Path> paths = new LinkedHashMap<>();
-        getSources().getAsFileTree().visit(entry -> {
-            if (!entry.isDirectory()) {
-                paths.put(entry.getFile().toPath(), output.resolve(entry.getPath()));
-            }
-        });
+        Map<Path, Path> destinations = collectDestinations(output);
+
         getFiles().delete(spec -> spec.delete(output));
         Files.createDirectories(output);
-        if (paths.isEmpty()) {
+        if (destinations.isEmpty()) {
             return;
         }
-        List<File> files = paths.keySet().stream().map(Path::toFile).toList();
-        Map<Path, String> results = SymbolRewriter.rewrite(files, getReferenceClasspath().getFiles(), getRows().get());
-        for (Map.Entry<Path, Path> entry : paths.entrySet()) {
-            Files.createDirectories(entry.getValue().getParent());
-            Files.writeString(entry.getValue(), results.get(entry.getKey()));
+
+        List<File> sources = destinations.keySet().stream().map(Path::toFile).toList();
+        Map<Path, String> rewritten = SymbolRewriter.rewrite(
+                sources, getReferenceClasspath().getFiles(), getRows().get());
+        writeSources(destinations, rewritten);
+    }
+
+    private Map<Path, Path> collectDestinations(Path output) {
+        Map<Path, Path> destinations = new LinkedHashMap<>();
+        getSources().getAsFileTree().visit(entry -> {
+            if (!entry.isDirectory()) {
+                destinations.put(entry.getFile().toPath(), output.resolve(entry.getPath()));
+            }
+        });
+        return destinations;
+    }
+
+    private static void writeSources(Map<Path, Path> destinations, Map<Path, String> rewritten) throws IOException {
+        for (Map.Entry<Path, Path> entry : destinations.entrySet()) {
+            Path destination = entry.getValue();
+            Files.createDirectories(destination.getParent());
+            Files.writeString(destination, rewritten.get(entry.getKey()));
         }
     }
 }
