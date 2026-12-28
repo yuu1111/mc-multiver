@@ -25,7 +25,7 @@ Gradle 9.9.4 と JDK 21・25 を用意する。26 系のシンボル解析には
 Mod プロジェクトには [サンプル](../packages/sample/settings.gradle.kts) と同じ `settings.gradle.kts` を 1 つ置く。`includeBuild` は mc-multiver のルートへの相対パスに変更する。例えば兄弟プロジェクトからは `includeBuild("../mc-multiver")`。別の Gradle プロジェクトとして `packages/sample` を開くときは Gradle 9.9.4 を選択する。
 
 ```kotlin
-import dev.mcmultiver.Loader
+import io.github.yuu1111.mcmultiver.Loader
 
 pluginManagement {
     includeBuild("../..") { name = "mc-multiver" }
@@ -36,7 +36,7 @@ pluginManagement {
     }
 }
 
-plugins { id("dev.mcmultiver") }
+plugins { id("io.github.yuu1111.mcmultiver") }
 
 rootProject.name = "hello-multiver"
 nodes {
@@ -98,8 +98,8 @@ Fabric では `nodes.modId` を指定し、[fabric.mod.json のテンプレー�
 ```groovy
 include 'mods:legacy', 'mods:client', 'mods:server'
 nodes {
-    node("1.21.1", dev.mcmultiver.Loader.NEOFORGE, "21.1.269", ":mods:legacy")
-    node("26.4.1", dev.mcmultiver.Loader.NEOFORGE, "26.4.1.5-beta", ":mods:client", ":mods:server")
+    node("1.21.1", io.github.yuu1111.mcmultiver.Loader.NEOFORGE, "21.1.269", ":mods:legacy")
+    node("26.4.1", io.github.yuu1111.mcmultiver.Loader.NEOFORGE, "26.4.1.5-beta", ":mods:client", ":mods:server")
 }
 ```
 
@@ -109,7 +109,7 @@ nodes {
 
 `:<ID>` は各プロジェクトの `build`、`test`、`verifyArtifacts` を集約する。検査は `main` と `jar` を照合し、旧版の Fabric Loom remap プラグインを適用した場合は `remapJar` を検査する。ほかのクラスを同梱するときは `verifyArtifacts.classes.from` で検査対象に加える。追加の配布物はタスクとソースセットを作成後、該当プロジェクトのビルドに `multiverArtifacts.verify("testModJar", "testMod")`、再マップ版には `multiverArtifacts.verifyRemapped("remapTestModJar", "testMod")` を指定する。`verifyAll` で全配布物を検査する。
 
-[既存配置の結合試験](../packages/plugin/src/test/java/dev/mcmultiver/NodePipelineTest.java) は `./gradlew test` で実行し、[生成配置のサンプル](../packages/sample/settings.gradle.kts) は `./gradlew -p packages/sample verifyAll` で検証する。
+[既存配置の結合試験](../packages/plugin/src/test/java/io/github/yuu1111/mcmultiver/NodePipelineTest.java) は `./gradlew test` で実行し、[生成配置のサンプル](../packages/sample/settings.gradle.kts) は `./gradlew -p packages/sample verifyAll` で検証する。
 
 ## 新しい Minecraft 版への対応
 
@@ -223,7 +223,7 @@ renames {
 
 ### 同梱表と候補の生成
 
-[同梱 TSV](../packages/plugin/src/main/resources/dev/mcmultiver/renames.tsv) は UTF-8、タブ区切りの `since / kind / owner-or-new-type / new-name / new-descriptor / old-name-or-type`。`type` では名前・記述子の列を `-` とする。IDE 用スタブ、Mixin、AW/AT も同じ表を使う。型 2 件、メソッド 13 件、フィールド 3 件の計 18 件。1.21.11 の `ResourceKey` では同じ名前のフィールドとメソッドを種別で区別する。
+[同梱 TSV](../packages/plugin/src/main/resources/io/github/yuu1111/mcmultiver/renames.tsv) は UTF-8、タブ区切りの `since / kind / owner-or-new-type / new-name / new-descriptor / old-name-or-type`。`type` では名前・記述子の列を `-` とする。IDE 用スタブ、Mixin、AW/AT も同じ表を使う。型 2 件、メソッド 13 件、フィールド 3 件の計 18 件。1.21.11 の `ResourceKey` では同じ名前のフィールドとメソッドを種別で区別する。
 
 [NeoForge 1.21.11](https://docs.neoforged.net/primer/docs/1.21.11/)、[26.1](https://docs.neoforged.net/primer/docs/26.1/)、[26.2](https://docs.neoforged.net/primer/docs/26.2/) の移行ガイドから境界と旧名・新名を確認し、[候補一覧](../scripts/rename_hints.txt) に記入する。26.4.1 の [公式配布情報](https://piston-meta.mojang.com/v1/packages/2e78ccd27d8b41f8450ba452a9d47689ee544578/26.4.1.json) には 1.21.1 と同じ `client_mappings` がなく、ガイドの短い名前だけでは宣言型や引数変更を一意に決められない。`Screen.render` と `extractRenderState` は引数が異なるため含めない。
 
@@ -346,11 +346,11 @@ Fabric は Loom の server 設定を継承した `runData` を使う。`fabric-a
 
 各ノードのテストは Mod 直下の `src/test/java`、`src/test/resources` と `src/test/nodes/<ID>/java`、`src/test/nodes/<ID>/resources` を併用する。テストにはオーバーレイやリネームを適用しない。同名のクラスを二重定義しないこと。テストフレームワークは Mod 側で選ぶ。サンプルは JUnit でローダーと画面の実装を確認する。
 
-[配布物の検査](../packages/plugin/src/main/java/dev/mcmultiver/VerifyArtifacts.java) は配布タスクの `archiveFile` を直接読む。古い JAR の残る出力ディレクトリを走査しない。重複ファイル、クラスの不足・余分なクラス、内部名とパスの不一致、class major の違い、IDE スタブの不可視注釈、他ノードにだけ割り当てた実装とその内部クラスを拒否する。remap しないノードは本番コンパイル出力と各クラスのバイトも比較する。旧版 Fabric は remap で参照名が変わるためこのバイト比較から除く。展開した依存クラスを含む fat JAR は想定しない。埋め込み JAR 内部の再帰検査や未登録の実装の意味判定はしない。
+[配布物の検査](../packages/plugin/src/main/java/io/github/yuu1111/mcmultiver/internal/bytecode/VerifyArtifacts.java) は配布タスクの `archiveFile` を直接読む。古い JAR の残る出力ディレクトリを走査しない。重複ファイル、クラスの不足・余分なクラス、内部名とパスの不一致、class major の違い、IDE スタブの不可視注釈、他ノードにだけ割り当てた実装とその内部クラスを拒否する。remap しないノードは本番コンパイル出力と各クラスのバイトも比較する。旧版 Fabric は remap で参照名が変わるためこのバイト比較から除く。展開した依存クラスを含む fat JAR は想定しない。埋め込み JAR 内部の再帰検査や未登録の実装の意味判定はしない。
 
 ## 任意の mc-e2e 連携
 
-Mod のルートの `build.gradle.kts` に `plugins { id("dev.mcmultiver.e2e") }` を記す。本体はこのプラグインや実機環境に依存しない。`mcE2e` は `verifyAll` から独立しており、明示的に呼ぶたびにゲームを起動する。次は隣に [mc-e2e](https://github.com/yuu1111/mc-e2e/tree/2d55426e09f85bce71ff5272489fa3374d590c22) を配置した例。JDK 25 を PATH と JAVA_HOME に設定する。
+Mod のルートの `build.gradle.kts` に `plugins { id("io.github.yuu1111.mcmultiver.e2e") }` を記す。本体はこのプラグインや実機環境に依存しない。`mcE2e` は `verifyAll` から独立しており、明示的に呼ぶたびにゲームを起動する。次は隣に [mc-e2e](https://github.com/yuu1111/mc-e2e/tree/2d55426e09f85bce71ff5272489fa3374d590c22) を配置した例。JDK 25 を PATH と JAVA_HOME に設定する。
 
 ```bash
 repo="$(cd ../mc-e2e && pwd)"

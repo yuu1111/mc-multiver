@@ -1,4 +1,4 @@
-plugins { id("dev.mcmultiver.e2e") }
+plugins { id("io.github.yuu1111.mcmultiver.e2e") }
 
 subprojects {
     pluginManager.withPlugin("java") {

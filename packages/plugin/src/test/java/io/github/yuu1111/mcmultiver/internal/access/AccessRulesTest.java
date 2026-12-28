@@ -1,0 +1,118 @@
+package io.github.yuu1111.mcmultiver.internal.access;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class AccessRulesTest {
+    private static final String HEADER = "accessWidener v2 named\n";
+    private static final List<String> ROWS = List.of(
+            "26.1\ttype\tapi.Modern\t-\t-\tapi.Legacy",
+            "26.1\tmethod\tapi.Modern\tget\t([Lapi/Modern;)Lapi/Modern;\tread",
+            "26.1\tfield\tapi.Modern\tid\tLapi/Modern;\tkey");
+
+    @Test
+    void officialNamespaceOnlyReplacesTheHeader() {
+        String text = "# named\n" + HEADER + "accessible class api/named\n";
+        assertEquals(text, GenerateAccess.widener(text, true, ROWS, false));
+        assertEquals(text.replace("v2 named", "v2 official"), GenerateAccess.widener(text, true, ROWS, true));
+    }
+
+    @Test
+    void sameAwFormatKeepsTransitivityAndOnlyRenamesTheMatchingOverload() {
+        assertEquals("""
+                accessWidener v2 named
+                transitive-accessible method api/Legacy read ([Lapi/Legacy;)Lapi/Legacy; # get
+                accessible method api/Legacy get (I)Lapi/Legacy;
+                mutable field api/Legacy key Lapi/Legacy;
+                """, AccessRules.convert("""
+                accessWidener v2 named
+                transitive-accessible method api/Modern get ([Lapi/Modern;)Lapi/Modern; # get
+                accessible method api/Modern get (I)Lapi/Modern;
+                mutable field api/Modern id Lapi/Modern;
+                """, true, true, ROWS));
+    }
+
+    @Test
+    void sameAtFormatKeepsWildcardsAndModifiersWhileRemappingNames() {
+        assertEquals("""
+                private+f api.Legacy *
+                protected api.Legacy *()
+                default-f api.Legacy key # id
+                public api.Legacy read([Lapi/Legacy;)Lapi/Legacy;
+                """, AccessRules.convert("""
+                private+f api.Modern *
+                protected api.Modern *()
+                default-f api.Modern id # id
+                public api.Modern get([Lapi/Modern;)Lapi/Modern;
+                """, false, false, ROWS));
+    }
+
+    @Test
+    void combinesFieldAndMethodActionsWithoutWideningProtectedMethodsToPublic() {
+        assertEquals("""
+                public-f api.Legacy
+                protected-f api.Legacy hook()V
+                public-f api.Legacy key # descriptor=Lapi/Legacy;
+                public-f api.Legacy read([Lapi/Legacy;)Lapi/Legacy;
+                """, AccessRules.convert("""
+                accessWidener v1 named
+                extendable class api/Modern
+                extendable method api/Modern hook ()V
+                mutable field api/Modern id Lapi/Modern;
+                accessible method api/Modern get ([Lapi/Modern;)Lapi/Modern;
+                accessible field api/Modern id Lapi/Modern;
+                extendable method api/Modern get ([Lapi/Modern;)Lapi/Modern;
+                """, true, false, ROWS));
+    }
+
+    @Test
+    void reverseConversionRecoversFieldTypesFromHintsAndUniqueRules() {
+        assertEquals("""
+                accessWidener v2 named
+                extendable class api/Legacy
+                accessible field api/Legacy key Lapi/Legacy;
+                accessible field api/Legacy cache [Lapi/Legacy;
+                mutable field api/Legacy cache [Lapi/Legacy;
+                accessible method api/Legacy read ([Lapi/Legacy;)Lapi/Legacy;
+                extendable method api/Legacy read ([Lapi/Legacy;)Lapi/Legacy;
+                extendable method api/Legacy hook ()V
+                """, AccessRules.convert("""
+                public-f api.Modern
+                public api.Modern id
+                public-f api.Modern cache # descriptor=[Lapi/Modern;
+                public-f api.Modern get([Lapi/Modern;)Lapi/Modern;
+                protected-f api.Modern hook()V
+                """, false, true, ROWS));
+    }
+
+    @Test
+    void rejectsAtTargetsWithoutEquivalentWideningOrKnownFieldType() {
+        for (String line : List.of("public+f api.Owner", "private api.Owner", "public api.Owner *()",
+                "public api.Owner data", "protected api.Owner m()V", "public-f api.Owner <init>()V")) {
+            assertThrows(IllegalArgumentException.class, () -> AccessRules.convert(line, false, true, ROWS), line);
+        }
+        var ambiguous = List.of("26.1\tfield\tapi.Owner\tid\tI\tfirst", "26.1\tfield\tapi.Owner\tid\tJ\tsecond");
+        assertThrows(IllegalArgumentException.class, () ->
+                AccessRules.convert("public api.Owner id", false, true, ambiguous));
+    }
+
+    @Test
+    void rejectsUnrepresentableAwInsteadOfDroppingOrBroadeningAccess() {
+        for (String line : List.of("mutable field api/Owner data I", "transitive-accessible class api/Owner",
+                "accessible field api/Owner data I\naccessible field api/Owner data J")) {
+            assertThrows(IllegalArgumentException.class, () -> AccessRules.convert(HEADER + line, true, false, ROWS), line);
+        }
+    }
+
+    @Test
+    void malformedInputReportsSourceLine() {
+        var failure = assertThrows(IllegalArgumentException.class, () ->
+                AccessRules.convert(HEADER + "# comment\naccessible method api/Owner run (I)", true, false, ROWS));
+        assertTrue(failure.getMessage().contains("Line 3"));
+        assertThrows(IllegalArgumentException.class, () ->
+                AccessRules.convert("accessWidener v2 intermediary", true, true, ROWS));
+    }
+}

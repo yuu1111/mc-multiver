@@ -1,6 +1,6 @@
 plugins { `java-gradle-plugin` }
 
-group = "dev.mcmultiver"
+group = "io.github.yuu1111.mcmultiver"
 version = "0.1.0"
 
 repositories {
@@ -22,8 +22,8 @@ dependencies {
 
 gradlePlugin {
     plugins.create("multiver") {
-        id = "dev.mcmultiver"
-        implementationClass = "dev.mcmultiver.MultiverPlugin"
+        id = "io.github.yuu1111.mcmultiver"
+        implementationClass = "io.github.yuu1111.mcmultiver.MultiverPlugin"
     }
 }
 

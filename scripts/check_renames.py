@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent.parent
-TABLE = ROOT / "packages/plugin/src/main/resources/dev/mcmultiver/renames.tsv"
+TABLE = ROOT / "packages/plugin/src/main/resources/io/github/yuu1111/mcmultiver/renames.tsv"
 
 
 def candidates(old, new, hints):

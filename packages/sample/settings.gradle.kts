@@ -1,4 +1,4 @@
-import dev.mcmultiver.Loader
+import io.github.yuu1111.mcmultiver.Loader
 
 pluginManagement {
     includeBuild("../..") { name = "mc-multiver" }
@@ -9,7 +9,7 @@ pluginManagement {
     }
 }
 
-plugins { id("dev.mcmultiver") }
+plugins { id("io.github.yuu1111.mcmultiver") }
 
 rootProject.name = "hello-multiver"
 nodes {

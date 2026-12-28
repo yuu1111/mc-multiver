@@ -1,6 +1,6 @@
 plugins { `java-gradle-plugin` }
 
-group = "dev.mcmultiver"
+group = "io.github.yuu1111.mcmultiver"
 version = "0.1.0"
 
 repositories { mavenCentral() }
@@ -14,8 +14,8 @@ dependencies {
 
 gradlePlugin {
     plugins.create("multiverE2e") {
-        id = "dev.mcmultiver.e2e"
-        implementationClass = "dev.mcmultiver.e2e.E2ePlugin"
+        id = "io.github.yuu1111.mcmultiver.e2e"
+        implementationClass = "io.github.yuu1111.mcmultiver.e2e.E2ePlugin"
     }
 }
 
