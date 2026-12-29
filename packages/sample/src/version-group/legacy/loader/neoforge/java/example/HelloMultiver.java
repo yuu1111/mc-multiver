@@ -2,7 +2,7 @@ package example;
 
 import example.datagen.lang.Translations;
 
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.ResourceKey;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
@@ -12,8 +12,8 @@ import net.minecraftforge.fml.loading.FMLEnvironment;
 public final class HelloMultiver {
     public HelloMultiver() {
         Translations.install(FMLJavaModLoadingContext.get().getModEventBus());
-        ResourceKey<?> key = ResourceKey.createRegistryKey(new Identifier("hello_multiver:example"));
-        Identifier id = key.identifier();
+        ResourceKey<?> key = ResourceKey.createRegistryKey(new ResourceLocation("hello_multiver:example"));
+        ResourceLocation id = key.location();
         if (FMLEnvironment.production) {
             try {
                 Object field = ResourceKey.class.getField("f_135777_").get(key);

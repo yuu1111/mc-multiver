@@ -10,7 +10,7 @@ JDK 17・21・25 をインストールし、`JAVA_HOME` と IDE の Gradle JVM �
 ./gradlew -p packages/sample verifyAll
 ```
 
-Windows では `./gradlew.bat` を使います。8 ノードのテストと JAR 検査が通ると、配布物が `packages/sample/build/libs/` にそろいます。編集対象を変えるには次を実行し、IDE で Gradle プロジェクトを再読込してください。
+Windows では `./gradlew.bat` を使います。10 ノードのテストと JAR 検査が通ると、配布物が `packages/sample/build/libs/` にそろいます。編集対象を変えるには次を実行し、IDE で Gradle プロジェクトを再読込してください。
 
 ```sh
 ./gradlew -p packages/sample switchNode '-Pmultiver.active=1.21.1-neoforge'
@@ -20,7 +20,7 @@ Windows では `./gradlew.bat` を使います。8 ノードのテストと JAR 
 
 ## 自分の Mod に導入する
 
-ビルドする Minecraft の版とローダーの組み合わせを `nodes` に登録します。各組み合わせをノードと呼びます。Fabric は 1.19.2・1.20.1・1.21.1・26.4.1 に対応します。Forge 系は 1.19.2 では MinecraftForge（`Loader.FORGE`）、1.20.1 では NeoForged の旧版配布、1.21.1・26.4.1 では NeoForge（いずれも `Loader.NEOFORGE`）を使います。既定の依存版と Java の版は [minecraft.properties](packages/plugin/src/main/resources/io/github/yuu1111/mcmultiver/minecraft.properties) にあります。
+ビルドする Minecraft の版とローダーの組み合わせを `nodes` に登録します。各組み合わせをノードと呼びます。Fabric は 1.18.2・1.19.2・1.20.1・1.21.1・26.4.1 に対応します。Forge 系は 1.18.2・1.19.2 では MinecraftForge（`Loader.FORGE`）、1.20.1 では NeoForged の旧版配布、1.21.1・26.4.1 では NeoForge（いずれも `Loader.NEOFORGE`）を使います。既定の依存版と Java の版は [minecraft.properties](packages/plugin/src/main/resources/io/github/yuu1111/mcmultiver/minecraft.properties) にあります。
 
 Gradle 9.9.4 を使い、Mod プロジェクトと `mc-multiver` を同じディレクトリの下に置きます。Mod 側の `settings.gradle.kts` に次のように記述します。
 
@@ -57,32 +57,33 @@ Mod 側で `./gradlew verifyAll` を実行すると、各ノードのビルド�
 
 ### 複数の版で差分を共有する
 
-`nodes` に `versionGroup("legacy", listOf("1.20.1", "1.21.1"))` を追加すると、登録した両版のノードで `src/version-group/legacy/java` と `src/version-group/legacy/resources` を使えます。グループの宣言だけではノードを作りません。同じ版を複数のグループに登録すると設定エラーになります。
+`nodes` に `versionGroup("legacy", listOf("1.20.1", "1.21.1"))` を追加すると、登録した両版のノードで `src/version-group/legacy/java` と `src/version-group/legacy/resources` を使えます。グループの宣言だけではノードを作りません。同じ版を複数の最上位グループに登録すると設定エラーになります。
 
 既定では、リネームの参照先は全ノードの最新版です。`versionGroup` の宣言後に `nodes.referenceGroup("legacy")` を指定すると、`legacy` のノードでは `node`・`version`・`version-group` で選ばれた Java ファイルがグループ内の登録済み最新版を参照します。たとえば 1.20.1 と 1.21.1 のグループなら、前者には 1.20.1 より後から 1.21.1 までの規則だけを適用します。`main`・`loader` は全ノードの最新版を参照します。メソッド差分は合成先の Java ファイルと同じ参照版を使います。
 
-たとえば Groovy DSL では、次のように親グループ内で重複しない版を選び、サブグループを作れます。
+サブグループはさらに入れ子にできます。親に含まれる版を選び、兄弟のサブグループ間では版が重ならないようにします。次は Groovy DSL の例です。
 
 ```groovy
 nodes {
-    versionGroup("legacy", ["1.19.2", "1.20.1", "1.21.1"])
-    versionSubgroup("java17", "legacy", ["1.19.2", "1.20.1"])
+    versionGroup("legacy", ["1.18.2", "1.19.2", "1.20.1", "1.21.1"])
+    versionSubgroup("java17", "legacy", ["1.18.2", "1.19.2", "1.20.1"])
+    versionSubgroup("poseStack", "java17", ["1.18.2", "1.19.2"])
     referenceGroup("legacy")
 }
 ```
 
-`src/version-group/java17` に置いたソースは親の `legacy` の参照版を引き継ぎます。
+`src/version-group/java17` と `src/version-group/poseStack` に置いたソースは最上位の `legacy` の参照版を引き継ぎます。
 
 `java` または `resources` 以下の相対パスが同じ場合、次の順で最初に見つかったファイルを使います。
 
 1. `src/node/<ノード ID>`
 2. `src/version/<Minecraft 版>`
-3. `src/version-group/<サブグループ名>`
+3. `src/version-group/<サブグループ名>`（最も深いものから親へ）
 4. `src/version-group/<グループ名>`
 5. `src/loader/<ローダー名>`
 6. `src/main`
 
-各グループでは、直下よりも `loader/<ローダー名>` 以下を優先します。Forge は `loader/forge`、`loader/neoforge` の順に探します。たとえばサンプルの [旧版の起動クラス](packages/sample/src/version-group/legacy/loader/neoforge/java/example/HelloMultiver.java) は MinecraftForge 1.19.2 と NeoForged 1.20.1 で共有します。
+各グループでは、直下よりも `loader/<ローダー名>` 以下を優先します。Forge は `loader/forge`、`loader/neoforge` の順に探します。たとえばサンプルの [旧版の起動クラス](packages/sample/src/version-group/legacy/loader/neoforge/java/example/HelloMultiver.java) は MinecraftForge 1.18.2・1.19.2 と NeoForged 1.20.1 で共有します。
 
 ### メソッドだけを置き換える
 
@@ -100,7 +101,7 @@ class View {
 
 `composeSources` はリネームの前に、同名のメソッドをアノテーション・引数ごと置き換え、存在しないメソッドは追加します。名前が衝突するオーバーロードやフィールド、コンストラクターは指定できません。合成後に参照のない型の明示的な import は取り除きます。static import とワイルドカード import は残します。通常は上記の優先順で最初の `methods` ファイルだけが適用され、より優先度の高い `java` ファイルがあればそちらが全体を置き換えます。同じ階層の同じ型に両方は指定できません。
 
-例外として `version/<版>/methods` が選ばれた場合は、その下にあるサブグループの `methods` を先に合成します。間に同じ型の `java` があれば、それより下の差分は使いません。
+`version/<版>/methods` またはサブグループの `methods` が選ばれた場合は、親側のサブグループの差分から順に合成します。上の例では `java17`、`poseStack`、個別版の順です。途中に同じ型の `java` があれば、それより親側の差分は使いません。
 
 `methods` の型にアノテーションを書くと、合成先の型アノテーション一式を置換します。省略時は維持します。イベント購読先や対象環境だけが異なる場合に使えます。クラスで本体のない `;` 終端のメソッドを指定すると、既存の本体を残して宣言だけを差し替えます。宣言には修飾子・引数・メソッドのアノテーションも含めます。引数名は本体から参照できる名前にしてください。インターフェースの抽象メソッドは従来どおり宣言全体を置換します。
 
@@ -148,7 +149,7 @@ git -C build/mc-e2e checkout --detach 2d55426e09f85bce71ff5272489fa3374d590c22
 
 | コマンド | 検証内容 |
 | --- | --- |
-| `python3 scripts/ci.py verify` | 両プラグインとサンプルのビルド、テスト、8 個の配布 JAR の検査 |
+| `python3 scripts/ci.py verify` | 両プラグインとサンプルのビルド、テスト、10 個の配布 JAR の検査 |
 | `python3 scripts/ci.py renames` | `verify` で取得した Minecraft と Fabric API の JAR を使い、リネーム表を照合 |
 | `python3 scripts/ci.py e2e` | `mc-e2e` をビルドし、ソフトウェア Vulkan と Xvfb で Fabric 26.4.1 のタイトル画面を検証 |
 

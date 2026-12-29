@@ -2,6 +2,7 @@ package io.github.yuu1111.mcmultiver.internal.source;
 
 import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -73,13 +74,18 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
     private void compose(Project project, Overlay overlay, SourceDirectorySet sources) {
         SourceDirectorySet base = project.getObjects().sourceDirectorySet("baseJava", "Base Java");
         SourceDirectorySet methods = project.getObjects().sourceDirectorySet("methods", "Method overlays");
-        SourceDirectorySet inherited = project.getObjects().sourceDirectorySet("inherited", "Subgroup methods");
-        overlay.inheritedMethods(inherited);
+        List<SourceDirectorySet> inherited = new ArrayList<>();
+        for (int depth = groups.size() - 2; depth >= 0; depth--) {
+            SourceDirectorySet layer = project.getObjects().sourceDirectorySet("inherited" + depth, groups.get(depth));
+            overlay.inheritedMethods(layer, depth);
+            layer.include("**/*.java");
+            inherited.add(layer);
+        }
         overlay.apply(base, "java");
         overlay.apply(methods, "methods");
         TaskProvider<ComposeSources> generator = project.getTasks().register("composeSources", ComposeSources.class, task -> {
             task.getSources().from(base.include("**/*.java"));
-            task.getInheritedMethods().from(inherited.include("**/*.java"));
+            inherited.forEach(task::inherit);
             task.getMethods().from(methods.include("**/*.java"));
             task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/composed/java"));
         });

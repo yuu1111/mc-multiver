@@ -51,10 +51,11 @@ class NodePipelineTest {
                 plugins { id 'io.github.yuu1111.mcmultiver' }
                 include 'old', 'legacy', 'current'
                 nodes {
-                    versionGroup('legacy', ['1.20.1', '1.21.1'])
-                    versionSubgroup('java17', 'legacy', ['1.20.1'])
+                    versionGroup('legacy', ['1.18.2', '1.19.2', '1.20.1', '1.21.1'])
+                    versionSubgroup('java17', 'legacy', ['1.18.2', '1.19.2', '1.20.1'])
+                    versionSubgroup('early', 'java17', ['1.18.2', '1.19.2'])
                     referenceGroup('legacy')
-                    node('1.20.1', Loader.FABRIC, [':old'])
+                    node('1.18.2', Loader.FABRIC, [':old'])
                     node('1.21.1', Loader.FABRIC, [':legacy'])
                     node('26.4.1', Loader.FABRIC, [':current'])
                 }
@@ -69,7 +70,14 @@ class NodePipelineTest {
         }
         write("src/main/java/Global.java", "class Global { String clean(String s) { return s.strip(); } }");
         write("src/version-group/legacy/java/Text.java", "@New class Text { int count; String clean(CharSequence s) { return s.strip(); } }");
-        write("src/version/1.20.1/methods/Text.java", "class Text { int value() { return count; } }");
+        write("src/version/1.18.2/methods/Text.java", "class Text { int value() { return early(); } }");
+        write("src/version-group/early/methods/Text.java", "class Text { int early() { return count; } }");
+        write("src/main/java/Shared.java", "class Shared {}");
+        write("src/version-group/java17/methods/Shared.java", "class Shared { int value() { return 17; } }");
+        write("src/version-group/early/methods/Shared.java", "class Shared { int twice() { return value() * 2; } }");
+        write("src/version-group/java17/methods/Cut.java", "invalid");
+        write("src/version-group/early/java/Cut.java", "class Cut {}");
+        write("src/version/1.18.2/methods/Cut.java", "class Cut { int value() { return 18; } }");
         write("src/version-group/java17/methods/Text.java", "@Deprecated class Text { String clean(String s); }");
         var result = GradleRunner.create().withProjectDir(root.toFile()).withPluginClasspath()
                 .withArguments(":old:jar", "--offline").build();

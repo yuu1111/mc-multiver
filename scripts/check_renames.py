@@ -34,7 +34,7 @@ def networking(bundle, dest):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("minecraft_1192", "minecraft_1201", "old_minecraft", "new_minecraft",
+    for name in ("minecraft_1182", "minecraft_1192", "minecraft_1201", "old_minecraft", "new_minecraft",
                  "old_fabric_api", "new_fabric_api"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--output", type=Path, help="write candidates separately for review")
@@ -42,7 +42,8 @@ def main():
     if args.output and args.output.resolve() == TABLE.resolve():
         parser.error("Choose a separate candidate file, not the bundled table")
     try:
-        rows = checked_rows(args.minecraft_1192, args.minecraft_1201, "rename_1192_hints.txt")
+        rows = checked_rows(args.minecraft_1182, args.minecraft_1192, "rename_1182_hints.txt")
+        rows.extend(checked_rows(args.minecraft_1192, args.minecraft_1201, "rename_1192_hints.txt"))
         rows.extend(checked_rows(args.minecraft_1201, args.old_minecraft, "rename_1201_hints.txt"))
         rows.extend(checked_rows(args.old_minecraft, args.new_minecraft, "rename_hints.txt"))
         with TemporaryDirectory() as tmp:

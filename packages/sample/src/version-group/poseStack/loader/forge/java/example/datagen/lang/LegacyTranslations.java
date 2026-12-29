@@ -36,7 +36,7 @@ final class LegacyTranslations implements Translations {
             @Override
             protected void addTranslations() {
                 onGenerate.run();
-                add(key, value.formatted("1.19.2"));
+                add(key, value.formatted(SharedConstants.VERSION_STRING));
             }
         };
     }

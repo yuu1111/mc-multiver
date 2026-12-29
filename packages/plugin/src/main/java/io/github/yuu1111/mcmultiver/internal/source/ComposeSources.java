@@ -3,7 +3,9 @@ package io.github.yuu1111.mcmultiver.internal.source;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import javax.inject.Inject;
 
@@ -12,6 +14,7 @@ import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.FileSystemOperations;
 import org.gradle.api.tasks.InputFiles;
+import org.gradle.api.tasks.Nested;
 import org.gradle.api.tasks.OutputDirectory;
 import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
@@ -28,9 +31,24 @@ public abstract class ComposeSources extends DefaultTask {
     @PathSensitive(PathSensitivity.RELATIVE)
     public abstract ConfigurableFileCollection getMethods();
 
-    @InputFiles
-    @PathSensitive(PathSensitivity.RELATIVE)
-    public abstract ConfigurableFileCollection getInheritedMethods();
+    private final List<Layer> inherited = new ArrayList<>();
+
+    public interface Layer {
+        @InputFiles
+        @PathSensitive(PathSensitivity.RELATIVE)
+        ConfigurableFileCollection getMethods();
+    }
+
+    @Nested
+    public List<Layer> getInheritedMethods() {
+        return inherited;
+    }
+
+    void inherit(org.gradle.api.file.SourceDirectorySet methods) {
+        Layer layer = getProject().getObjects().newInstance(Layer.class);
+        layer.getMethods().from(methods);
+        inherited.add(layer);
+    }
 
     @OutputDirectory
     public abstract DirectoryProperty getOutput();
@@ -41,7 +59,7 @@ public abstract class ComposeSources extends DefaultTask {
     @TaskAction
     public void compose() throws IOException {
         Map<String, Path> sources = paths(getSources());
-        Map<String, Path> inherited = paths(getInheritedMethods());
+        List<Map<String, Path>> layers = inherited.stream().map(layer -> paths(layer.getMethods())).toList();
         Map<String, Path> methods = paths(getMethods());
         Path root = getOutput().get().getAsFile().toPath();
         getFiles().delete(spec -> spec.delete(root));
@@ -53,8 +71,11 @@ public abstract class ComposeSources extends DefaultTask {
                 Files.copy(entry.getValue(), output);
             } else {
                 Path base = entry.getValue();
-                Path subgroup = inherited.get(entry.getKey());
-                if (subgroup != null) {
+                for (Map<String, Path> layer : layers) {
+                    Path subgroup = layer.get(entry.getKey());
+                    if (subgroup == null) {
+                        continue;
+                    }
                     Files.writeString(output, MethodOverlay.merge(base, subgroup));
                     base = output;
                 }

@@ -46,7 +46,8 @@ def renames():
         return unique(api, f"{release}/*/fabric-api-{release}.jar")
 
     run(sys.executable, "-B", ROOT / "scripts/check_renames.py",
-        minecraft("1.19.2"), minecraft("1.20.1"), minecraft("1.21.1"), minecraft("26.4.1", "minecraft-patched"),
+        minecraft("1.18.2"), minecraft("1.19.2"), minecraft("1.20.1"), minecraft("1.21.1"),
+        minecraft("26.4.1", "minecraft-patched"),
         fabric("1.21.1"), fabric("26.4.1"))
 
 

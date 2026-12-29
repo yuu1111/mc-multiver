@@ -4,6 +4,7 @@ import groovy.lang.Closure;
 import io.github.yuu1111.mcmultiver.internal.model.JavaTypes;
 import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -21,8 +22,8 @@ public final class Nodes {
     private final Map<String, Registration> registrations = new LinkedHashMap<>();
     private final Set<String> assignedProjects = new HashSet<>();
     private final Map<String, Compat> apis = new LinkedHashMap<>();
-    private final Map<String, String> groups = new LinkedHashMap<>();
-    private final Map<String, String> subgroups = new LinkedHashMap<>();
+    private final Map<String, List<String>> groups = new LinkedHashMap<>();
+    private final Set<String> groupNames = new HashSet<>();
     private final Set<String> referenceGroups = new HashSet<>();
     private String active;
     private String modId;
@@ -47,49 +48,47 @@ public final class Nodes {
     }
 
     public void versionGroup(String name, List<String> versions) {
-        registerGroup(name, versions, groups);
+        registerGroup(name, null, versions);
     }
 
     public void versionSubgroup(String name, String parent, List<String> versions) {
-        if (!groups.containsValue(parent) || !versions.stream().allMatch(v -> parent.equals(groups.get(v)))) {
-            throw new GradleException("Subgroup " + name + " must belong to version group " + parent);
+        if (!groupNames.contains(parent)) {
+            throw new GradleException("Unknown parent group: " + parent);
         }
-        registerGroup(name, versions, subgroups);
+        registerGroup(name, parent, versions);
     }
 
-    private void registerGroup(String name, List<String> versions, Map<String, String> memberships) {
+    private void registerGroup(String name, String parent, List<String> versions) {
         validateName(name);
-        if (versions.isEmpty() || groups.containsValue(name) || subgroups.containsValue(name)) {
+        if (versions.isEmpty() || groupNames.contains(name)) {
             throw new GradleException("Empty or duplicate version group: " + name);
         }
         Set<String> seen = new HashSet<>();
         for (String version : versions) {
             ReleaseVersion.parse(version);
-            if (!seen.add(version) || memberships.containsKey(version)) {
-                throw new GradleException("Duplicate version group membership: " + version + " in " + name);
+            List<String> chain = groups.get(version);
+            if (!seen.add(version) || (parent == null ? chain != null : chain == null || !parent.equals(chain.getFirst()))) {
+                throw new GradleException("Invalid version group membership: " + version + " in " + name);
             }
         }
-        versions.forEach(version -> memberships.put(version, name));
+        groupNames.add(name);
+        versions.forEach(version -> groups.computeIfAbsent(version, key -> new ArrayList<>()).addFirst(name));
     }
 
     public void referenceGroup(String name) {
-        if (!groups.containsValue(name)) {
+        if (groups.values().stream().noneMatch(chain -> chain.getLast().equals(name))) {
             throw new GradleException("Unknown version group: " + name);
         }
         referenceGroups.add(name);
     }
 
     List<String> overlayGroupsFor(String minecraft) {
-        String group = versionGroupFor(minecraft);
-        if (group == null) {
-            return List.of();
-        }
-        String subgroup = subgroups.get(minecraft);
-        return subgroup == null ? List.of(group) : List.of(subgroup, group);
+        return List.copyOf(groups.getOrDefault(minecraft, List.of()));
     }
 
     private String versionGroupFor(String minecraft) {
-        return groups.get(minecraft);
+        List<String> chain = groups.get(minecraft);
+        return chain == null ? null : chain.getLast();
     }
 
     private static void validateName(String name) {

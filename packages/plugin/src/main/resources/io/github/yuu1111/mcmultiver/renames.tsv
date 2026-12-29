@@ -1,4 +1,7 @@
 # since	kind	owner-or-new-type	new-name	new-descriptor	old-name-or-type
+1.19.2	method	net.minecraft.commands.Commands	performPrefixedCommand	(Lnet/minecraft/commands/CommandSourceStack;Ljava/lang/String;)I	performCommand
+1.19.2	method	net.minecraft.world.level.levelgen.WorldGenSettings	generateStructures	()Z	generateFeatures
+1.19.2	type	net.minecraftforge.data.event.GatherDataEvent	-	-	net.minecraftforge.forge.event.lifecycle.GatherDataEvent
 1.20.1	type	net.minecraft.client.resources.model.AtlasSet	-	-	net.minecraft.client.renderer.texture.AtlasSet
 1.20.1	type	net.minecraft.client.telemetry.ClientTelemetryManager	-	-	net.minecraft.client.ClientTelemetryManager
 1.20.1	method	net.minecraft.world.entity.Entity	level	()Lnet/minecraft/world/level/Level;	getLevel

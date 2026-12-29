@@ -14,7 +14,7 @@ import org.gradle.api.file.SourceDirectorySet;
 
 final class Overlay {
     private final List<List<File>> layers;
-    private final List<List<File>> subgroupMethods;
+    private final int groupWidth;
     private final int scopedLayerCount;
 
     Overlay(File src, NodeTarget target, List<String> groups, List<String> roles) {
@@ -30,13 +30,11 @@ final class Overlay {
             loaders.forEach(loader -> paths.add(root + "/loader/" + loader.id()));
             paths.add(root);
         }
-        int subgroupSize = groups.size() > 1 ? loaders.size() + 1 : 0;
+        groupWidth = loaders.size() + 1;
         scopedLayerCount = paths.size();
         loaders.forEach(loader -> paths.add("loader/" + loader.id()));
         paths.add("main");
         layers = trees.stream().map(tree -> paths.stream().map(path -> new File(tree, path)).toList()).toList();
-        subgroupMethods = layers.stream().map(tree -> tree.stream().skip(2).limit(subgroupSize)
-                .map(layer -> new File(layer, "methods")).toList()).toList();
     }
 
     void scopedSources(SourceDirectorySet sources) {
@@ -49,29 +47,31 @@ final class Overlay {
         return layers.stream().flatMap(Collection::stream).anyMatch(layer -> new File(layer, "methods").isDirectory());
     }
 
-    void inheritedMethods(SourceDirectorySet sources) {
-        sources.setSrcDirs(subgroupMethods.stream().flatMap(Collection::stream).toList());
-        sources.exclude(entry -> !entry.isDirectory() && !inherits(entry));
+    void inheritedMethods(SourceDirectorySet sources, int depth) {
+        int start = 2 + depth * groupWidth;
+        sources.setSrcDirs(layers.stream().flatMap(tree -> tree.subList(start, start + groupWidth).stream())
+                .map(layer -> new File(layer, "methods")).toList());
+        sources.exclude(entry -> !entry.isDirectory() && layers.stream().noneMatch(tree -> inherits(tree, entry, start)));
     }
 
-    private boolean inherits(FileTreeElement entry) {
+    private boolean inherits(List<File> tree, FileTreeElement entry, int start) {
         String path = entry.getPath();
-        for (int i = 0; i < layers.size(); i++) {
-            List<File> tree = layers.get(i);
-            File node = tree.getFirst();
-            File version = tree.get(1);
-            if (new File(node, "methods/" + path).isFile() || new File(node, "java/" + path).isFile()
-                    || !new File(version, "methods/" + path).isFile()) {
-                continue;
+        File node = tree.getFirst();
+        if (new File(node, "methods/" + path).isFile() || new File(node, "java/" + path).isFile()) {
+            return false;
+        }
+        boolean overridden = false;
+        for (int i = 1; i < start + groupWidth; i++) {
+            File root = new File(tree.get(i), "methods");
+            File candidate = new File(root, path);
+            if (hasFullSource(root, path, candidate)) {
+                return false;
             }
-            for (File root : subgroupMethods.get(i)) {
-                File candidate = new File(root, path);
-                if (hasFullSource(root, path, candidate)) {
-                    break;
+            if (candidate.isFile()) {
+                if (i >= start) {
+                    return overridden && candidate.equals(entry.getFile());
                 }
-                if (candidate.isFile()) {
-                    return candidate.equals(entry.getFile());
-                }
+                overridden = true;
             }
         }
         return false;
