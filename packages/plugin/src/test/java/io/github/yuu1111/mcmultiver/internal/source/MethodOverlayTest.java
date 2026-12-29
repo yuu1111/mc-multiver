@@ -28,6 +28,26 @@ class MethodOverlayTest {
     }
 
     @Test
+    void changesRegistrationAndCallbackSignatureWithoutCopyingTheBody() throws IOException {
+        String code = merge("@Old public @Other final class Watch { @A void tick(int n) { record(n); } }",
+                "import p.Listen; @Listen @Client class Watch { @B static void tick(long n); }");
+        assertTrue(code.startsWith("import p.Listen;\n@Listen\n@Client"));
+        assertTrue(code.contains("@B static void tick(long n) { record(n); }"));
+        assertFalse(code.contains("@Old"));
+        assertFalse(code.contains("@Other"));
+        assertTrue(merge("@Keep class A { void run() {} }", "class A { void run(int id); }").startsWith("@Keep"));
+    }
+
+    @Test
+    void signatureRequiresOneConcreteTarget() {
+        for (String declaration : java.util.List.of("void missing();", "void empty();",
+                "native void run();", "abstract void run();")) {
+            assertThrows(IOException.class, () -> merge("abstract class A { void run() {} abstract void empty(); }",
+                    "class A { " + declaration + " }"));
+        }
+    }
+
+    @Test
     void rejectsOverloadsFieldsAndWrongTargets() {
         String base = "class A { void f() {} void f(int n) {} }";
         for (String patch : java.util.List.of("class A { void f() {} }", "class A { int x; }",

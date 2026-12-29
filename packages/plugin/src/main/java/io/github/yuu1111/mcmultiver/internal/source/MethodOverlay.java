@@ -20,6 +20,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import javax.lang.model.element.Modifier;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
@@ -79,7 +80,7 @@ final class MethodOverlay {
         }
 
         String apply(Unit patch) throws IOException {
-            if (!patch.type.getModifiers().getAnnotations().isEmpty() || !patch.type.getModifiers().getFlags().isEmpty()
+            if (!patch.type.getModifiers().getFlags().isEmpty()
                     || patch.type.getExtendsClause() != null || !patch.type.getImplementsClause().isEmpty()
                     || !patch.type.getTypeParameters().isEmpty() || !patch.type.getPermitsClause().isEmpty()) {
                 throw new IOException("Method overlays cannot change type declarations: " + name());
@@ -99,6 +100,18 @@ final class MethodOverlay {
                     throw new IOException("Ambiguous method overlay: " + name() + "#" + name);
                 }
                 String code = patch.text.substring(patch.start(method), patch.end(method));
+                if (type.getKind() == Tree.Kind.CLASS && method.getBody() == null) {
+                    if (matches.isEmpty() || matches.getFirst().getBody() == null
+                            || method.getModifiers().getFlags().contains(Modifier.ABSTRACT)
+                            || method.getModifiers().getFlags().contains(Modifier.NATIVE)) {
+                        throw new IOException("Missing or incompatible method body: " + name() + "#" + name);
+                    }
+                    MethodTree original = matches.getFirst();
+                    String signature = code.substring(0, code.length() - 1).stripTrailing();
+                    replacements.put(start(original), () -> result.replace(start(original),
+                            start(original.getBody()), signature + " "));
+                    continue;
+                }
                 if (matches.isEmpty()) {
                     added.append("\n    ").append(code).append("\n");
                 } else {
@@ -108,6 +121,14 @@ final class MethodOverlay {
             }
             result.insert(end(type) - 1, added);
             replacements.values().forEach(Runnable::run);
+            if (!patch.type.getModifiers().getAnnotations().isEmpty()) {
+                for (Tree annotation : type.getModifiers().getAnnotations().reversed()) {
+                    result.delete(start(annotation), end(annotation));
+                }
+                for (Tree annotation : patch.type.getModifiers().getAnnotations().reversed()) {
+                    result.insert(start(type), patch.text.substring(patch.start(annotation), patch.end(annotation)) + "\n");
+                }
+            }
             for (ImportTree imp : patch.unit.getImports().reversed()) {
                 result.insert(start(type), patch.text.substring(patch.start(imp), patch.end(imp)) + "\n");
             }

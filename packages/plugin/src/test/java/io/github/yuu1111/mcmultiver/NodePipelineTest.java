@@ -67,8 +67,8 @@ class NodePipelineTest {
             createDirectories(root.resolve(name));
         }
         write("src/main/java/Global.java", "class Global { String clean(String s) { return s.strip(); } }");
-        write("src/version-group/legacy/java/Text.java", "class Text { int count; String clean() { return null; } }");
-        write("src/version/1.20.1/methods/Text.java", "class Text { String clean(String s) { return s.strip(); } }");
+        write("src/version-group/legacy/java/Text.java", "@New class Text { int count; String clean(CharSequence s) { return s.strip(); } }");
+        write("src/version/1.20.1/methods/Text.java", "@Deprecated class Text { String clean(String s); }");
         var result = GradleRunner.create().withProjectDir(root.toFile()).withPluginClasspath()
                 .withArguments(":old:jar", "--offline").build();
         assertNotNull(result.task(":legacy:multiverReference"));
@@ -77,7 +77,7 @@ class NodePipelineTest {
         var text = readString(root.resolve("old/build/generated/renames/java/Text.java"));
         assertTrue(text.contains("s.trim()"));
         assertTrue(text.contains("int count;"));
-        assertFalse(text.contains("return null"));
+        assertTrue(text.contains("@Deprecated"));
     }
 
     @Test
