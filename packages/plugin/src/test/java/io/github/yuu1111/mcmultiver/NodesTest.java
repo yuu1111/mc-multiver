@@ -1,5 +1,6 @@
 package io.github.yuu1111.mcmultiver;
 
+import java.util.List;
 import java.util.Set;
 
 import org.gradle.api.GradleException;
@@ -22,6 +23,21 @@ class NodesTest {
         assertEquals("26.4.1-neoforge", nodes.select(null));
         assertEquals("1.21.1-neoforge", nodes.select("1.21.1-neoforge"));
         assertThrows(GradleException.class, () -> nodes.select("other"));
+    }
+
+    @Test
+    void existingProjectsInheritTheGeneratedProfileUnlessOverridden() {
+        var generated = new Nodes();
+        generated.node("26.4.1", NEOFORGE);
+        var nodes = new Nodes();
+        assertThrows(GradleException.class, () -> nodes.node("26.4.1", NEOFORGE, List.of()));
+        assertThrows(GradleException.class, () -> nodes.node("26.4.1", NEOFORGE, List.of("relative")));
+        nodes.node("26.4.1", NEOFORGE, List.of(":client", ":server"));
+        assertEquals(generated.registration("26.4.1-neoforge").target(),
+                nodes.registration("26.4.1-neoforge").target());
+        assertThrows(GradleException.class, () -> nodes.node("1.21.1", FABRIC, List.of(":server")));
+        nodes.node("1.21.1", FABRIC, "custom", ":legacy");
+        assertEquals("custom", nodes.registration("1.21.1-fabric").target().dependency());
     }
 
     @Test

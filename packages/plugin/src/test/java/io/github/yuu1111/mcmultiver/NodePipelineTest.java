@@ -52,7 +52,7 @@ class NodePipelineTest {
                 rootProject.name = 'consumer'
                 include 'old', 'current', 'support', 'oldApi', 'currentApi'
                 nodes {
-                    node('1.21.1', Loader.NEOFORGE, '21.1.269', ':old', ':support')
+                    node('1.21.1', Loader.NEOFORGE, [':old', ':support'])
                     node('26.4.1', Loader.NEOFORGE, '26.4.1.5-beta', ':current')
                     compat('example.Api') {
                         bind('1.21.1', Loader.NEOFORGE, 'example.Older')

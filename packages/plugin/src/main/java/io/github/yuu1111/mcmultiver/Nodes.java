@@ -47,14 +47,15 @@ public final class Nodes {
         register(NodeTarget.forVersion(minecraft, loader), List.of());
     }
 
+    public void node(String minecraft, Loader loader, List<String> projects) {
+        registerExisting(NodeTarget.forVersion(minecraft, loader), projects);
+    }
+
     public void node(String minecraft, Loader loader, String dependency, String... projects) {
-        if (projects.length == 0 || dependency.isBlank()) {
+        if (dependency.isBlank()) {
             throw new GradleException("Specify a loader dependency and at least one project");
         }
-        validateProjects(projects);
-
-        NodeTarget target = NodeTarget.forVersion(minecraft, loader).withDependency(dependency);
-        register(target, List.of(projects));
+        registerExisting(NodeTarget.forVersion(minecraft, loader).withDependency(dependency), List.of(projects));
     }
 
     public void compat(String api, Closure<?> configure) {
@@ -116,13 +117,18 @@ public final class Nodes {
         return foreign;
     }
 
-    private void validateProjects(String[] projects) {
+    private void registerExisting(NodeTarget target, List<String> paths) {
+        List<String> projects = List.copyOf(paths);
+        if (projects.isEmpty()) {
+            throw new GradleException("Specify at least one existing project");
+        }
         Set<String> seen = new HashSet<>();
         for (String path : projects) {
             if (!path.matches(":[^:]+(:[^:]+)*") || assignedProjects.contains(path) || !seen.add(path)) {
                 throw new GradleException("Invalid or duplicate node project: " + path);
             }
         }
+        register(target, projects);
     }
 
     private void register(NodeTarget target, List<String> projects) {

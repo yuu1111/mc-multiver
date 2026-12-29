@@ -95,13 +95,13 @@ Fabric では `nodes.modId` を指定し、[fabric.mod.json のテンプレー�
 
 ## 既存プロジェクトに配置する場合
 
-ノード宣言は `node` のみ。`node(版, ローダー)` は専用の Java プロジェクトを生成する。既存の起動タスクや配布単位を保つ場合は、依存版と `include` 済みの Java プロジェクトの絶対パスを続けて指定する。同じビルド内で両配置を併用できる。次は Groovy の `settings.gradle` の例。
+ノード宣言は `node` のみ。`node(版, ローダー)` は専用の Java プロジェクトを生成する。既存の起動タスクや配布単位を保つ場合は、`node(版, ローダー, List<String>)` に `include` 済みの Java プロジェクトの絶対パスを順に渡す。依存版は自動生成と同じプロファイルから決まる。Groovy では `[":client", ":server"]`、Kotlin では `listOf(":client", ":server")` を使う。空リストは不可。既定を上書きする場合は従来どおり `node(版, ローダー, 依存版, パス...)` と書く。同じビルド内で両配置を併用できる。次は Groovy の `settings.gradle` の例。
 
 ```groovy
 include 'mods:legacy', 'mods:client', 'mods:server'
 nodes {
     node("1.21.1", io.github.yuu1111.mcmultiver.Loader.NEOFORGE, "21.1.269", ":mods:legacy")
-    node("26.4.1", io.github.yuu1111.mcmultiver.Loader.NEOFORGE, "26.4.1.5-beta", ":mods:client", ":mods:server")
+    node("26.4.1", io.github.yuu1111.mcmultiver.Loader.NEOFORGE, [":mods:client", ":mods:server"])
 }
 ```
 
