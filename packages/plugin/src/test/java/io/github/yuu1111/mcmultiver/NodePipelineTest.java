@@ -45,6 +45,42 @@ class NodePipelineTest {
     }
 
     @Test
+    void groupReferenceAppliesRenamesThroughTheGroupLatestButNotBeyondIt() throws IOException {
+        write("settings.gradle", """
+                import io.github.yuu1111.mcmultiver.Loader
+                plugins { id 'io.github.yuu1111.mcmultiver' }
+                include 'old', 'legacy', 'current'
+                nodes {
+                    versionGroup('legacy', ['1.20.1', '1.21.1'])
+                    referenceGroup('legacy')
+                    node('1.20.1', Loader.FABRIC, [':old'])
+                    node('1.21.1', Loader.FABRIC, [':legacy'])
+                    node('26.4.1', Loader.FABRIC, [':current'])
+                }
+                renames {
+                    since('1.21.1') { method('java.lang.String#trim', 'strip', '()Ljava/lang/String;') }
+                    since('1.21.11') { method('java.lang.String#stripTrailing', 'strip', '()Ljava/lang/String;') }
+                }
+                """);
+        write("build.gradle", "subprojects { apply plugin: 'java' }");
+        for (String name : java.util.List.of("old", "legacy", "current")) {
+            createDirectories(root.resolve(name));
+        }
+        write("src/main/java/Global.java", "class Global { String clean(String s) { return s.strip(); } }");
+        write("src/version-group/legacy/java/Text.java", "class Text { int count; String clean() { return null; } }");
+        write("src/version/1.20.1/methods/Text.java", "class Text { String clean(String s) { return s.strip(); } }");
+        var result = GradleRunner.create().withProjectDir(root.toFile()).withPluginClasspath()
+                .withArguments(":old:jar", "--offline").build();
+        assertNotNull(result.task(":legacy:multiverReference"));
+        assertNotNull(result.task(":current:multiverReference"));
+        assertTrue(readString(root.resolve("old/build/generated/renames/java/Global.java")).contains("s.stripTrailing()"));
+        var text = readString(root.resolve("old/build/generated/renames/java/Text.java"));
+        assertTrue(text.contains("s.trim()"));
+        assertTrue(text.contains("int count;"));
+        assertFalse(text.contains("return null"));
+    }
+
+    @Test
     void rolesShareOnlyAssignedFilesAndRenameAgainstTheMatchingProject() throws IOException {
         var modules = java.util.List.of("oldClient", "oldServer", "client", "server");
         for (String name : modules) {

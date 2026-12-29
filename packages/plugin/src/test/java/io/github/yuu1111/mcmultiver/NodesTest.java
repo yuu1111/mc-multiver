@@ -82,6 +82,24 @@ class NodesTest {
     }
 
     @Test
+    void referenceGroupLimitsOnlyMembersAndPrefersTheirLoaderAtTheLatestRegisteredVersion() {
+        var nodes = new Nodes();
+        assertThrows(GradleException.class, () -> nodes.referenceGroup("legacy"));
+        nodes.versionGroup("legacy", List.of("1.21.11", "1.21.1", "1.20.1"));
+        nodes.node("1.20.1", FABRIC);
+        nodes.node("1.21.1", NEOFORGE);
+        nodes.node("26.4.1", FABRIC);
+        var old = nodes.registration("1.20.1-fabric").target();
+        assertEquals(":26.4.1-fabric", nodes.reference(old).sourceProject());
+        nodes.referenceGroup("legacy");
+        assertEquals(":1.21.1-neoforge", nodes.reference(old).sourceProject());
+        nodes.node("1.21.1", FABRIC);
+        assertEquals(":1.21.1-fabric", nodes.reference(old).sourceProject());
+        var current = nodes.registration("26.4.1-fabric").target();
+        assertEquals(current, nodes.reference(current).target());
+    }
+
+    @Test
     void failedRegistrationReservesNeitherNodeNorProjects() {
         var nodes = new Nodes();
         assertThrows(GradleException.class, () -> nodes.node("1.21.1", NEOFORGE, "21.1.269", ":a", ":a"));

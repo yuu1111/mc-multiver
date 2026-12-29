@@ -52,6 +52,18 @@ class IdeStubsTest {
     }
 
     @Test
+    void packageOnlyMoveExposesTheReferencePackageWithoutShadowingTheTarget() throws IOException {
+        var old = compile("old", "package previous; public class Api {}");
+        var latest = compile("latest", "package current; public class Api {}");
+        var rules = new Renames();
+        rules.since("26.1", b -> b.type("previous.Api", "current.Api"));
+        var output = temp.resolve("headers");
+        IdeStubs.write(output, List.of(latest.toFile()), List.of(old.toFile()), rules.rows("1.21.1", "26.4.1"), 65);
+        compile("caller", "import current.Api; class Use { Api value; }", "-classpath", output.toString());
+        assertFalse(Files.exists(output.resolve("previous/Api.class")));
+    }
+
+    @Test
     void wrongDescriptorOrAnExistingMemberDoesNotShadowTheRealClass() throws IOException {
         var old = compile("old", "package api; public class Api { public int x; }");
         var latest = compile("latest", "package api; public class Api { public int x; public int get(){return 0;} }");

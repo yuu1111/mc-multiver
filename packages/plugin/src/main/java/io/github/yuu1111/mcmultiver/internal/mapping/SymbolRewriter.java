@@ -20,12 +20,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.Name;
@@ -44,6 +46,7 @@ public final class SymbolRewriter extends TreePathScanner<Void, Void> {
     private final SymbolNames symbols;
     private final String source;
     private final MixinTargets mixinTargets;
+    private final Set<String> explicitImports = new HashSet<>();
     private final NavigableMap<Integer, Edit> edits = new TreeMap<>(Comparator.reverseOrder());
 
     private SymbolRewriter(JavacTask javac, CompilationUnitTree unit, RenameMap names) throws IOException {
@@ -119,13 +122,18 @@ public final class SymbolRewriter extends TreePathScanner<Void, Void> {
 
     @Override
     public Void visitImport(ImportTree node, Void unused) {
-        if (node.isStatic() && node.getQualifiedIdentifier() instanceof MemberSelectTree select
-                && !select.getIdentifier().contentEquals("*")) {
+        if (!(node.getQualifiedIdentifier() instanceof MemberSelectTree select)
+                || select.getIdentifier().contentEquals("*")) {
+            return super.visitImport(node, unused);
+        }
+        if (node.isStatic()) {
             TreePath path = new TreePath(getCurrentPath(), select);
             Element symbol = trees.getElement(new TreePath(path, select.getExpression()));
             if (symbol instanceof TypeElement owner) {
                 replace(select, select.getIdentifier(), symbols.staticImport(owner, select));
             }
+        } else {
+            explicitImports.add(select.toString());
         }
         return super.visitImport(node, unused);
     }
@@ -135,7 +143,26 @@ public final class SymbolRewriter extends TreePathScanner<Void, Void> {
         if (symbol == null || !symbol.getSimpleName().contentEquals(token)) {
             return;
         }
-        replace(node, token, symbols.replacement(symbol));
+        String replacement = symbols.replacement(symbol);
+        if (symbol instanceof TypeElement type && replacement != null && replacement.contains(".")) {
+            int split = replacement.lastIndexOf('.');
+            if (node instanceof MemberSelectTree select) {
+                replaceQualifier(select.getExpression(), replacement.substring(0, split));
+                replacement = replacement.substring(split + 1);
+            } else if (explicitImports.contains(type.getQualifiedName().toString())) {
+                replacement = replacement.substring(split + 1);
+            }
+        }
+        replace(node, token, replacement);
+    }
+
+    private void replaceQualifier(Tree qualifier, String replacement) {
+        SourcePositions positions = trees.getSourcePositions();
+        int start = (int) positions.getStartPosition(unit, qualifier);
+        int end = (int) positions.getEndPosition(unit, qualifier);
+        if (start >= 0 && end > start) {
+            edits.put(start, new Edit(end, replacement));
+        }
     }
 
     private void replace(Tree node, Name token, String replacement) {

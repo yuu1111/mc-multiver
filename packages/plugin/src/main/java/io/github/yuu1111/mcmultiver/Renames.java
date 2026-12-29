@@ -99,7 +99,7 @@ public final class Renames {
         private void put(RenameMap.Key key, String oldName) {
             requireQualifiedType(key.owner());
             if (key.kind().equals("type")) {
-                validateTypeRename(oldName, key.owner());
+                requireQualifiedType(oldName);
             } else {
                 validateMember(key.kind(), oldName, key.name(), key.descriptor());
             }
@@ -111,21 +111,10 @@ public final class Renames {
                     .map(entry -> new RenameRow(since, entry.getKey(), entry.getValue()).encode());
         }
 
-        private static void validateTypeRename(String oldType, String newType) {
-            requireQualifiedType(oldType);
-            if (!packageName(oldType).equals(packageName(newType))) {
-                throw new IllegalArgumentException("Package moves require an overlay: " + oldType + " -> " + newType);
-            }
-        }
-
         private static void requireQualifiedType(String type) {
             if (!JavaTypes.isQualifiedName(type)) {
                 throw new IllegalArgumentException(type);
             }
-        }
-
-        private static String packageName(String type) {
-            return type.substring(0, type.lastIndexOf('.'));
         }
 
         private static void validateMember(String kind, String oldName, String newName, String descriptor) {

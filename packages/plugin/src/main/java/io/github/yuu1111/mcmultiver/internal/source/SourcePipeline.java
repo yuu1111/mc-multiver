@@ -16,7 +16,8 @@ import org.gradle.api.tasks.compile.JavaCompile;
 import org.gradle.language.jvm.tasks.ProcessResources;
 
 public record SourcePipeline(NodeTarget target, boolean active, Map<String, String> bindings,
-                             String referencePath, List<String> rows, String group, List<String> roles) {
+                             String referencePath, List<String> rows, String group, List<String> roles,
+                             String groupReference, List<String> groupRows) {
     public void configureGenerated(Project project) {
         JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
         SourceSet main = java.getSourceSets().getByName("main");
@@ -39,11 +40,13 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
         exportClasspath(project, main);
 
         if (!rows.isEmpty()) {
-            FileCollection classpath = referenceClasspath(project);
+            FileCollection classpath = referenceClasspath(project, referencePath);
+            FileCollection scoped = groupReference == null || groupRows.isEmpty()
+                    ? project.files() : referenceClasspath(project, groupReference);
             if (ide != null) {
-                IdeSources.configure(project, main, ide, classpath, rows, target.profile().classMajor());
+                IdeSources.configure(project, main, ide, scoped.plus(classpath), rows, target.profile().classMajor());
             }
-            compileRenamed(project, sources, classpath);
+            compileRenamed(project, sources, classpath, scoped, overlay);
         } else if (active) {
             main.getJava().source(sources);
         } else {
@@ -55,12 +58,32 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
         SourceDirectorySet sources = ide == null
                 ? project.getObjects().sourceDirectorySet("overlayJava", "Overlay Java")
                 : ide.getJava();
-        overlay.apply(sources, "java");
+        if (overlay.hasMethods()) {
+            compose(project, overlay, sources);
+        } else {
+            overlay.apply(sources, "java");
+        }
         sources.include("**/*.java");
         if (!bindings.isEmpty()) {
             addBindings(project, sources);
         }
         return sources;
+    }
+
+    private void compose(Project project, Overlay overlay, SourceDirectorySet sources) {
+        SourceDirectorySet base = project.getObjects().sourceDirectorySet("baseJava", "Base Java");
+        SourceDirectorySet methods = project.getObjects().sourceDirectorySet("methods", "Method overlays");
+        overlay.apply(base, "java");
+        overlay.apply(methods, "methods");
+        TaskProvider<ComposeSources> generator = project.getTasks().register("composeSources", ComposeSources.class, task -> {
+            task.getSources().from(base.include("**/*.java"));
+            task.getMethods().from(methods.include("**/*.java"));
+            task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/composed/java"));
+        });
+        sources.srcDir(generator.flatMap(ComposeSources::getOutput));
+        if (active) {
+            IdeSources.sync(project, generator);
+        }
     }
 
     private void addBindings(Project project, SourceDirectorySet sources) {
@@ -93,7 +116,7 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
         });
     }
 
-    private FileCollection referenceClasspath(Project project) {
+    private FileCollection referenceClasspath(Project project, String referencePath) {
         Project reference = project.getRootProject().project(referencePath);
         ConfigurableFileCollection latestClasspath = project.files();
         project.getGradle().projectsEvaluated(ignored -> {
@@ -104,10 +127,18 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
         return latestClasspath;
     }
 
-    private void compileRenamed(Project project, SourceDirectorySet sources, FileCollection latestClasspath) {
+    private void compileRenamed(Project project, SourceDirectorySet sources, FileCollection latestClasspath,
+                                FileCollection scoped, Overlay overlay) {
+        SourceDirectorySet groupSources = project.getObjects().sourceDirectorySet("groupSources", "Group sources");
+        if (groupReference != null) {
+            overlay.scopedSources(groupSources);
+        }
         TaskProvider<RenameSources> transform = project.getTasks().register(
                 "renameSources", RenameSources.class, task -> {
             task.getSources().from(sources);
+            task.getGroupSources().from(groupSources);
+            task.getGroupClasspath().from(scoped);
+            task.getGroupRows().set(groupRows);
             task.getRows().set(rows);
             task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/renames/java"));
             task.getReferenceClasspath().from(latestClasspath);

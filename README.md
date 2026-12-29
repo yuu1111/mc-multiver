@@ -51,11 +51,15 @@ nodes {
 
 名前だけが違う API は `renames` で指定できます。引数や処理が異なる場合は、[サンプルの設定](packages/sample/settings.gradle.kts)の `compat` と `bind` のように共通のインターフェースにノードごとの実装を割り当てます。
 
+トップレベルの型がパッケージを移った場合も、`renames { since("1.21.1") { type("oldpkg.Widget", "newpkg.Widget") } }` のように旧版と新版の完全修飾名を順に指定します。旧版向けの変換では `import newpkg.Widget;` とコード中の `newpkg.Widget` を `oldpkg.Widget` に書き換えます。パッケージ全体の `import newpkg.*;` は書き換えないため、移動する型は個別にインポートしてください。
+
 Mod 側で `./gradlew verifyAll` を実行すると、各ノードのビルド、テスト、編集用スタブの混入などの検査を行います。配布用 JAR の出力先は `build/libs/<プロジェクト名>-<ノード ID>.jar` です。
 
 ### 複数の版で差分を共有する
 
 `nodes` に `versionGroup("legacy", listOf("1.20.1", "1.21.1"))` を追加すると、登録した両版のノードで `src/version-group/legacy/java` と `src/version-group/legacy/resources` を使えます。グループの宣言だけではノードを作りません。同じ版を複数のグループに登録すると設定エラーになります。
+
+既定では、リネームの参照先は全ノードの最新版です。`versionGroup` の宣言後に `nodes.referenceGroup("legacy")` を指定すると、`legacy` のノードでは `node`・`version`・`version-group` で選ばれた Java ファイルがグループ内の登録済み最新版を参照します。たとえば 1.20.1 と 1.21.1 のグループなら、前者には 1.20.1 より後から 1.21.1 までの規則だけを適用します。`main`・`loader` は全ノードの最新版を参照します。メソッド差分は合成先の Java ファイルと同じ参照版を使います。
 
 `java` または `resources` 以下の相対パスが同じ場合、次の順で最初に見つかったファイルを使います。
 
@@ -64,6 +68,22 @@ Mod 側で `./gradlew verifyAll` を実行すると、各ノードのビルド�
 3. `src/version-group/<グループ名>`
 4. `src/loader/<ローダー名>`
 5. `src/main`
+
+### メソッドだけを置き換える
+
+たとえば `src/main/java/example/View.java` の一部だけが異なる場合は、`src/version/1.20.1/methods/example/View.java` に同じパッケージ・型名のクラスまたはインターフェースを書きます。`methods` には差分のメソッドと追加の import だけを置きます。ロール別でも同様です。
+
+```java
+package example;
+
+class View {
+    int width(Window window) {
+        return window.getWidth();
+    }
+}
+```
+
+`composeSources` はリネームの前に、同名のメソッドをアノテーション・引数ごと置き換え、存在しないメソッドは追加します。名前が衝突するオーバーロードやフィールド、コンストラクターは指定できません。元の import は残るため、版固有の型は差分で import するか完全修飾名を使います。上記の優先順で最初の `methods` ファイルだけが適用され、より優先度の高い `java` ファイルがあればそちらが全体を置き換えます。同じ階層の同じ型に両方は指定できません。
 
 ### 既存のプロジェクトにソースを割り当てる
 

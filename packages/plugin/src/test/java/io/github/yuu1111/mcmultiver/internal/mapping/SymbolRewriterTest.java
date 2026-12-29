@@ -69,6 +69,42 @@ class SymbolRewriterTest {
                 """, rewrite(input));
     }
 
+    @Test void movedTypesUseThePreviousPackageAndNameOnlyForResolvedReferences() throws IOException {
+        rules.since("26.1", b -> {
+            b.type("previous.game.Legacy", "api.Modern");
+            b.field("api.Modern#previousFlag", "flag", "I");
+        });
+        assertEquals("""
+                import previous.game.Legacy;
+                import static previous.game.Legacy.previousFlag;
+                class Use {
+                    Legacy x = new previous.game.Legacy();
+                    int value = Legacy.previousFlag + previousFlag;
+                    String text = "api.Modern";
+                }
+                """, rewrite("""
+                import api.Modern;
+                import static api.Modern.flag;
+                class Use {
+                    Modern x = new api.Modern();
+                    int value = Modern.flag + flag;
+                    String text = "api.Modern";
+                }
+                """));
+    }
+
+    @Test void packageOnlyMoveKeepsTheImportedSimpleName() throws IOException {
+        rules.since("26.1", b -> b.type("previous.Modern", "api.Modern"));
+        assertEquals("import previous.Modern; class Use { Modern x = new previous.Modern(); }",
+                rewrite("import api.Modern; class Use { Modern x = new api.Modern(); }"));
+    }
+
+    @Test void movedTypeWithoutAnExplicitImportUsesItsQualifiedName() throws IOException {
+        rules.since("26.1", b -> b.type("previous.Modern", "api.Modern"));
+        assertEquals("package api; class Use { previous.Modern x; }",
+                rewrite("package api; class Use { Modern x; }"));
+    }
+
     @Test void chainsOwnersAndReturnDescriptorsAcrossNumericBoundaries() throws IOException {
         rules.since("1.21.9", b -> {
             b.type("api.First", "api.Middle");

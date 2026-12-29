@@ -85,9 +85,12 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
         NodeTarget target = node.target();
         List<String> roles = node.roles().getOrDefault(path, List.of());
         Nodes.Registration reference = nodes.reference(target);
-        List<String> rows = renames.rows(target.minecraft(), reference.target().minecraft());
+        Nodes.Registration latest = nodes.latest(target, null);
+        List<String> rows = renames.rows(target.minecraft(), latest.target().minecraft());
         Map<String, String> bindings = path.equals(node.sourceProject()) ? nodes.bindings(target.id()) : Map.of();
         return new SourcePipeline(target, target.id().equals(selected), bindings,
-                reference.referenceProject(roles), rows, nodes.versionGroupFor(target.minecraft()), roles);
+                latest.referenceProject(roles), rows, nodes.versionGroupFor(target.minecraft()), roles,
+                reference == latest ? null : reference.referenceProject(roles),
+                renames.rows(target.minecraft(), reference.target().minecraft()));
     }
 }

@@ -31,9 +31,13 @@ class OverlayTest {
     }
 
     private SourceDirectorySet sources(String... roles) {
+        return tree("java", roles);
+    }
+
+    private SourceDirectorySet tree(String kind, String... roles) {
         var target = NodeTarget.forVersion("1.21.1", Loader.NEOFORGE);
         var files = ProjectBuilder.builder().build().getObjects().sourceDirectorySet("java", "sources");
-        new Overlay(src.toFile(), target, "legacy", List.of(roles)).apply(files, "java");
+        new Overlay(src.toFile(), target, "legacy", List.of(roles)).apply(files, kind);
         return files;
     }
 
@@ -50,6 +54,25 @@ class OverlayTest {
             write(path, layer);
             assertEquals(Set.of(file(path)), files.getFiles(), layer);
         }
+    }
+
+    @Test
+    void higherFileShadowsMethodsButEqualPriorityIsAmbiguous() throws IOException {
+        write("main/java/A.java", "base");
+        write("version-group/legacy/methods/A.java", "partial");
+        var methods = tree("methods");
+        assertEquals(file("version-group/legacy/methods/A.java"), methods.getSingleFile());
+        write("version/1.21.1/java/A.java", "full");
+        assertTrue(methods.isEmpty());
+        write("version/1.21.1/methods/A.java", "conflict");
+        assertThrows(GradleException.class, methods::getFiles);
+    }
+
+    @Test
+    void methodsCannotModifyAnotherRole() throws IOException {
+        write("role/shared/main/java/A.java", "base");
+        write("role/client/version/1.21.1/methods/A.java", "wrong role");
+        assertThrows(GradleException.class, () -> tree("methods", "shared", "client").getFiles());
     }
 
     @Test

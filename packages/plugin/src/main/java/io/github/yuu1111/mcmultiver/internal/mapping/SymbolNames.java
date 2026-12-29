@@ -58,7 +58,10 @@ final class SymbolNames {
         }
         int prefix = Math.max(binary.lastIndexOf('.'), binary.lastIndexOf('$')) + 1;
         if (!target.startsWith(binary.substring(0, prefix)) || target.lastIndexOf('.') != binary.lastIndexOf('.')) {
-            throw new IllegalArgumentException("Package moves are not supported: " + binary + " -> " + target);
+            if (type.getNestingKind().isNested()) {
+                throw new IllegalArgumentException("Cannot move a nested type: " + binary + " -> " + target);
+            }
+            return target;
         }
         return target.substring(prefix);
     }

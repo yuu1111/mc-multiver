@@ -6,9 +6,11 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.inject.Inject;
 
 import org.gradle.api.DefaultTask;
@@ -30,6 +32,16 @@ public abstract class RenameSources extends DefaultTask {
     @InputFiles
     @PathSensitive(PathSensitivity.RELATIVE)
     public abstract ConfigurableFileCollection getSources();
+
+    @InputFiles
+    @PathSensitive(PathSensitivity.RELATIVE)
+    public abstract ConfigurableFileCollection getGroupSources();
+
+    @Classpath
+    public abstract ConfigurableFileCollection getGroupClasspath();
+
+    @Input
+    public abstract ListProperty<String> getGroupRows();
 
     @Classpath
     public abstract ConfigurableFileCollection getReferenceClasspath();
@@ -62,10 +74,37 @@ public abstract class RenameSources extends DefaultTask {
             return;
         }
 
+        Set<String> group = new HashSet<>();
+        getGroupSources().getAsFileTree().visit(entry -> {
+            if (!entry.isDirectory()) {
+                group.add(entry.getPath());
+            }
+        });
+        Map<Path, Path> scoped = new LinkedHashMap<>();
+        destinations.forEach((source, destination) -> {
+            if (group.contains(output.relativize(destination).toString().replace(File.separatorChar, '/'))) {
+                scoped.put(source, destination);
+            }
+        });
+        destinations.keySet().removeAll(scoped.keySet());
+        transform(destinations, getReferenceClasspath(), getRows().get());
+        transform(scoped, getGroupClasspath(), getGroupRows().get());
+    }
+
+    private static void transform(Map<Path, Path> destinations, ConfigurableFileCollection classpath,
+                                  List<String> rows) throws IOException {
+        if (destinations.isEmpty()) {
+            return;
+        }
+        if (rows.isEmpty()) {
+            for (Map.Entry<Path, Path> entry : destinations.entrySet()) {
+                Files.createDirectories(entry.getValue().getParent());
+                Files.copy(entry.getKey(), entry.getValue());
+            }
+            return;
+        }
         List<File> sources = destinations.keySet().stream().map(Path::toFile).toList();
-        Map<Path, String> rewritten = SymbolRewriter.rewrite(
-                sources, getReferenceClasspath().getFiles(), getRows().get());
-        writeSources(destinations, rewritten);
+        writeSources(destinations, SymbolRewriter.rewrite(sources, classpath.getFiles(), rows));
     }
 
     private Map<Path, Path> collectDestinations(Path output) {

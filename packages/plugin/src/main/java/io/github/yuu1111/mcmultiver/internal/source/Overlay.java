@@ -28,28 +28,47 @@ final class Overlay {
         layers = trees.stream().map(tree -> paths.stream().map(path -> new File(tree, path)).toList()).toList();
     }
 
+    void scopedSources(SourceDirectorySet sources) {
+        sources.setSrcDirs(layers.stream().flatMap(tree -> tree.stream().limit(3))
+                .map(layer -> new File(layer, "java")).toList());
+        sources.include("**/*.java");
+    }
+
+    boolean hasMethods() {
+        return layers.stream().flatMap(Collection::stream).anyMatch(layer -> new File(layer, "methods").isDirectory());
+    }
+
     void apply(SourceDirectorySet sources, String kind) {
         List<List<File>> roots = layers.stream()
                 .map(tree -> tree.stream().map(layer -> new File(layer, kind)).toList()).toList();
         sources.setSrcDirs(roots.stream().flatMap(Collection::stream).toList());
-        sources.exclude(entry -> !entry.isDirectory() && isOverridden(entry, roots));
+        sources.exclude(entry -> !entry.isDirectory() && isOverridden(entry, roots, kind.equals("methods")));
     }
 
-    private static boolean isOverridden(FileTreeElement entry, List<List<File>> roots) {
+    private static boolean isOverridden(FileTreeElement entry, List<List<File>> roots, boolean methods) {
         String relativePath = entry.getPath();
         File winner = null;
         for (List<File> tree : roots) {
             for (File layer : tree) {
                 File candidate = new File(layer, relativePath);
+                if (methods && new File(layer.getParentFile(), "java/" + relativePath).isFile()) {
+                    if (candidate.isFile()) {
+                        throw new GradleException("Method and full overlay at the same layer: " + candidate);
+                    }
+                    break;
+                }
                 if (candidate.isFile()) {
                     if (winner != null) {
                         throw new GradleException("Conflicting role files: " + winner + " and " + candidate);
                     }
                     winner = candidate;
+                    if (methods && tree.stream().noneMatch(root -> new File(root.getParentFile(), "java/" + relativePath).isFile())) {
+                        throw new GradleException("Missing base source in the same role: " + candidate);
+                    }
                     break;
                 }
             }
         }
-        return winner != null && !winner.equals(entry.getFile());
+        return winner == null ? methods : !winner.equals(entry.getFile());
     }
 }

@@ -22,6 +22,7 @@ public final class Nodes {
     private final Set<String> assignedProjects = new HashSet<>();
     private final Map<String, Compat> apis = new LinkedHashMap<>();
     private final Map<String, String> groups = new LinkedHashMap<>();
+    private final Set<String> referenceGroups = new HashSet<>();
     private String active;
     private String modId;
 
@@ -57,6 +58,13 @@ public final class Nodes {
             }
         }
         versions.forEach(version -> groups.put(version, name));
+    }
+
+    public void referenceGroup(String name) {
+        if (!groups.containsValue(name)) {
+            throw new GradleException("Unknown version group: " + name);
+        }
+        referenceGroups.add(name);
     }
 
     String versionGroupFor(String minecraft) {
@@ -143,7 +151,13 @@ public final class Nodes {
     }
 
     Registration reference(NodeTarget target) {
+        String group = versionGroupFor(target.minecraft());
+        return referenceGroups.contains(group) ? latest(target, group) : latest(target, null);
+    }
+
+    Registration latest(NodeTarget target, String group) {
         Registration latest = registrations.values().stream()
+                .filter(node -> group == null || group.equals(versionGroupFor(node.target().minecraft())))
                 .max(Comparator.comparing(node -> ReleaseVersion.parse(node.target().minecraft())))
                 .orElseThrow();
         String sameLoaderId = NodeTarget.id(latest.target().minecraft(), target.loader());
