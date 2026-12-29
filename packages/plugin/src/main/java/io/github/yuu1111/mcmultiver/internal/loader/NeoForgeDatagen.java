@@ -5,7 +5,7 @@ import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
 import java.util.List;
 
-import net.neoforged.moddevgradle.dsl.NeoForgeExtension;
+import net.neoforged.moddevgradle.dsl.ModDevExtension;
 import org.gradle.api.Project;
 import org.gradle.api.Task;
 import org.gradle.api.file.Directory;
@@ -19,7 +19,7 @@ public final class NeoForgeDatagen {
     private NeoForgeDatagen() {}
 
     public static void configure(Project project, NodeTarget target, String modId,
-                                  NeoForgeExtension neoForge) {
+                                  ModDevExtension neoForge) {
         TaskProvider<Task> datagen = DatagenTasks.register(project, target);
         Provider<JavaLauncher> launcher = DatagenTasks.launcher(project);
         DirectoryProperty build = project.getLayout().getBuildDirectory();
@@ -44,7 +44,7 @@ public final class NeoForgeDatagen {
         };
     }
 
-    private static void createDataRun(NeoForgeExtension neoForge, DataRun run, String modId,
+    private static void createDataRun(ModDevExtension neoForge, DataRun run, String modId,
                                       Provider<Directory> gameDirectory, Provider<Directory> output) {
         neoForge.getRuns().create(run.name(), config -> {
             config.getType().set(run.type());

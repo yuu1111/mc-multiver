@@ -86,6 +86,19 @@ class NodesTest {
     }
 
     @Test
+    void legacyNeoForgeUsesTheNeoForgedDistributionAndJava17() {
+        var nodes = new Nodes();
+        nodes.node("1.20.1", NEOFORGE);
+        nodes.node("1.20.1", FABRIC, List.of(":fabric"));
+        var neo = nodes.registration("1.20.1-neoforge").target();
+        var fabric = nodes.registration("1.20.1-fabric").target();
+        assertEquals(61, neo.profile().classMajor());
+        assertEquals("1.20.1-47.1.106", neo.dependency());
+        assertEquals("0.92.13+1.20.1", fabric.dependency());
+        assertEquals(17, fabric.javaVersion());
+    }
+
+    @Test
     void rejectsDuplicateAndUnavailableProfiles() {
         var nodes = new Nodes();
         nodes.node("1.21.1", NEOFORGE);

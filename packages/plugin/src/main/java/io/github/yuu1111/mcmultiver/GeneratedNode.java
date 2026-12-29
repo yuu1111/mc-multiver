@@ -9,7 +9,9 @@ import io.github.yuu1111.mcmultiver.internal.source.SourcePipeline;
 
 import java.util.List;
 
+import net.neoforged.moddevgradle.dsl.ModDevExtension;
 import net.neoforged.moddevgradle.dsl.NeoForgeExtension;
+import net.neoforged.moddevgradle.legacyforge.dsl.LegacyForgeExtension;
 import org.gradle.api.Project;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.tasks.Delete;
@@ -25,15 +27,20 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
         if (fabric) {
             FabricAdapter.apply(project, target);
         } else {
-            project.getPluginManager().apply("net.neoforged.moddev");
+            project.getPluginManager().apply(target.legacyNeoForge()
+                    ? "net.neoforged.moddev.legacyforge" : "net.neoforged.moddev");
         }
         project.getRepositories().mavenCentral();
         JavaPluginExtension java = NodeProjects.configureToolchain(project, target);
         if (fabric) {
             FabricAdapter.access(project, target, sources.rows());
         } else {
-            NeoForgeExtension neo = neoForge();
-            neo.setVersion(target.dependency());
+            ModDevExtension neo = neoForge();
+            if (neo instanceof LegacyForgeExtension legacy) {
+                legacy.enable(settings -> settings.setNeoForgeVersion(target.dependency()));
+            } else {
+                ((NeoForgeExtension) neo).setVersion(target.dependency());
+            }
             AccessSetup.configureTransformer(project, neo, sources.rows());
         }
 
@@ -48,7 +55,10 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
         configureArchive(main);
     }
 
-    private NeoForgeExtension neoForge() {
+    private ModDevExtension neoForge() {
+        if (target.legacyNeoForge()) {
+            return project.getExtensions().getByType(LegacyForgeExtension.class);
+        }
         return project.getExtensions().getByType(NeoForgeExtension.class);
     }
 
@@ -57,7 +67,7 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
             FabricAdapter.metadata(project, target, modId);
             FabricDatagen.configure(project, target, modId);
         } else {
-            NeoForgeExtension neo = neoForge();
+            ModDevExtension neo = neoForge();
             neo.getMods().create(modId, mod -> mod.sourceSet(main));
             NeoForgeDatagen.configure(project, target, modId, neo);
         }
@@ -66,7 +76,11 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
     private void configureResources() {
         project.getTasks().named("processResources", ProcessResources.class, task -> {
             task.getInputs().property("minecraft", target.minecraft());
-            task.filesMatching("META-INF/neoforge.mods.toml", file ->
+            if (target.legacyNeoForge()) {
+                task.exclude("META-INF/neoforge.mods.toml");
+            }
+            String metadata = target.legacyNeoForge() ? "META-INF/mods.toml" : "META-INF/neoforge.mods.toml";
+            task.filesMatching(metadata, file ->
                     file.filter(line -> line.replace("${minecraft}", target.minecraft())));
         });
     }
@@ -89,6 +103,9 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
         project.getTasks().named("clean", Delete.class, task ->
                 task.delete(root.getLayout().getBuildDirectory().file("libs/" + archive)));
         String artifact = target.remapped() ? "remapJar" : "jar";
+        if (target.legacyNeoForge()) {
+            artifact = "reobfJar";
+        }
         project.getTasks().named(artifact, Jar.class, task -> {
             task.getArchiveFileName().set(archive);
             task.getDestinationDirectory().set(root.getLayout().getBuildDirectory().dir("libs"));

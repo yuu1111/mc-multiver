@@ -4,7 +4,7 @@
 
 ## 対応範囲と差分の置き場所（C方式）
 
-対象は Minecraft 1.21 系と 26 系のうち、**1.21.1 と 26.4.1**。それぞれ NeoForge と Fabric の 2 ローダーに対応する。サブプロジェクトはこの [4 ノード](#ノードと成果物) から宣言した分だけ生成する。任意の版を指定して変換したり、任意の Java 分岐をビルド時に評価したりするツールではない。
+対象は Minecraft **1.20.1・1.21.1・26.4.1**。それぞれ NeoForge と Fabric の 2 ローダーに対応する。サブプロジェクトはこの [6 ノード](#ノードと成果物) から宣言した分だけ生成する。任意の版を指定して変換したり、任意の Java 分岐をビルド時に評価したりするツールではない。
 
 共通コードは新しい版の名前で書く。差分を見つけたら、まず名前だけの違いか、呼び出し方の違いか、ファイル全体の違いかを判断する。
 
@@ -20,7 +20,7 @@
 
 ## 導入
 
-Gradle 9.9.4 と JDK 21・25 を用意する。26 系のシンボル解析には JDK 25 を使うため、`JAVA_HOME` と IDE の Gradle JVM を JDK 25 に設定し、`./gradlew -q javaToolchains` などで検出を確認する。初回は Maven と Minecraft の配布物の取得にネットワークが必要。プラグイン本体は Java 25 でビルドする。
+Gradle 9.9.4 と JDK 17・21・25 を用意する。26 系のシンボル解析には JDK 25 を使うため、`JAVA_HOME` と IDE の Gradle JVM を JDK 25 に設定し、`./gradlew -q javaToolchains` などで検出を確認する。初回は Maven と Minecraft の配布物の取得にネットワークが必要。プラグイン本体は Java 25 でビルドする。
 
 Mod プロジェクトには次の例をもとに `settings.gradle.kts` を 1 つ置く。`includeBuild` は mc-multiver のルートへの相対パスに変更する。例えば兄弟プロジェクトからは `includeBuild("../mc-multiver")`。別の Gradle プロジェクトとして `packages/sample` を開くときは Gradle 9.9.4 を選択する。
 
@@ -42,26 +42,34 @@ rootProject.name = "hello-multiver"
 nodes {
     modId = "hello_multiver"
     node("1.21.1", Loader.NEOFORGE)
+    node("1.20.1", Loader.NEOFORGE)
     node("26.4.1", Loader.NEOFORGE)
     node("1.21.1", Loader.FABRIC)
+    node("1.20.1", Loader.FABRIC)
     node("26.4.1", Loader.FABRIC)
     active = "26.4.1-neoforge"
     compat("example.platform.LoaderInfo") {
         bind("1.21.1", Loader.NEOFORGE, "example.platform.NeoForgeInfo")
+        bind("1.20.1", Loader.NEOFORGE, "example.platform.NeoForgeInfo")
         bind("26.4.1", Loader.NEOFORGE, "example.platform.NeoForgeInfo")
         bind("1.21.1", Loader.FABRIC, "example.platform.FabricInfo")
+        bind("1.20.1", Loader.FABRIC, "example.platform.FabricInfo")
         bind("26.4.1", Loader.FABRIC, "example.platform.FabricInfo")
     }
     compat("example.client.screen.GreetingScreen") {
         bind("1.21.1", Loader.FABRIC, "example.client.screen.LegacyGreetingScreen")
+        bind("1.20.1", Loader.FABRIC, "example.client.screen.LegacyGreetingScreen")
         bind("26.4.1", Loader.FABRIC, "example.client.screen.ClientGreetingScreen")
         bind("1.21.1", Loader.NEOFORGE, "example.client.screen.LegacyGreetingScreen")
+        bind("1.20.1", Loader.NEOFORGE, "example.client.screen.LegacyGreetingScreen")
         bind("26.4.1", Loader.NEOFORGE, "example.client.screen.ClientGreetingScreen")
     }
     compat("example.datagen.lang.Translations") {
         bind("1.21.1", Loader.FABRIC, "example.datagen.lang.FabricTranslations")
+        bind("1.20.1", Loader.FABRIC, "example.datagen.lang.FabricTranslations")
         bind("26.4.1", Loader.FABRIC, "example.datagen.lang.FabricTranslations")
         bind("1.21.1", Loader.NEOFORGE, "example.datagen.lang.LegacyTranslations")
+        bind("1.20.1", Loader.NEOFORGE, "example.datagen.lang.LegacyTranslations")
         bind("26.4.1", Loader.NEOFORGE, "example.datagen.lang.ClientTranslations")
     }
 }
@@ -82,10 +90,16 @@ renames {
 
 | Minecraft | Loader | NeoForge または Fabric API | Java | 名前の解決 |
 |---|---|---|---|---|
+| 1.20.1 | NEOFORGE | 1.20.1-47.1.106 | 17 | MCP の公式名から SRG に再難読化 |
+| 1.20.1 | FABRIC | 0.92.13+1.20.1 | 17 | 配布時に intermediary に変換 |
 | 1.21.1 | NEOFORGE | 21.1.269 | 21 | NeoForm の公式マッピングを使用 |
 | 26.4.1 | NEOFORGE | 26.4.1.7-beta | 25 | 非難読化済みの名前を使用 |
 | 1.21.1 | FABRIC | 0.116.19+1.21.1 | 21 | Mojang 公式名でコンパイルし、配布時に intermediary に変換 |
 | 26.4.1 | FABRIC | 0.170.1+26.4.1 | 25 | 非難読化済みの official 名を使用 |
+
+1.20.1 は [公式では Forge 推奨](https://docs.neoforged.net/user/docs/)だが、ここでは [NeoForged の forge](https://maven.neoforged.net/releases/net/neoforged/forge/maven-metadata.xml) を使う。`net.neoforged.moddev.legacyforge` の `enable` に `neoForgeVersion` を渡し、`META-INF/mods.toml` と `reobfJar` を採用する。MinecraftForge への代替ではない。Fabric API は [公式 Maven](https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml) で同じ Minecraft 版の配布物を選ぶ。
+
+[1.20.1 の改名候補](../scripts/rename_1201_hints.txt) は 1.21.1 の JAR と照合する。描画の Chunk → Section は改名表、`ResourceLocation` のコンストラクターと `parse`、言語生成の引数、旧イベントバスの違いはノード別実装で扱う。1.20.1 の検証範囲はコンパイル、結合先のテストと配布 JAR 検査。サンプルの Mixin・アクセス規則・データ生成の配布環境での動作は保証しない。
 
 対応表は固定し、ネットワークから最新版を自動選択しない。`net.neoforged.moddev` 2.0.152 にノードごとの NeoForge バージョンを渡す。依存座標とマッピング処理は ModDevGradle と NeoForm に任せる。Fabric は Loom 1.20.2 と Fabric Loader 0.20.1 を使う。1.21.1 では `net.fabricmc.fabric-loom-remap` と `modImplementation`、26.4.1 では `net.fabricmc.fabric-loom` と `implementation` を使う。空の宣言、同一ノードの重複、未対応の版、未宣言の選択もエラーにする。
 
@@ -250,6 +264,7 @@ JDK 25 の `javap` を PATH に置くか `--javap` で指定する。`-p -s` で
 nodes=packages/sample/.multiver/nodes
 api="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-api"
 python3 scripts/check_renames.py \
+  "$nodes"/1.20.1-neoforge/build/moddev/artifacts/forge-1.20.1-47.1.106.jar \
   "$nodes"/1.21.1-neoforge/build/moddev/artifacts/neoforge-21.1.269.jar \
   "$nodes"/26.4.1-neoforge/build/moddev/artifacts/minecraft-patched-26.4.1.7-beta.jar \
   "$api"/0.116.19+1.21.1/*/fabric-api-0.116.19+1.21.1.jar \
@@ -257,7 +272,7 @@ python3 scripts/check_renames.py \
   --output candidates.tsv
 ```
 
-4. [照合スクリプト](../scripts/check_renames.py) は Fabric の networking モジュールを一時展開し、両表を順に再生成する。候補が一意にならない場合や同梱表と差がある場合は失敗する。候補ファイルで同梱表を自動上書きしない。差分を確認し、引数や振る舞いの変更は互換実装に分ける。承認した行だけを同梱表に反映して再照合する。
+4. [照合スクリプト](../scripts/check_renames.py) は Fabric の networking モジュールを一時展開し、Minecraft の隣接 2 区間と Fabric の行を順に再生成する。候補が一意にならない場合や同梱表と差がある場合は失敗する。候補ファイルで同梱表を自動上書きしない。差分を確認し、引数や振る舞いの変更は互換実装に分ける。承認した行だけを同梱表に反映して再照合する。
 5. 新しい作業ディレクトリで `verifyAll` を再実行する。旧版 active の `compileMultiverIdeJava`、`datagen verifyAll`、実機の起動と Mixin・AW/AT の適用を確認する。クラスの差分は同じ JDK で生成した更新前の各 JAR と比較する。
 
 ## Mixin の文字列ターゲット
@@ -369,16 +384,16 @@ repo="$(cd ../mc-e2e && pwd)"
 
 ### CI
 
-[GitHub Actions](../.github/workflows/ci.yml) は Linux 上で JDK 21・25 を用意し、空のチェックアウトで `verifyAll` と改名表の照合を実行する。固定コミットの公開ランナーを別ディレクトリに取得し、Xvfb と Mesa Lavapipe で 26.4.1 Fabric のタイトル画面を検証する。権限は `contents: read` のみ。独自のシークレットは不要。Private の GitHub-hosted runner 利用枠が必要。datagen の動作検証は上記の手順で別途行う。
+[GitHub Actions](../.github/workflows/ci.yml) は Linux 上で JDK 17・21・25 を用意し、空のチェックアウトで `verifyAll` と改名表の照合を実行する。固定コミットの公開ランナーを別ディレクトリに取得し、Xvfb と Mesa Lavapipe で 26.4.1 Fabric のタイトル画面を検証する。権限は `contents: read` のみ。独自のシークレットは不要。Private の GitHub-hosted runner 利用枠が必要。datagen の動作検証は上記の手順で別途行う。
 
 ## 単一ビルドの合格条件
 
-サンプルの 4 ノードを、同じ Gradle daemon が管理する 1 回の `verifyAll` で生成できること。設定スクリプトとプラグインは daemon の JVM 上で動く。各ノードの Java toolchain はコンパイラなどの実行環境を選ぶもので、daemon を切り替えるものではない。
+サンプルの 6 ノードを、同じ Gradle daemon が管理する 1 回の `verifyAll` で生成できること。設定スクリプトとプラグインは daemon の JVM 上で動く。各ノードの Java toolchain はコンパイラなどの実行環境を選ぶもので、daemon を切り替えるものではない。
 
-1. 追跡ファイルだけを新しいディレクトリに展開する。JDK 21 と 25 を Gradle から検出できるようにし、`JAVA_HOME` は開始前に JDK 25 に設定して最後まで変えない。依存の生成から検証する場合は新しい `GRADLE_USER_HOME` を使う。
-2. ルートから `./gradlew -p packages/sample verifyAll --no-build-cache --no-configuration-cache --warning-mode fail --info` を 1 回実行する。`-p packages/sample` は Mod プロジェクトを選択する。ルートの `./gradlew build` の検証対象はプラグイン本体と連携モジュールに限られる。`includeBuild("../..")` は開発中のプラグインの解決用であり、4 ノードはすべて `packages/sample` のサブプロジェクトとする。
+1. 追跡ファイルだけを新しいディレクトリに展開する。JDK 17・21・25 を Gradle から検出できるようにし、`JAVA_HOME` は開始前に JDK 25 に設定して最後まで変えない。依存の生成から検証する場合は新しい `GRADLE_USER_HOME` を使う。
+2. ルートから `./gradlew -p packages/sample verifyAll --no-build-cache --no-configuration-cache --warning-mode fail --info` を 1 回実行する。`-p packages/sample` は Mod プロジェクトを選択する。ルートの `./gradlew build` の検証対象はプラグイン本体と連携モジュールに限られる。`includeBuild("../..")` は開発中のプラグインの解決用であり、6 ノードはすべて `packages/sample` のサブプロジェクトとする。
 3. daemon の PID と JVM バージョン、NeoForge の `createMinecraftArtifacts`、旧版 Fabric の `remapJar`、全ノードの `compileJava`、`jar` の実行結果、`compileJava` の実際のコンパイラを記録する。外部ツールやコンパイラの子 JVM は daemon と区別する。
-4. `packages/sample/build/libs` の 4 JAR に `example/HelloMultiver.class` があることを確認する。1.21.1 は Java 21（class major 65）、26.4.1 は Java 25（69）とし、Mod メタデータの Minecraft 要求版も照合する。
+4. `packages/sample/build/libs` の 6 JAR に `example/HelloMultiver.class` があることを確認する。1.20.1 は Java 17（class major 61）、1.21.1 は Java 21（65）、26.4.1 は Java 25（69）とし、Mod メタデータの Minecraft 要求版も照合する。
 
 ノード別に Gradle を起動した結果の合算は不可。両立しない場合は失敗したタスク、JVM、エラーを記録し、構成変更の判断を待つ。この判定にゲーム起動や datagen は含まない。
 

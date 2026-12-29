@@ -1,4 +1,7 @@
 # since	kind	owner-or-new-type	new-name	new-descriptor	old-name-or-type
+1.21.1	type	net.minecraft.client.renderer.chunk.SectionRenderDispatcher	-	-	net.minecraft.client.renderer.chunk.ChunkRenderDispatcher
+1.21.1	method	net.minecraft.client.renderer.LevelRenderer	getSectionRenderDispatcher	()Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher;	getChunkRenderDispatcher
+1.21.1	method	net.minecraft.client.renderer.LevelRenderer	isSectionCompiled	(Lnet/minecraft/core/BlockPos;)Z	isChunkCompiled
 1.21.11	type	net.minecraft.resources.Identifier	-	-	net.minecraft.resources.ResourceLocation
 1.21.11	method	net.minecraft.resources.ResourceKey	identifier	()Lnet/minecraft/resources/Identifier;	location
 1.21.11	field	net.minecraft.resources.ResourceKey	identifier	Lnet/minecraft/resources/Identifier;	location

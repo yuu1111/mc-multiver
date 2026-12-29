@@ -34,14 +34,15 @@ def networking(bundle, dest):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("old_minecraft", "new_minecraft", "old_fabric_api", "new_fabric_api"):
+    for name in ("minecraft_1201", "old_minecraft", "new_minecraft", "old_fabric_api", "new_fabric_api"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--output", type=Path, help="write candidates separately for review")
     args = parser.parse_args()
     if args.output and args.output.resolve() == TABLE.resolve():
         parser.error("Choose a separate candidate file, not the bundled table")
     try:
-        rows = checked_rows(args.old_minecraft, args.new_minecraft, "rename_hints.txt")
+        rows = checked_rows(args.minecraft_1201, args.old_minecraft, "rename_1201_hints.txt")
+        rows.extend(checked_rows(args.old_minecraft, args.new_minecraft, "rename_hints.txt"))
         with TemporaryDirectory() as tmp:
             old = networking(args.old_fabric_api, Path(tmp) / "old.jar")
             new = networking(args.new_fabric_api, Path(tmp) / "new.jar")

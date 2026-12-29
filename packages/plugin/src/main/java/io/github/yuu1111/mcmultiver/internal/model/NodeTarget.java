@@ -20,6 +20,10 @@ public record NodeTarget(MinecraftProfile profile, Loader loader, String depende
         return profile.javaVersion();
     }
 
+    public boolean legacyNeoForge() {
+        return loader == Loader.NEOFORGE && minecraft().equals("1.20.1");
+    }
+
     public boolean remapped() {
         return loader == Loader.FABRIC && profile.fabricRemap();
     }

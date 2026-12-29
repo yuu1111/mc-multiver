@@ -7,7 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-import net.neoforged.moddevgradle.dsl.NeoForgeExtension;
+import net.neoforged.moddevgradle.dsl.ModDevExtension;
 import org.gradle.api.GradleException;
 import org.gradle.api.Project;
 import org.gradle.api.file.Directory;
@@ -40,7 +40,7 @@ public final class AccessSetup {
         includeWidener(project, generation.flatMap(GenerateAccess::getWidener));
     }
 
-    public static void configureTransformer(Project project, NeoForgeExtension neoForge, List<String> rows) {
+    public static void configureTransformer(Project project, ModDevExtension neoForge, List<String> rows) {
         File source = accessFile(project.getRootProject());
         if (source == null) {
             return;
@@ -86,7 +86,7 @@ public final class AccessSetup {
         project.getTasks().named("processResources", ProcessResources.class, task -> task.from(widener));
     }
 
-    private static void includeTransformer(Project project, NeoForgeExtension neoForge,
+    private static void includeTransformer(Project project, ModDevExtension neoForge,
                                              Provider<RegularFile> transformer) {
         neoForge.getAccessTransformers().from(transformer);
         project.getTasks().named("processResources", ProcessResources.class, task ->

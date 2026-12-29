@@ -18,18 +18,20 @@ jobs:
         with:
           distribution: temurin
           java-version: |
+            17
             21
             25
-      - name: Build both plugins, run tests and inspect all four JARs
+      - name: Build both plugins, run tests and inspect all six JARs
         run: >-
           ./gradlew --no-daemon --no-build-cache --max-workers=2 --warning-mode=fail
-          -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME
+          -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME
           -Dorg.gradle.jvmargs=-Xmx2304m -p packages/sample verifyAll
       - name: Verify Minecraft and Fabric rename hints
         run: |
           api="$HOME/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-api"
           nodes=packages/sample/.multiver/nodes
           python3 scripts/check_renames.py \
+            "$nodes"/1.20.1-neoforge/build/moddev/artifacts/forge-1.20.1-47.1.106.jar \
             "$nodes"/1.21.1-neoforge/build/moddev/artifacts/neoforge-21.1.269.jar \
             "$nodes"/26.4.1-neoforge/build/moddev/artifacts/minecraft-patched-26.4.1.7-beta.jar \
             "$api"/0.116.19+1.21.1/*/fabric-api-0.116.19+1.21.1.jar \
@@ -57,7 +59,7 @@ jobs:
           repo="$GITHUB_WORKSPACE/build/mc-e2e"
           runner=("$repo"/packages/runner-cli/build/libs/runner-cli-*-all.jar)
           xvfb-run -a ./gradlew --no-daemon --max-workers=2 -p packages/sample mcE2e \
-            -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME \
+            -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME \
             -PmcE2e.node=26.4.1-fabric -PmcE2e.repoRoot="$repo" \
             -PmcE2e.runnerJar="${runner[0]}" \
             -PmcE2e.scenario="$repo/packages/scenario/examples/title-screen.json"

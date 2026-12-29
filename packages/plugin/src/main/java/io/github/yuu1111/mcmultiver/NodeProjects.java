@@ -29,12 +29,15 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
             JavaPluginExtension java = configureToolchain(project, target);
             Artifacts.register(project, target, nodes, java.getSourceSets().getByName("main"), "jar");
             project.getPluginManager().withPlugin("net.fabricmc.fabric-loom-remap", plugin ->
-                    Artifacts.remapped(project));
+                    Artifacts.remapped(project, "remapJar"));
         });
         project.afterEvaluate(evaluated -> {
             String path = evaluated.getPath();
             if (!evaluated.getPluginManager().hasPlugin("java")) {
                 throw new GradleException("Node project requires Java: " + path);
+            }
+            if (target.legacyNeoForge() && evaluated.getPlugins().hasPlugin("net.neoforged.moddev.legacyforge")) {
+                Artifacts.remapped(evaluated, "reobfJar");
             }
             if (path.equals(node.sourceProject())) {
                 sourcePipeline(target).configureExisting(evaluated);

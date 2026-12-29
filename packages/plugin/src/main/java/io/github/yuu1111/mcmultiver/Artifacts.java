@@ -13,7 +13,6 @@ import org.gradle.jvm.tasks.Jar;
 
 public final class Artifacts {
     private static final String VERIFY_ARTIFACTS = "verifyArtifacts";
-    private static final String REMAP_JAR = "remapJar";
 
     private final Project project;
     private final Nodes nodes;
@@ -38,12 +37,12 @@ public final class Artifacts {
 
     static void register(Project project, NodeTarget target, Nodes nodes, SourceSet main, String artifact) {
         Artifacts artifacts = new Artifacts(project, nodes, target);
-        artifacts.registerVerification(VERIFY_ARTIFACTS, artifact, main, artifact.equals(REMAP_JAR));
+        artifacts.registerVerification(VERIFY_ARTIFACTS, artifact, main, !artifact.equals("jar"));
         project.getExtensions().add("multiverArtifacts", artifacts);
     }
 
-    static void remapped(Project project) {
-        Provider<RegularFile> archive = archiveFile(project, REMAP_JAR);
+    static void remapped(Project project, String taskName) {
+        Provider<RegularFile> archive = archiveFile(project, taskName);
         project.getTasks().named(VERIFY_ARTIFACTS, VerifyArtifacts.class, task -> {
             task.getArchive().set(archive);
             task.getRemapped().set(true);

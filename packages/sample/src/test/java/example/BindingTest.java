@@ -13,7 +13,7 @@ class BindingTest {
         String node = System.getProperty("node");
         assertEquals(node.endsWith("-fabric") ? "FabricInfo" : "NeoForgeInfo",
                 LoaderInfoBinding.create().getClass().getSimpleName());
-        assertEquals(node.startsWith("1.21.1-") ? "LegacyGreetingScreen" : "ClientGreetingScreen",
+        assertEquals(node.startsWith("1.") ? "LegacyGreetingScreen" : "ClientGreetingScreen",
                 GreetingScreenBinding.create().getClass().getSimpleName());
     }
 }
