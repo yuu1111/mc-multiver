@@ -16,7 +16,7 @@ import org.gradle.api.tasks.compile.JavaCompile;
 import org.gradle.language.jvm.tasks.ProcessResources;
 
 public record SourcePipeline(NodeTarget target, boolean active, Map<String, String> bindings,
-                             String referencePath, List<String> rows) {
+                             String referencePath, List<String> rows, String group, List<String> roles) {
     public void configureGenerated(Project project) {
         JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
         SourceSet main = java.getSourceSets().getByName("main");
@@ -32,7 +32,7 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
 
     private void configure(Project project, JavaPluginExtension java, SourceSet main) {
         Project root = project.getRootProject();
-        Overlay overlay = new Overlay(root.file("src"), target);
+        Overlay overlay = new Overlay(root.file("src"), target, group, roles);
         SourceSet ide = active && !rows.isEmpty() ? java.getSourceSets().create("multiverIde") : null;
         SourceDirectorySet sources = configureJavaSources(project, overlay, ide);
         configureResources(project, main, overlay);

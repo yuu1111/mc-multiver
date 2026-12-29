@@ -45,6 +45,66 @@ class NodePipelineTest {
     }
 
     @Test
+    void rolesShareOnlyAssignedFilesAndRenameAgainstTheMatchingProject() throws IOException {
+        var modules = java.util.List.of("oldClient", "oldServer", "client", "server");
+        for (String name : modules) {
+            createDirectories(root.resolve(name));
+        }
+        write("settings.gradle", """
+                import io.github.yuu1111.mcmultiver.Loader
+                plugins { id 'io.github.yuu1111.mcmultiver' }
+                include 'client', 'server', 'oldClient', 'oldServer', 'oldApi', 'currentApi'
+                nodes {
+                    versionGroup("legacy", ["1.20.1", "1.21.1"])
+                    node("1.21.1", Loader.FABRIC, [":oldClient": ["common", "client"], ":oldServer": ["common", "server"]])
+                    node("26.4.1", Loader.FABRIC, "custom", [":client": ["common", "client"], ":server": ["common", "server"]])
+                    compat("example.Api") {
+                        bind("1.21.1", Loader.FABRIC, "example.Client")
+                        bind("26.4.1", Loader.FABRIC, "example.Client")
+                    }
+                }
+                renames { since("1.21.11") { type("game.Legacy", "game.Modern") } }
+                """);
+        write("build.gradle", """
+                subprojects { apply plugin: 'java' }
+                project(':oldApi') { java.toolchain.languageVersion = JavaLanguageVersion.of(21) }
+                project(':server').dependencies.add('implementation', project(':currentApi').sourceSets.main.output)
+                project(':oldServer').dependencies.add('implementation', project(':oldApi').sourceSets.main.output)
+                """);
+        write("oldApi/src/main/java/game/Legacy.java", "package game; public class Legacy {}");
+        write("currentApi/src/main/java/game/Modern.java", "package game; public class Modern {}");
+        write("src/main/java/Unassigned.java", "invalid");
+        write("src/role/common/main/java/example/Shared.java", "package example; public class Shared {}");
+        write("src/role/common/loader/fabric/resources/flavor", "fabric");
+        write("src/role/common/version-group/legacy/resources/flavor", "legacy");
+        write("src/role/client/main/java/example/Api.java", "package example; public interface Api {}");
+        write("src/role/client/main/java/example/Client.java", "package example; public class Client implements Api {}");
+        write("src/role/server/main/java/example/Server.java", "package example; public class Server { game.Modern api; }");
+        write("src/role/server/version-group/legacy/java/example/Extra.java", "package example; public class Extra {}");
+        write("src/role/server/main/resources/server-only", "server");
+        write("oldServer/src/main/java/Local.java", "class Local {}");
+        GradleRunner.create().withProjectDir(root.toFile()).withPluginClasspath()
+                .withArguments("verifyAll", "--offline", "--max-workers=2", "--warning-mode=fail",
+                        "-Dorg.gradle.java.installations.fromEnv=JDK21,JAVA_HOME_21_X64,JAVA_HOME").build();
+        for (String name : modules) {
+            boolean old = name.startsWith("old");
+            boolean server = name.equals("server") || name.equals("oldServer");
+            try (var jar = new ZipFile(root.resolve(name + "/build/libs/" + name + ".jar").toFile())) {
+                assertNotNull(jar.getEntry("example/Shared.class"));
+                assertEquals(server, jar.getEntry("example/Server.class") != null, name);
+                assertEquals(server, jar.getEntry("server-only") != null, name);
+                assertEquals(server && old, jar.getEntry("example/Extra.class") != null, name);
+                assertEquals(server && old, jar.getEntry("Local.class") != null, name);
+                assertEquals(!server, jar.getEntry("example/Client.class") != null, name);
+                assertEquals(!server, jar.getEntry("example/ApiBinding.class") != null, name);
+                try (var in = jar.getInputStream(jar.getEntry("flavor"))) {
+                    assertEquals(old ? "legacy" : "fabric", new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+                }
+            }
+        }
+    }
+
+    @Test
     void existingModulesCompileOverlayWithCorrectBindingsAndKeepIdeHeadersOutOfTheJar() throws IOException {
         write("settings.gradle", """
                 import io.github.yuu1111.mcmultiver.Loader

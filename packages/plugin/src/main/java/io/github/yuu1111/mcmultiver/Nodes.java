@@ -21,6 +21,7 @@ public final class Nodes {
     private final Map<String, Registration> registrations = new LinkedHashMap<>();
     private final Set<String> assignedProjects = new HashSet<>();
     private final Map<String, Compat> apis = new LinkedHashMap<>();
+    private final Map<String, String> groups = new LinkedHashMap<>();
     private String active;
     private String modId;
 
@@ -43,19 +44,68 @@ public final class Nodes {
         active = id;
     }
 
+    public void versionGroup(String name, List<String> versions) {
+        validateName(name);
+        if (versions.isEmpty() || groups.containsValue(name)) {
+            throw new GradleException("Empty or duplicate version group: " + name);
+        }
+        Set<String> seen = new HashSet<>();
+        for (String version : versions) {
+            ReleaseVersion.parse(version);
+            if (!seen.add(version) || groups.containsKey(version)) {
+                throw new GradleException("Duplicate version group membership: " + version + " in " + name);
+            }
+        }
+        versions.forEach(version -> groups.put(version, name));
+    }
+
+    String versionGroupFor(String minecraft) {
+        return groups.get(minecraft);
+    }
+
+    private static void validateName(String name) {
+        if (!name.matches("[a-zA-Z0-9_-][a-zA-Z0-9_.-]*")) {
+            throw new GradleException("Invalid overlay name: " + name);
+        }
+    }
+
     public void node(String minecraft, Loader loader) {
-        register(NodeTarget.forVersion(minecraft, loader), List.of());
+        register(NodeTarget.forVersion(minecraft, loader), List.of(), Map.of());
     }
 
     public void node(String minecraft, Loader loader, List<String> projects) {
-        registerExisting(NodeTarget.forVersion(minecraft, loader), projects);
+        registerExisting(NodeTarget.forVersion(minecraft, loader), projects, Map.of());
     }
 
     public void node(String minecraft, Loader loader, String dependency, String... projects) {
+        registerExisting(customTarget(minecraft, loader, dependency), List.of(projects), Map.of());
+    }
+
+    public void node(String minecraft, Loader loader, Map<String, List<String>> roles) {
+        registerRoles(NodeTarget.forVersion(minecraft, loader), roles);
+    }
+
+    public void node(String minecraft, Loader loader, String dependency, Map<String, List<String>> roles) {
+        registerRoles(customTarget(minecraft, loader, dependency), roles);
+    }
+
+    private static NodeTarget customTarget(String minecraft, Loader loader, String dependency) {
         if (dependency.isBlank()) {
             throw new GradleException("Specify a loader dependency and at least one project");
         }
-        registerExisting(NodeTarget.forVersion(minecraft, loader).withDependency(dependency), List.of(projects));
+        return NodeTarget.forVersion(minecraft, loader).withDependency(dependency);
+    }
+
+    private void registerRoles(NodeTarget target, Map<String, List<String>> roles) {
+        Map<String, List<String>> copy = new LinkedHashMap<>();
+        roles.forEach((path, names) -> {
+            names.forEach(Nodes::validateName);
+            if (names.isEmpty() || names.size() != new HashSet<>(names).size()) {
+                throw new GradleException("Empty or duplicate roles for " + path + ": " + names);
+            }
+            copy.put(path, List.copyOf(names));
+        });
+        registerExisting(target, List.copyOf(copy.keySet()), Map.copyOf(copy));
     }
 
     public void compat(String api, Closure<?> configure) {
@@ -117,7 +167,7 @@ public final class Nodes {
         return foreign;
     }
 
-    private void registerExisting(NodeTarget target, List<String> paths) {
+    private void registerExisting(NodeTarget target, List<String> paths, Map<String, List<String>> roles) {
         List<String> projects = List.copyOf(paths);
         if (projects.isEmpty()) {
             throw new GradleException("Specify at least one existing project");
@@ -128,18 +178,27 @@ public final class Nodes {
                 throw new GradleException("Invalid or duplicate node project: " + path);
             }
         }
-        register(target, projects);
+        register(target, projects, roles);
     }
 
-    private void register(NodeTarget target, List<String> projects) {
-        Registration node = new Registration(target, projects);
+    private void register(NodeTarget target, List<String> projects, Map<String, List<String>> roles) {
+        Registration node = new Registration(target, projects, roles);
         if (registrations.putIfAbsent(target.id(), node) != null) {
             throw new GradleException("Duplicate node: " + target.id());
         }
         assignedProjects.addAll(projects);
     }
 
-    record Registration(NodeTarget target, List<String> projects) {
+    record Registration(NodeTarget target, List<String> projects, Map<String, List<String>> roles) {
+        String referenceProject(List<String> requested) {
+            for (String path : projects) {
+                if (requested.equals(roles.get(path))) {
+                    return path;
+                }
+            }
+            return sourceProject();
+        }
+
         String sourceProject() {
             return projects.isEmpty() ? ":" + target.id() : projects.getFirst();
         }

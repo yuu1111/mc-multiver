@@ -4,6 +4,7 @@ import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 import io.github.yuu1111.mcmultiver.internal.source.SourcePipeline;
 
 import java.util.List;
+import java.util.Map;
 
 import org.gradle.api.GradleException;
 import org.gradle.api.Project;
@@ -39,8 +40,8 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
             if (target.legacyNeoForge() && evaluated.getPlugins().hasPlugin("net.neoforged.moddev.legacyforge")) {
                 Artifacts.remapped(evaluated, "reobfJar");
             }
-            if (path.equals(node.sourceProject())) {
-                sourcePipeline(target).configureExisting(evaluated);
+            if (path.equals(node.sourceProject()) || node.roles().containsKey(path)) {
+                sourcePipeline(node, path).configureExisting(evaluated);
             }
         });
     }
@@ -53,7 +54,7 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
 
         if (node.projects().isEmpty()) {
             NodeTarget target = node.target();
-            new GeneratedNode(project, target, nodes).configure(sourcePipeline(target));
+            new GeneratedNode(project, target, nodes).configure(sourcePipeline(node, project.getPath()));
         } else {
             aggregateProjects(project, node.projects());
         }
@@ -80,10 +81,13 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
         project.getTasks().named("check", task -> task.dependsOn("verifyArtifacts"));
     }
 
-    private SourcePipeline sourcePipeline(NodeTarget target) {
+    private SourcePipeline sourcePipeline(Nodes.Registration node, String path) {
+        NodeTarget target = node.target();
+        List<String> roles = node.roles().getOrDefault(path, List.of());
         Nodes.Registration reference = nodes.reference(target);
         List<String> rows = renames.rows(target.minecraft(), reference.target().minecraft());
-        return new SourcePipeline(target, target.id().equals(selected), nodes.bindings(target.id()),
-                reference.sourceProject(), rows);
+        Map<String, String> bindings = path.equals(node.sourceProject()) ? nodes.bindings(target.id()) : Map.of();
+        return new SourcePipeline(target, target.id().equals(selected), bindings,
+                reference.referenceProject(roles), rows, nodes.versionGroupFor(target.minecraft()), roles);
     }
 }

@@ -47,11 +47,44 @@ nodes {
 }
 ```
 
-共通コードは `src/main/java` に、共通リソースは `src/main/resources` に置きます。同じ相対パスのファイルが複数ある場合は、`src/node/<ノード ID>`、`src/version/<Minecraft 版>`、`src/loader/<ローダー名>`、`src/main` の順で最初のものを使います。ローダー別の起動クラスと Mod 情報は [Fabric](packages/sample/src/loader/fabric) と [NeoForge](packages/sample/src/loader/neoforge) の例を参照してください。
+共通コードは `src/main/java` に、共通リソースは `src/main/resources` に置きます。ローダー別の起動クラスと Mod 情報は [Fabric](packages/sample/src/loader/fabric) と [NeoForge](packages/sample/src/loader/neoforge) の例を参照してください。
 
 名前だけが違う API は `renames` で指定できます。引数や処理が異なる場合は、[サンプルの設定](packages/sample/settings.gradle.kts)の `compat` と `bind` のように共通のインターフェースにノードごとの実装を割り当てます。
 
 Mod 側で `./gradlew verifyAll` を実行すると、各ノードのビルド、テスト、編集用スタブの混入などの検査を行います。配布用 JAR の出力先は `build/libs/<プロジェクト名>-<ノード ID>.jar` です。
+
+### 複数の版で差分を共有する
+
+`nodes` に `versionGroup("legacy", listOf("1.20.1", "1.21.1"))` を追加すると、登録した両版のノードで `src/version-group/legacy/java` と `src/version-group/legacy/resources` を使えます。グループの宣言だけではノードを作りません。同じ版を複数のグループに登録すると設定エラーになります。
+
+`java` または `resources` 以下の相対パスが同じ場合、次の順で最初に見つかったファイルを使います。
+
+1. `src/node/<ノード ID>`
+2. `src/version/<Minecraft 版>`
+3. `src/version-group/<グループ名>`
+4. `src/loader/<ローダー名>`
+5. `src/main`
+
+### 既存のプロジェクトにソースを割り当てる
+
+既存の Java プロジェクトごとに取り込むソースを変えるには、プロジェクトパスとロール名のリストを対応付けます。次は Groovy の `settings.gradle` で、プラグインを適用した後の設定例です。冒頭に `import io.github.yuu1111.mcmultiver.Loader` を置きます。
+
+```groovy
+include "client", "server"
+nodes {
+    versionGroup("legacy", ["1.20.1", "1.21.1"])
+    node("1.21.1", Loader.FABRIC, [
+        ":client": ["shared", "client"],
+        ":server": ["shared", "server"]
+    ])
+}
+```
+
+両方の JAR に入れるコードは `src/role/shared/main/java` に、旧版のサーバーだけで使うリソースは `src/role/server/version-group/legacy/resources` に置きます。各ロールでは `src` を `src/role/<ロール名>` に読み替えて上記の優先順を適用します。別のロールと同じ相対パスのファイルを同じプロジェクトに割り当てるとビルドに失敗します。
+
+この形式では、各プロジェクト自身のソースは残し、ルートからは指定したロールだけを取り込みます。`compat` のバインディングはマップの先頭のプロジェクトだけで生成するため、例では `:client` に API と実装を割り当てます。Kotlin DSL では `mapOf(":client" to listOf("shared", "client"), ":server" to listOf("shared", "server"))` を渡します。依存バージョンを上書きするときは、ローダーとマップの間に文字列で指定します。
+
+ロールを使わずに `node("1.21.1", Loader.FABRIC, [":client", ":server"])` または `node("1.21.1", Loader.FABRIC, "0.116.19+1.21.1", ":client", ":server")` と書くと、先頭のプロジェクトだけがルートの通常の `src` からオーバーレイを取り込みます。
 
 ## CI と同じ検証をローカルで実行する
 

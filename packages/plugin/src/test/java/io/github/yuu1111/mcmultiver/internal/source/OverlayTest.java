@@ -3,6 +3,7 @@ package io.github.yuu1111.mcmultiver.internal.source;
 import io.github.yuu1111.mcmultiver.Loader;
 import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
+import org.gradle.api.GradleException;
 import org.gradle.api.file.SourceDirectorySet;
 import org.gradle.testfixtures.ProjectBuilder;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import java.util.Set;
 
 import static java.nio.file.Files.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OverlayTest {
@@ -28,10 +30,10 @@ class OverlayTest {
         writeString(file, value);
     }
 
-    private SourceDirectorySet sources() {
+    private SourceDirectorySet sources(String... roles) {
         var target = NodeTarget.forVersion("1.21.1", Loader.NEOFORGE);
         var files = ProjectBuilder.builder().build().getObjects().sourceDirectorySet("java", "sources");
-        new Overlay(src.toFile(), target).apply(files, "java");
+        new Overlay(src.toFile(), target, "legacy", List.of(roles)).apply(files, "java");
         return files;
     }
 
@@ -42,11 +44,21 @@ class OverlayTest {
     @Test
     void moreSpecificLayersWinAtTheSamePath() throws IOException {
         var files = sources();
-        for (String layer : List.of("main", "loader/neoforge", "version/1.21.1", "node/1.21.1-neoforge")) {
+        for (String layer : List.of("main", "loader/neoforge", "version-group/legacy",
+                "version/1.21.1", "node/1.21.1-neoforge")) {
             String path = layer + "/java/example/A.java";
             write(path, layer);
             assertEquals(Set.of(file(path)), files.getFiles(), layer);
         }
+    }
+
+    @Test
+    void roleCollisionsFailEvenAcrossDifferentLayers() throws IOException {
+        write("role/shared/main/java/example/A.java", "common");
+        write("role/client/version-group/legacy/java/example/A.java", "client");
+        var files = sources("client", "shared");
+        var failure = assertThrows(GradleException.class, files::getFiles);
+        assertTrue(failure.getMessage().contains("Conflicting role files"));
     }
 
     @Test

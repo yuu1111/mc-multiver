@@ -1,6 +1,7 @@
 package io.github.yuu1111.mcmultiver;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.gradle.api.GradleException;
@@ -38,6 +39,26 @@ class NodesTest {
         assertThrows(GradleException.class, () -> nodes.node("1.21.1", FABRIC, List.of(":server")));
         nodes.node("1.21.1", FABRIC, "custom", ":legacy");
         assertEquals("custom", nodes.registration("1.21.1-fabric").target().dependency());
+    }
+
+    @Test
+    void groupMembershipMustBeUnambiguous() {
+        var nodes = new Nodes();
+        nodes.versionGroup("legacy", List.of("1.20.1", "1.21.1"));
+        assertThrows(GradleException.class, () -> nodes.versionGroup("legacy", List.of("26.4.1")));
+        assertThrows(GradleException.class, () -> nodes.versionGroup("other", List.of("26.4.1", "1.21.1")));
+        nodes.versionGroup("other", List.of("26.4.1"));
+        assertThrows(GradleException.class, () -> nodes.versionGroup("../escape", List.of("1.19.1")));
+    }
+
+    @Test
+    void roleAssignmentsRequireDistinctNamesAndExplicitProjects() {
+        var nodes = new Nodes();
+        for (var roles : List.of(List.<String>of(), List.of("common", "common"), List.of("../main"))) {
+            assertThrows(GradleException.class, () -> nodes.node("1.21.1", FABRIC, Map.of(":a", roles)));
+        }
+        nodes.node("1.21.1", FABRIC, Map.of(":a", List.of("common")));
+        assertThrows(GradleException.class, () -> nodes.node("26.4.1", NEOFORGE, List.of(":a")));
     }
 
     @Test
