@@ -8,6 +8,9 @@ import java.nio.file.Path;
 import java.util.List;
 
 import net.neoforged.moddevgradle.dsl.ModDevExtension;
+import net.neoforged.moddevgradle.legacyforge.dsl.LegacyForgeExtension;
+import net.neoforged.moddevgradle.legacyforge.dsl.ObfuscationExtension;
+import net.neoforged.srgutils.IMappingFile;
 import org.gradle.api.GradleException;
 import org.gradle.api.Project;
 import org.gradle.api.file.Directory;
@@ -16,6 +19,7 @@ import org.gradle.api.file.RegularFile;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.TaskProvider;
+import org.gradle.jvm.tasks.Jar;
 import org.gradle.language.jvm.tasks.ProcessResources;
 
 public final class AccessSetup {
@@ -47,6 +51,45 @@ public final class AccessSetup {
         }
         TaskProvider<GenerateAccess> generation = registerGeneration(project, source, rows, false);
         includeTransformer(project, neoForge, generation.flatMap(GenerateAccess::getTransformer));
+        if (neoForge instanceof LegacyForgeExtension) {
+            remapTransformer(project);
+        }
+    }
+
+    private static void remapTransformer(Project project) {
+        Provider<RegularFile> mappings = project.getExtensions().getByType(ObfuscationExtension.class)
+                .getNamedToSrgMappings();
+        project.getTasks().named("jar", Jar.class, jar -> {
+            jar.getInputs().file(mappings);
+            jar.filesMatching("META-INF/accesstransformer.cfg", file -> {
+                try {
+                    IMappingFile srg = IMappingFile.load(mappings.get().getAsFile());
+                    file.filter(line -> remapMember(line, srg));
+                } catch (IOException ex) {
+                    throw new UncheckedIOException(ex);
+                }
+            });
+        });
+    }
+
+    private static String remapMember(String line, IMappingFile srg) {
+        String[] parts = line.split(" ", 4);
+        if (parts.length < 3 || line.stripLeading().startsWith("#")) {
+            return line;
+        }
+        IMappingFile.IClass owner = srg.getClass(parts[1].replace('.', '/'));
+        if (owner == null || parts[2].startsWith("#")) {
+            return line;
+        }
+        String member = parts[2];
+        int paren = member.indexOf('(');
+        if (paren < 0) {
+            parts[2] = owner.remapField(member);
+        } else {
+            String descriptor = member.substring(paren);
+            parts[2] = owner.remapMethod(member.substring(0, paren), descriptor) + descriptor;
+        }
+        return String.join(" ", parts);
     }
 
     private static void writeIfChanged(Path path, String contents) throws IOException {

@@ -99,9 +99,9 @@ renames {
 
 1.20.1 は [公式では Forge 推奨](https://docs.neoforged.net/user/docs/)だが、ここでは [NeoForged の forge](https://maven.neoforged.net/releases/net/neoforged/forge/maven-metadata.xml) を使う。`net.neoforged.moddev.legacyforge` の `enable` に `neoForgeVersion` を渡し、`META-INF/mods.toml` と `reobfJar` を採用する。MinecraftForge への代替ではない。Fabric API は [公式 Maven](https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml) で同じ Minecraft 版の配布物を選ぶ。
 
-[1.20.1 の改名候補](../scripts/rename_1201_hints.txt) は 1.21.1 の JAR と照合する。描画の Chunk → Section は改名表、`ResourceLocation` のコンストラクターと `parse`、言語生成の引数、旧イベントバスの違いはノード別実装で扱う。1.20.1 の検証範囲はコンパイル、結合先のテストと配布 JAR 検査。サンプルの Mixin・アクセス規則・データ生成の配布環境での動作は保証しない。
+[1.20.1 の改名候補](../scripts/rename_1201_hints.txt) は 1.21.1 の JAR と照合する。描画の Chunk → Section は改名表、`ResourceLocation` のコンストラクターと `parse`、言語生成の引数、旧イベントバスの違いはノード別実装で扱う。サンプルの 1.20.1 では、[配布 JAR の検査とクライアントでの動作確認](#1201-の配布クライアント)を分けて行う。
 
-対応表は固定し、ネットワークから最新版を自動選択しない。`net.neoforged.moddev` 2.0.152 にノードごとの NeoForge バージョンを渡す。依存座標とマッピング処理は ModDevGradle と NeoForm に任せる。Fabric は Loom 1.20.2 と Fabric Loader 0.20.1 を使う。1.21.1 では `net.fabricmc.fabric-loom-remap` と `modImplementation`、26.4.1 では `net.fabricmc.fabric-loom` と `implementation` を使う。空の宣言、同一ノードの重複、未対応の版、未宣言の選択もエラーにする。
+対応表は固定し、ネットワークから最新版を自動選択しない。`net.neoforged.moddev` 2.0.152 にノードごとの NeoForge バージョンを渡す。依存座標とマッピング処理は ModDevGradle と NeoForm に任せる。Fabric は Loom 1.20.2 と Fabric Loader 0.20.1 を使う。1.20.1 と 1.21.1 では `net.fabricmc.fabric-loom-remap` と `modImplementation`、26.4.1 では `net.fabricmc.fabric-loom` と `implementation` を使う。空の宣言、同一ノードの重複、未対応の版、未宣言の選択もエラーにする。
 
 ID は `<Minecraft版>-<小文字のローダー>`。設定評価後に `.multiver/nodes/<ID>` を作成し、`:<ID>` として Gradle に登録する。ビルドスクリプトを複製しない。通常の `src/main/java` と `src/main/resources` を共有する。`META-INF/neoforge.mods.toml` 内の `${minecraft}` だけを出力時に置換する。サンプルの Mod ID と Mod バージョンは共通。JAR は Mod プロジェクトの `build/libs/<rootProject.name>-<ID>.jar` に出力する。
 
@@ -285,13 +285,15 @@ python3 scripts/check_renames.py \
 | `injection.Inject`、`Redirect`、`ModifyArg`、`ModifyArgs`、`ModifyVariable`、`ModifyConstant`（いずれも `injection` 配下） | `method` | メソッド名、JVM 記述子付きの名前、`Lowner;name(...)R` |
 | `injection.At` | `target` | `Lowner;name(...)R`、`Lowner;name:T`、`Lowner;` |
 
-所有者を省略した `method` は直近のクラスの `@Mixin` から対象を得る。名前だけなら解析クラスパスで対象型が直接宣言するメソッドを調べる。オーバーロードの変換先が異なるときは記述子を明記する。複数の対象クラスで異なる名前になるときも処理を止める。通常の文字列、コメント、別パッケージの同名注釈、`id` など対象外の属性、定数参照や連結式は変更しない。エスケープを含むリテラル、テキストブロック、動的セレクター、任意の拡張注釈、refmap の生成は対応範囲外。
+所有者を省略した `method` は直近のクラスの `@Mixin` から対象を得る。名前だけなら解析クラスパスで対象型が直接宣言するメソッドを調べる。オーバーロードの変換先が異なるときは記述子を明記する。複数の対象クラスで異なる名前になるときも処理を止める。通常の文字列、コメント、別パッケージの同名注釈、`id` など対象外の属性、定数参照や連結式は変更しない。エスケープを含むリテラル、テキストブロック、動的セレクター、任意の拡張注釈は対象外。`renameSources` は refmap を生成しない。
 
 [ResourceKeyMixin](../packages/sample/src/main/java/example/mixin/ResourceKeyMixin.java) は `identifier()Lnet/minecraft/resources/Identifier;` の内部で `identifier` フィールドを読む位置に注入する。1.21.1 向けにはメソッド・フィールドとも `location`、型は `ResourceLocation` に変換する。`require = 1` と必須の [Mixin 設定](../packages/sample/src/main/resources/hello_multiver.mixins.json) を使い、`./gradlew -p packages/sample datagen` で各プロセスのハンドラーが `hello_multiver ResourceKey Mixin applied` を出すことを確認する。コンパイルや設定の読み込みだけでは注入成功としない。
 
 ## Access Widener と Access Transformer
 
-Mod ルートの `src/main/access/mod.accesswidener`（AW、v1/v2 named）または `src/main/access/accesstransformer.cfg`（AT）を **片方だけ** 置く。両方あれば設定エラー、どちらもなければ生成しない。入力には最新ノードの名前を使う。`./gradlew -p packages/sample generateAccess` で各ノードの `.multiver/nodes/<ID>/build/generated/access/` に `mod.accesswidener` と `META-INF/accesstransformer.cfg` を生成する。所有者、メンバー名と記述子内の型はリネーム表で変換する。NeoForge には生成 AT を ModDevGradle の開発依存生成と `processResources` の両方に渡す。NeoForge の配布 JAR には AT だけを、Fabric には AW だけを収録する。Loom は構成時に AW を読むため、同じ変換で `.multiver/nodes/<ID>/loom-input/mod.accesswidener` を先に用意する。1.21.1 は開発時に named、配布時に intermediary、26.4.1 はどちらも official を使う。
+Mod ルートの `src/main/access/mod.accesswidener`（AW、v1/v2 named）または `src/main/access/accesstransformer.cfg`（AT）を **片方だけ** 置く。両方あれば設定エラー、どちらもなければ生成しない。入力には最新ノードの名前を使う。`./gradlew -p packages/sample generateAccess` で各ノードの `.multiver/nodes/<ID>/build/generated/access/` に `mod.accesswidener` と `META-INF/accesstransformer.cfg` を生成する。所有者、メンバー名と記述子内の型はリネーム表で変換する。NeoForge には生成 AT を ModDevGradle の開発依存生成と `processResources` の両方に渡す。NeoForge の配布 JAR には AT だけを、Fabric には AW だけを収録する。Loom は構成時に AW を読むため、同じ変換で `.multiver/nodes/<ID>/loom-input/mod.accesswidener` を先に用意する。Fabric 1.20.1 と 1.21.1 は開発時に named、配布時に intermediary、26.4.1 はどちらも official を使う。
+
+NeoForge 1.20.1 では開発用 AT に公式名を残し、`jar` で収録するときだけ `namedToSrgMappings` を使ってフィールド名とメソッド名を SRG に変換する。変換後の AT を含む JAR を `reobfJar` に渡す。
 
 | AW | AT |
 |---|---|
@@ -337,7 +339,7 @@ IntelliJ IDEA GUI での目視確認は未実施。Tooling API での依存順�
 
 ## ノード別 datagen
 
-`nodes` で Mod 登録と同じ `modId` を指定すると各ノードに `datagen` を登録する。未指定なら通常のビルドだけを構成する。各起動にはノードの Java toolchain を使う。NeoForge では ModDevGradle を使う。1.21.1 は `runData`（`data`、Java 21）、26.4.1 は `runData`（`clientData`）と `runServerData`（`serverData`）を別々の Java 25 プロセスで実行する。26.4.1-neoforge の `datagen` は両方を起動する。
+`nodes` で Mod 登録と同じ `modId` を指定すると各ノードに `datagen` を登録する。未指定なら通常のビルドだけを構成する。各起動にはノードの Java toolchain を使う。NeoForge では ModDevGradle を使う。1.20.1 は `runData`（`data`、Java 17）、1.21.1 は `runData`（`data`、Java 21）、26.4.1 は `runData`（`clientData`）と `runServerData`（`serverData`）を別々の Java 25 プロセスで実行する。26.4.1-neoforge の `datagen` は両方を起動する。
 
 Fabric は Loom の server 設定を継承した `runData` を使う。`fabric-api.datagen` を有効にし、Mod ID と出力先をノードごとに指定する。`fabric.mod.json` の `fabric-datagen` に [生成エントリーポイント](../packages/sample/src/loader/fabric/java/example/datagen/HelloDatagen.java) を登録する。
 
@@ -363,7 +365,15 @@ Fabric は Loom の server 設定を継承した `runData` を使う。`fabric-a
 
 各ノードのテストは Mod 直下の `src/test/java`、`src/test/resources` と `src/test/node/<ID>/java`、`src/test/node/<ID>/resources` を併用する。テストにはオーバーレイやリネームを適用しない。同名のクラスを二重定義しないこと。テストフレームワークは Mod 側で選ぶ。サンプルは JUnit でローダーと画面の実装を確認する。
 
-[配布物の検査](../packages/plugin/src/main/java/io/github/yuu1111/mcmultiver/internal/bytecode/VerifyArtifacts.java) は配布タスクの `archiveFile` を直接読む。古い JAR の残る出力ディレクトリを走査しない。重複ファイル、クラスの不足・余分なクラス、内部名とパスの不一致、class major の違い、IDE スタブの不可視注釈、他ノードにだけ割り当てた実装とその内部クラスを拒否する。remap しないノードは本番コンパイル出力と各クラスのバイトも比較する。旧版 Fabric は remap で参照名が変わるためこのバイト比較から除く。展開した依存クラスを含む fat JAR は想定しない。埋め込み JAR 内部の再帰検査や未登録の実装の意味判定はしない。
+[配布物の検査](../packages/plugin/src/main/java/io/github/yuu1111/mcmultiver/internal/bytecode/VerifyArtifacts.java) は配布タスクの `archiveFile` を直接読む。古い JAR の残る出力ディレクトリを走査しない。重複ファイル、クラスの不足・余分なクラス、内部名とパスの不一致、class major の違い、IDE スタブの不可視注釈、他ノードにだけ割り当てた実装とその内部クラスを拒否する。remap しないノードは本番コンパイル出力と各クラスのバイトも比較する。Fabric 1.20.1・1.21.1 と NeoForge 1.20.1 は remap で参照名が変わるためこのバイト比較から除く。展開した依存クラスを含む fat JAR は想定しない。埋め込み JAR 内部の再帰検査や未登録の実装の意味判定はしない。
+
+### 1.20.1 の配布クライアント
+
+[サンプルの `verifyArtifacts`](../packages/sample/build.gradle.kts) は、配布 JAR 内で `ResourceKey.location` の参照とアクセス規則が一致するかを調べる。Fabric ではフィールド `field_25138` とメソッド `method_29177` を、呼び出し側のバイトコード、AW、Mixin の `@Inject` と `@At` で照合する。NeoForge ではメソッド呼び出しと AT に加え、マニフェストの `MixinConfigs` から[設定](../packages/sample/src/node/1.20.1-neoforge/resources/hello_multiver.mixins.json)をたどり、refmap に `f_135777_` と `m_135782_` への対応があるかを調べる。refmap はサンプルで設定した Mixin のアノテーションプロセッサーが生成する。
+
+両ローダーの配布クライアントで `hello_multiver ResourceKey Mixin applied` と、Fabric では `hello_multiver Fabric AW applied`、NeoForge では `hello_multiver NeoForge AT applied` を確認した。Fabric は公開したフィールドを直接読み、NeoForge は本番環境で `getField("f_135777_")` を使って読み、どちらもメソッドの戻り値と照合する。
+
+同じ起動でゲーム JVM に `-Dhello_multiver.datagen=<出力先>` を渡し、両方で `assets/hello_multiver/lang/en_us.json` の生成を確認した。このシステムプロパティを指定すると、1.20.1 のサンプルが初期化時に言語プロバイダーを直接実行する。Gradle の `datagen` タスクとは別の検証で、配布クライアントの確認には mc-e2e の `scripts/check-production.py` を使う。
 
 ## 任意の mc-e2e 連携
 

@@ -1,5 +1,6 @@
 package example;
 
+import example.datagen.HelloDatagen;
 import example.datagen.lang.TranslationsBinding;
 import example.platform.LoaderInfo;
 
@@ -19,5 +20,6 @@ public final class HelloMultiver implements ModInitializer {
         }
         System.out.println(TranslationsBinding.create().greeting());
         System.out.println("hello_multiver Fabric AW applied: " + key.identifier);
+        HelloDatagen.generateIfRequested();
     }
 }

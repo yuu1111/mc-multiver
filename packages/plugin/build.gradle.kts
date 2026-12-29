@@ -14,6 +14,7 @@ repositories {
 
 dependencies {
     implementation("net.neoforged:moddev-gradle:2.0.152")
+    implementation("net.neoforged:srgutils:1.0.10")
     implementation("net.fabricmc:fabric-loom:1.20.2")
     implementation("org.ow2.asm:asm-tree:9.8")
     testImplementation(libs.junit.jupiter)

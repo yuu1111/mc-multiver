@@ -1,21 +1,33 @@
 package example.datagen.lang;
 
-import net.minecraftforge.eventbus.api.IEventBus;
+import java.nio.file.Path;
+
+import net.minecraft.data.CachedOutput;
+import net.minecraft.data.PackOutput;
 import net.minecraftforge.common.data.LanguageProvider;
 import net.minecraftforge.data.event.GatherDataEvent;
+import net.minecraftforge.eventbus.api.IEventBus;
 
 final class LegacyTranslations implements Translations {
     @Override
     public void register(IEventBus bus, String key, String value, Runnable onGenerate) {
         bus.addListener((GatherDataEvent event) -> {
-            onGenerate.run();
             event.getGenerator().addProvider(event.includeClient(),
-                    new LanguageProvider(event.getGenerator().getPackOutput(), "hello_multiver", "en_us") {
-                @Override
-                protected void addTranslations() {
-                    add(key, value.formatted("1.20.1"));
-                }
-            });
+                    language(event.getGenerator().getPackOutput(), key, value, onGenerate));
         });
+        String directory = System.getProperty("hello_multiver.datagen");
+        if (directory != null && !directory.isBlank()) {
+            language(new PackOutput(Path.of(directory)), key, value, onGenerate).run(CachedOutput.NO_CACHE).join();
+        }
+    }
+
+    private LanguageProvider language(PackOutput output, String key, String value, Runnable onGenerate) {
+        return new LanguageProvider(output, "hello_multiver", "en_us") {
+            @Override
+            protected void addTranslations() {
+                onGenerate.run();
+                add(key, value.formatted("1.20.1"));
+            }
+        };
     }
 }

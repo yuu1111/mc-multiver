@@ -1,8 +1,79 @@
+import groovy.json.JsonSlurper
+import io.github.yuu1111.mcmultiver.internal.bytecode.VerifyArtifacts
+import java.util.jar.JarFile
+import net.neoforged.moddevgradle.legacyforge.dsl.MixinExtension
+import org.objectweb.asm.ClassReader
+import org.objectweb.asm.tree.AnnotationNode
+import org.objectweb.asm.tree.ClassNode
+import org.objectweb.asm.tree.FieldInsnNode
+import org.objectweb.asm.tree.MethodInsnNode
+
 plugins { id("io.github.yuu1111.mcmultiver.e2e") }
 
 val junit = libs.junit
 
+fun JarFile.text(path: String) = getInputStream(checkNotNull(getEntry(path)) { "$name: missing $path" })
+    .bufferedReader().use { it.readText() }
+
+fun JarFile.readClass(path: String) = ClassNode().also { node ->
+    getInputStream(checkNotNull(getEntry(path)) { "$name: missing $path" }).use { ClassReader(it).accept(node, 0) }
+}
+
+fun AnnotationNode.argument(key: String) = values.chunked(2).single { it.first() == key }.last()
+
+fun JarFile.verifyResourceKey(fabric: Boolean) {
+    val owner = if (fabric) "net/minecraft/class_5321" else "net/minecraft/resources/ResourceKey"
+    val id = if (fabric) "Lnet/minecraft/class_2960;" else "Lnet/minecraft/resources/ResourceLocation;"
+    val field = if (fabric) "field_25138" else "f_135777_"
+    val method = if (fabric) "method_29177" else "m_135782_"
+    val entry = readClass("example/HelloMultiver.class")
+    val instructions = entry.methods.flatMap { it.instructions.toList() }
+    check(instructions.filterIsInstance<MethodInsnNode>().any {
+        it.owner == owner && it.name == method && it.desc == "()$id"
+    }) { "$name: missing $owner.$method()$id" }
+    if (fabric) {
+        check(instructions.filterIsInstance<FieldInsnNode>().any {
+            it.owner == owner && it.name == field && it.desc == id
+        }) { "$name: missing $owner.$field" }
+        val rules = text("mod.accesswidener").lines().map { it.split(Regex("\\s+")) }
+        check(listOf("accessWidener", "v2", "intermediary") in rules)
+        check(listOf("accessible", "field", owner, field, id) in rules)
+        check(listOf("accessible", "method", owner, method, "()$id") in rules)
+        val inject = readClass("example/mixin/ResourceKeyMixin.class").methods
+            .flatMap { it.visibleAnnotations.orEmpty() }
+            .single { it.desc == "Lorg/spongepowered/asm/mixin/injection/Inject;" }
+        check(inject.argument("method") == listOf("$method()$id"))
+        val at = (inject.argument("at") as List<*>).single() as AnnotationNode
+        check(at.argument("target") == "L$owner;$field:$id")
+    } else {
+        val rules = text("META-INF/accesstransformer.cfg").lines().map { it.substringBefore("#").trim() }
+        val prefix = "public ${owner.replace('/', '.')} "
+        check("$prefix$field" in rules && "$prefix$method()$id" in rules) { "$name: invalid SRG access rules" }
+        val config = "hello_multiver.mixins.json"
+        check(manifest.mainAttributes.getValue("MixinConfigs") == config)
+        val refmap = (JsonSlurper().parseText(text(config)) as Map<*, *>)["refmap"] as String
+        val mappings = (JsonSlurper().parseText(text(refmap)) as Map<*, *>)["mappings"] as Map<*, *>
+        val mixin = mappings["example/mixin/ResourceKeyMixin"] as Map<*, *>
+        check(mixin["location()$id"] == "L$owner;$method()$id")
+        check(mixin["L$owner;location:$id"] == "L$owner;$field:$id")
+    }
+}
+
 subprojects {
+    if (name.startsWith("1.20.1-")) {
+        val fabric = name.endsWith("-fabric")
+        tasks.withType<VerifyArtifacts>().configureEach {
+            doLast { JarFile(archive.get().asFile).use { it.verifyResourceKey(fabric) } }
+        }
+    }
+    pluginManager.withPlugin("net.neoforged.moddev.legacyforge") {
+        val config = "hello_multiver.mixins.json"
+        val mixin = extensions.getByType<MixinExtension>()
+        mixin.config(config)
+        mixin.add(extensions.getByType<SourceSetContainer>()["main"], "hello_multiver.refmap.json")
+        dependencies.add("annotationProcessor", "org.spongepowered:mixin:0.8.5:processor")
+        tasks.named<Jar>("jar") { manifest.attributes("MixinConfigs" to config) }
+    }
     pluginManager.withPlugin("java") {
         dependencies {
             add("testImplementation", junit.jupiter)
