@@ -17,9 +17,7 @@ final class Overlay {
     private final int groupWidth;
     private final int scopedLayerCount;
 
-    Overlay(File src, NodeTarget target, List<String> groups, List<String> roles) {
-        List<File> trees = roles.isEmpty() ? List.of(src)
-                : roles.stream().map(role -> new File(src, "role/" + role)).toList();
+    Overlay(List<File> trees, NodeTarget target, List<String> groups) {
         List<String> paths = new ArrayList<>();
         paths.add("node/" + target.id());
         paths.add("version/" + target.minecraft());

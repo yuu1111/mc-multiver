@@ -2,6 +2,7 @@ package io.github.yuu1111.mcmultiver.internal.source;
 
 import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +18,7 @@ import org.gradle.api.tasks.compile.JavaCompile;
 import org.gradle.language.jvm.tasks.ProcessResources;
 
 public record SourcePipeline(NodeTarget target, boolean active, Map<String, String> bindings,
-                             String referencePath, List<String> rows, List<String> groups, List<String> roles,
+                             String referencePath, List<String> rows, List<String> groups, List<Path> sourceRoots,
                              String groupReference, List<String> groupRows) {
     public void configureGenerated(Project project) {
         JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
@@ -33,8 +34,8 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
     }
 
     private void configure(Project project, JavaPluginExtension java, SourceSet main) {
-        Project root = project.getRootProject();
-        Overlay overlay = new Overlay(root.file("src"), target, groups, roles);
+        Path root = project.getRootDir().toPath();
+        Overlay overlay = new Overlay(sourceRoots.stream().map(root::resolve).map(Path::toFile).toList(), target, groups);
         SourceSet ide = active && !rows.isEmpty() ? java.getSourceSets().create("multiverIde") : null;
         SourceDirectorySet sources = configureJavaSources(project, overlay, ide);
         configureResources(project, main, overlay);

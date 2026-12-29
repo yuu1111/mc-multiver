@@ -105,6 +105,7 @@ class NodePipelineTest {
                     versionGroup("legacy", ["1.20.1", "1.21.1"])
                     node("1.21.1", Loader.FABRIC, [":oldClient": ["common", "client"], ":oldServer": ["common", "server"]])
                     node("26.4.1", Loader.FABRIC, "custom", [":client": ["common", "client"], ":server": ["common", "server"]])
+                    roleSource("server", "packages/agent-server/src/multiver")
                     compat("example.Api") {
                         bind("1.21.1", Loader.FABRIC, "example.Client")
                         bind("26.4.1", Loader.FABRIC, "example.Client")
@@ -126,9 +127,10 @@ class NodePipelineTest {
         write("src/role/common/version-group/legacy/resources/flavor", "legacy");
         write("src/role/client/main/java/example/Api.java", "package example; public interface Api {}");
         write("src/role/client/main/java/example/Client.java", "package example; public class Client implements Api {}");
-        write("src/role/server/main/java/example/Server.java", "package example; public class Server { game.Modern api; }");
-        write("src/role/server/version-group/legacy/java/example/Extra.java", "package example; public class Extra {}");
-        write("src/role/server/main/resources/server-only", "server");
+        write("src/role/server/main/java/Unused.java", "invalid");
+        write("packages/agent-server/src/multiver/main/java/example/Server.java", "package example; public class Server { game.Modern api; }");
+        write("packages/agent-server/src/multiver/version-group/legacy/java/example/Extra.java", "package example; public class Extra {}");
+        write("packages/agent-server/src/multiver/main/resources/server-only", "server");
         write("oldServer/src/main/java/Local.java", "class Local {}");
         GradleRunner.create().withProjectDir(root.toFile()).withPluginClasspath()
                 .withArguments("verifyAll", "--offline", "--max-workers=2", "--warning-mode=fail",

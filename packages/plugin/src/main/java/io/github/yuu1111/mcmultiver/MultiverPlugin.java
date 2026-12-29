@@ -43,6 +43,7 @@ public final class MultiverPlugin implements Plugin<Settings> {
         try {
             String saved = request == null && Files.exists(state) ? Files.readString(state).strip() : request;
             selected = nodes.select(saved);
+            nodes.validateRoleSources(settings.getRootDir().toPath());
             for (Nodes.Registration node : nodes.registrations()) {
                 String id = node.target().id();
                 Path directory = Files.createDirectories(local.resolve("nodes").resolve(id));

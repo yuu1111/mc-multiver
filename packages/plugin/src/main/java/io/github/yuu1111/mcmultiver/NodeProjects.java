@@ -104,7 +104,7 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
         List<String> rows = renames.rows(target.minecraft(), latest.target().minecraft());
         Map<String, String> bindings = path.equals(node.sourceProject()) ? nodes.bindings(target.id()) : Map.of();
         return new SourcePipeline(target, target.id().equals(selected), bindings,
-                latest.referenceProject(roles), rows, nodes.overlayGroupsFor(target.minecraft()), roles,
+                latest.referenceProject(roles), rows, nodes.overlayGroupsFor(target.minecraft()), nodes.sourceRoots(roles),
                 reference == latest ? null : reference.referenceProject(roles),
                 renames.rows(target.minecraft(), reference.target().minecraft()));
     }

@@ -4,6 +4,10 @@ import groovy.lang.Closure;
 import io.github.yuu1111.mcmultiver.internal.model.JavaTypes;
 import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -21,6 +25,7 @@ import org.gradle.api.GradleException;
 public final class Nodes {
     private final Map<String, Registration> registrations = new LinkedHashMap<>();
     private final Set<String> assignedProjects = new HashSet<>();
+    private final Map<String, Path> roleSources = new LinkedHashMap<>();
     private final Map<String, Compat> apis = new LinkedHashMap<>();
     private final Map<String, List<String>> groups = new LinkedHashMap<>();
     private final Set<String> groupNames = new HashSet<>();
@@ -92,9 +97,47 @@ public final class Nodes {
     }
 
     private static void validateName(String name) {
-        if (!name.matches("[a-zA-Z0-9_-][a-zA-Z0-9_.-]*")) {
+        if (name == null || !name.matches("[a-zA-Z0-9_-][a-zA-Z0-9_.-]*")) {
             throw new GradleException("Invalid overlay name: " + name);
         }
+    }
+
+    public void roleSource(String role, String path) {
+        validateName(role);
+        if (path == null || path.isBlank() || path.contains(":")) {
+            throw new GradleException("Expected a root-relative source path for " + role + ": " + path);
+        }
+        Path source;
+        try {
+            source = Path.of(path.replace('\\', '/')).normalize();
+        } catch (InvalidPathException ex) {
+            throw new GradleException("Invalid source path for " + role + ": " + path, ex);
+        }
+        if (source.getRoot() != null || source.startsWith("..")) {
+            throw new GradleException("Expected a root-relative source path for " + role + ": " + path);
+        }
+        if (roleSources.putIfAbsent(role, source) != null) {
+            throw new GradleException("Duplicate role source: " + role);
+        }
+    }
+
+    void validateRoleSources(Path root) throws IOException {
+        for (Map.Entry<String, Path> entry : roleSources.entrySet()) {
+            String role = entry.getKey();
+            if (registrations.values().stream().flatMap(node -> node.roles().values().stream())
+                    .noneMatch(names -> names.contains(role))) {
+                throw new GradleException("Unassigned source role: " + role);
+            }
+            Path source = root.resolve(entry.getValue());
+            if (!Files.isDirectory(source) || !source.toRealPath().startsWith(root.toRealPath())) {
+                throw new GradleException("Expected a source directory inside the project for " + role + ": " + source);
+            }
+        }
+    }
+
+    List<Path> sourceRoots(List<String> roles) {
+        return roles.isEmpty() ? List.of(Path.of("src"))
+                : roles.stream().map(role -> roleSources.getOrDefault(role, Path.of("src", "role", role))).toList();
     }
 
     public void node(String minecraft, Loader loader) {

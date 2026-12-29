@@ -1,11 +1,14 @@
 package io.github.yuu1111.mcmultiver;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import org.gradle.api.GradleException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static io.github.yuu1111.mcmultiver.Loader.FABRIC;
 import static io.github.yuu1111.mcmultiver.Loader.FORGE;
@@ -64,6 +67,30 @@ class NodesTest {
         }
         nodes.node("1.21.1", FABRIC, Map.of(":a", List.of("common")));
         assertThrows(GradleException.class, () -> nodes.node("26.4.1", NEOFORGE, List.of(":a")));
+    }
+
+    @Test
+    void roleSourcesRequireDistinctRolesAndRootRelativePaths() {
+        var nodes = new Nodes();
+        assertThrows(GradleException.class, () -> nodes.roleSource("../bad", "client"));
+        for (String path : List.of(" ", "/absolute", "C:\\outside", "src/../../escape", "..\\escape")) {
+            assertThrows(GradleException.class, () -> nodes.roleSource("client", path), path);
+        }
+        nodes.roleSource("client", "client");
+        assertThrows(GradleException.class, () -> nodes.roleSource("client", "other"));
+    }
+
+    @Test
+    void explicitSourcesRequireAnAssignedRoleAndExistingDirectory(@TempDir Path root) throws IOException {
+        var nodes = new Nodes();
+        nodes.roleSource("server", "server");
+        java.nio.file.Files.createDirectory(root.resolve("server"));
+        nodes.node("1.21.1", FABRIC, Map.of(":client", List.of("client")));
+        assertThrows(GradleException.class, () -> nodes.validateRoleSources(root));
+        nodes.node("26.4.1", FABRIC, Map.of(":server", List.of("server")));
+        nodes.validateRoleSources(root);
+        nodes.roleSource("client", "missing");
+        assertThrows(GradleException.class, () -> nodes.validateRoleSources(root));
     }
 
     @Test

@@ -37,7 +37,9 @@ class OverlayTest {
     private SourceDirectorySet tree(String kind, String... roles) {
         var target = NodeTarget.forVersion("1.21.1", Loader.NEOFORGE);
         var files = ProjectBuilder.builder().build().getObjects().sourceDirectorySet("java", "sources");
-        new Overlay(src.toFile(), target, List.of("subset", "legacy"), List.of(roles)).apply(files, kind);
+        var roots = roles.length == 0 ? List.of(src.toFile())
+                : List.of(roles).stream().map(role -> file("role/" + role)).toList();
+        new Overlay(roots, target, List.of("subset", "legacy")).apply(files, kind);
         return files;
     }
 
@@ -75,7 +77,7 @@ class OverlayTest {
     void forgeResourcesPreferForgeWithinEachLayerAndFallBackToNeoForge() throws IOException {
         var files = ProjectBuilder.builder().build().getObjects().sourceDirectorySet("resources", "resources");
         var target = NodeTarget.forVersion("1.19.2", Loader.FORGE);
-        new Overlay(src.toFile(), target, List.of("legacy"), List.of()).apply(files, "resources");
+        new Overlay(List.of(src.toFile()), target, List.of("legacy")).apply(files, "resources");
         for (String layer : List.of("loader/neoforge", "loader/forge", "version-group/legacy",
                 "version-group/legacy/loader/neoforge", "version-group/legacy/loader/forge")) {
             String path = layer + "/resources/META-INF/mods.toml";

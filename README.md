@@ -130,6 +130,16 @@ nodes {
 
 両方の JAR に入れるコードは `src/role/shared/main/java` に、旧版のサーバーだけで使うリソースは `src/role/server/version-group/legacy/resources` に置きます。各ロールでは `src` を `src/role/<ロール名>` に読み替えて上記の優先順を適用します。別のロールと同じ相対パスのファイルを同じプロジェクトに割り当てるとビルドに失敗します。
 
+ロールごとにソースを別の場所に置くには、同じ `nodes` ブロックに次の指定を追加します。
+
+```groovy
+roleSource("client", "packages/agent-client/src/multiver")
+```
+
+この例では、すべてのノードで `client` の起点が `src/role/client` から `packages/agent-client/src/multiver` に変わります。共通の Java ファイルは新しい起点の `main/java` に置きます。`resources` と `methods` にも同じ起点と優先順を使います。`shared` と `server` の起点は変わりません。
+
+`roleSource` には `node` で割り当てるロール名と、ルートプロジェクトからの相対パスを指定します。指定先はルート内の既存ディレクトリに限ります。同じロールに複数の起点は指定できません。
+
 この形式では、各プロジェクト自身のソースは残し、ルートからは指定したロールだけを取り込みます。`compat` のバインディングはマップの先頭のプロジェクトだけで生成するため、例では `:client` に API と実装を割り当てます。Kotlin DSL では `mapOf(":client" to listOf("shared", "client"), ":server" to listOf("shared", "server"))` を渡します。依存バージョンを上書きするときは、ローダーとマップの間に文字列で指定します。
 
 ロールを使わずに `node("1.21.1", Loader.FABRIC, [":client", ":server"])` または `node("1.21.1", Loader.FABRIC, "0.116.19+1.21.1", ":client", ":server")` と書くと、先頭のプロジェクトだけがルートの通常の `src` からオーバーレイを取り込みます。
