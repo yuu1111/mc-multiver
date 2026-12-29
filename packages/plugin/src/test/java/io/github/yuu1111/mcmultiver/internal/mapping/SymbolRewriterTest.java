@@ -35,6 +35,12 @@ class SymbolRewriterTest {
                 rules.rows("1.21.1", "26.4.1")).get(use);
     }
 
+    @Test void inferredTypeHasNoSourceToken() throws IOException {
+        rules.since("26.1", b -> b.type("api.Legacy", "api.Modern"));
+        String input = "class Use { void test(api.Modern a) { var value = a.next(); } }";
+        assertEquals(input.replace("api.Modern", "api.Legacy"), rewrite(input));
+    }
+
     @Test void symbolsNotSpellingDetermineEdits() throws IOException {
         rules.since("26.1", b -> {
             b.type("api.Legacy", "api.Modern");

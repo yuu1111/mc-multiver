@@ -143,6 +143,10 @@ public final class SymbolRewriter extends TreePathScanner<Void, Void> {
             return;
         }
         int end = (int) trees.getSourcePositions().getEndPosition(unit, node);
+        // javac inserts inferred types for var, but there is no type token to edit.
+        if (end == javax.tools.Diagnostic.NOPOS) {
+            return;
+        }
         int start = end - token.length();
         if (start < 0 || !source.regionMatches(start, token.toString(), 0, token.length())) {
             throw new IllegalArgumentException("Cannot isolate identifier " + token + " in " + unit.getSourceFile());
