@@ -16,15 +16,61 @@ Windows では `./gradlew.bat` を使います。6 ノードのテストと JAR 
 ./gradlew -p packages/sample switchNode '-Pmultiver.active=1.21.1-neoforge'
 ```
 
-通常の `verifyAll` はデータ生成を起動しません。言語ファイルやレシピを生成して JAR に含めるには、`./gradlew -p packages/sample datagen verifyAll` を実行してください。
+`verifyAll` ではゲームやデータ生成を起動しません。言語ファイルやレシピを生成して JAR に含めるには、`./gradlew -p packages/sample datagen verifyAll` を実行してください。
 
-1.20.1 のサンプルでは、Fabric と NeoForge の配布クライアントで Mixin の注入、非公開フィールドへのアクセス、言語ファイルの生成を確認しました。`verifyAll` はゲームを起動しません。[配布 JAR の検査項目と起動時の確認方法](docs/spec.md#1201-の配布クライアント)を参照してください。
+## 自分の Mod に導入する
 
-## 対応範囲
+Minecraft 1.20.1・1.21.1・26.4.1 と NeoForge・Fabric の組み合わせから、ビルドするものだけを `nodes` に登録します。各組み合わせをノードと呼びます。
 
-Minecraft **1.20.1・1.21.1・26.4.1** と **NeoForge・Fabric** の 6 通りに対応します。任意のバージョンへの自動移植やインライン条件分岐の変換は行いません。編集用スタブはすべての API 差を補うものではありません。
+Gradle 9.9.4 を使い、Mod プロジェクトと `mc-multiver` を同じディレクトリの下に置きます。Mod 側の `settings.gradle.kts` に次のように記述します。
 
-[仕様・導入・差分の選び方](docs/spec.md) · [ノード設定例](packages/sample/settings.gradle.kts)
+```kotlin
+import io.github.yuu1111.mcmultiver.Loader
+
+pluginManagement {
+    includeBuild("../mc-multiver") { name = "mc-multiver" }
+    repositories {
+        maven("https://maven.fabricmc.net/") { content { includeGroupByRegex("net[.]fabricmc.*") } }
+        gradlePluginPortal()
+        maven("https://maven.neoforged.net/releases")
+    }
+}
+
+plugins { id("io.github.yuu1111.mcmultiver") }
+
+rootProject.name = "my-mod"
+nodes {
+    modId = "my_mod"
+    node("1.21.1", Loader.NEOFORGE)
+    node("26.4.1", Loader.FABRIC)
+    active = "26.4.1-fabric"
+}
+```
+
+共通コードは `src/main/java` に、共通リソースは `src/main/resources` に置きます。同じ相対パスのファイルが複数ある場合は、`src/node/<ノード ID>`、`src/version/<Minecraft 版>`、`src/loader/<ローダー名>`、`src/main` の順で最初のものを使います。ローダー別の起動クラスと Mod 情報は [Fabric](packages/sample/src/loader/fabric) と [NeoForge](packages/sample/src/loader/neoforge) の例を参照してください。
+
+名前だけが違う API は `renames` で指定できます。引数や処理が異なる場合は、[サンプルの設定](packages/sample/settings.gradle.kts)の `compat` と `bind` のように共通のインターフェースにノードごとの実装を割り当てます。
+
+Mod 側で `./gradlew verifyAll` を実行すると、各ノードのビルド、テスト、編集用スタブの混入などの検査を行います。配布用 JAR の出力先は `build/libs/<プロジェクト名>-<ノード ID>.jar` です。
+
+## CI と同じ検証をローカルで実行する
+
+Ubuntu 24.04 で Python 3 と上記の JDK を用意し、`PATH` の `java` と `javap` に JDK 25 を使います。Gradle が JDK 17・21 を検出できない場合は `JAVA_HOME_17_X64` と `JAVA_HOME_21_X64` を設定してください。
+
+次のコマンドは、このリポジトリのルートで初回に実行します。`build/mc-e2e` には [CI](.github/workflows/ci.yml) と同じコミットを取得します。
+
+```sh
+git clone --no-checkout https://github.com/yuu1111/mc-e2e.git build/mc-e2e
+git -C build/mc-e2e checkout --detach 2d55426e09f85bce71ff5272489fa3374d590c22
+```
+
+`python3 scripts/ci.py` は次の検証を順に実行し、失敗した時点で停止します。`e2e` では `sudo apt-get` で Mesa、Xvfb、xauth をインストールします。ゲームを起動しない場合は最初の 2 つだけを順に実行してください。
+
+| コマンド | 検証内容 |
+| --- | --- |
+| `python3 scripts/ci.py verify` | 両プラグインとサンプルのビルド、テスト、6 個の配布 JAR の検査 |
+| `python3 scripts/ci.py renames` | `verify` で取得した Minecraft と Fabric API の JAR を使い、リネーム表を照合 |
+| `python3 scripts/ci.py e2e` | `mc-e2e` をビルドし、ソフトウェア Vulkan と Xvfb で Fabric 26.4.1 のタイトル画面を検証 |
 
 ## ライセンス
 
