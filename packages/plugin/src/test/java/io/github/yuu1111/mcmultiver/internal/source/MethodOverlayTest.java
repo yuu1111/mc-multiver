@@ -39,6 +39,15 @@ class MethodOverlayTest {
     }
 
     @Test
+    void dropsTypesUsedOnlyByTheReplacedSignature() throws IOException {
+        String code = merge("import newer.Canvas; import common.View; class A { void draw(Canvas c, View v) { v.show(); } }",
+                "import older.Stack; class A { void draw(Stack c, View v); }");
+        assertFalse(code.contains("import newer.Canvas;"));
+        assertTrue(code.contains("import common.View;"));
+        assertTrue(code.contains("import older.Stack;"));
+    }
+
+    @Test
     void signatureRequiresOneConcreteTarget() {
         for (String declaration : java.util.List.of("void missing();", "void empty();",
                 "native void run();", "abstract void run();")) {

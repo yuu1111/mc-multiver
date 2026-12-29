@@ -1,6 +1,7 @@
 package io.github.yuu1111.mcmultiver.internal.loader;
 
 import io.github.yuu1111.mcmultiver.internal.access.AccessSetup;
+import io.github.yuu1111.mcmultiver.internal.model.MinecraftProfile;
 import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
 import java.util.List;
@@ -12,7 +13,7 @@ import org.gradle.api.artifacts.dsl.DependencyHandler;
 import org.gradle.language.jvm.tasks.ProcessResources;
 
 public final class FabricAdapter {
-    private static final String LOADER_VERSION = "0.20.1";
+    private static final String LOADER_VERSION = MinecraftProfile.fabricLoaderVersion();
     private static final String LOOM_PLUGIN = "net.fabricmc.fabric-loom";
     private static final String REMAP_PLUGIN = "net.fabricmc.fabric-loom-remap";
 

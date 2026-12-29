@@ -24,6 +24,7 @@ public final class E2ePlugin implements Plugin<Project> {
             Provider<Node> node = providers.provider(() -> selectNode(root));
             task.getModJar().set(node.flatMap(selected -> selectArchive(root, selected, task)));
             task.getLoader().set(node.map(Node::loader));
+            task.getMinecraft().set(node.map(Node::minecraft));
 
             task.getRepoRoot().set(providers.provider(() -> root.file(required(root, "repoRoot")).getAbsolutePath()));
             task.getRunnerJar().fileProvider(providers.provider(() -> root.file(required(root, "runnerJar"))));
@@ -33,17 +34,17 @@ public final class E2ePlugin implements Plugin<Project> {
         });
     }
 
-    private record Node(Project project, String loader) {}
+    private record Node(Project project, String minecraft, String loader) {}
 
     private static Node selectNode(Project root) {
         String id = required(root, "node");
         int separator = id.lastIndexOf('-');
         String loader = id.substring(separator + 1);
         Project project = root.getChildProjects().get(id);
-        if (separator < 1 || project == null || !(loader.equals("fabric") || loader.equals("neoforge"))) {
+        if (separator < 1 || project == null || !(loader.equals("fabric") || loader.equals("neoforge") || loader.equals("forge"))) {
             throw new GradleException("Unknown mcE2e node: " + id);
         }
-        return new Node(project, loader);
+        return new Node(project, id.substring(0, separator), loader);
     }
 
     private static Provider<RegularFile> selectArchive(Project root, Node node, McE2e task) {
@@ -54,6 +55,9 @@ public final class E2ePlugin implements Plugin<Project> {
             throw new GradleException("mcE2e.devJar requires a remapped Fabric node and a named development client");
         }
         String archiveTask = remapped && !devJar ? "remapJar" : "jar";
+        if (task.getProductionClient().isPresent() && tasks.getNames().contains("reobfJar")) {
+            archiveTask = "reobfJar";
+        }
         return tasks.named(archiveTask, Jar.class).flatMap(Jar::getArchiveFile);
     }
 

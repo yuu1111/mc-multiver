@@ -16,7 +16,7 @@ import org.gradle.api.tasks.compile.JavaCompile;
 import org.gradle.language.jvm.tasks.ProcessResources;
 
 public record SourcePipeline(NodeTarget target, boolean active, Map<String, String> bindings,
-                             String referencePath, List<String> rows, String group, List<String> roles,
+                             String referencePath, List<String> rows, List<String> groups, List<String> roles,
                              String groupReference, List<String> groupRows) {
     public void configureGenerated(Project project) {
         JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
@@ -33,7 +33,7 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
 
     private void configure(Project project, JavaPluginExtension java, SourceSet main) {
         Project root = project.getRootProject();
-        Overlay overlay = new Overlay(root.file("src"), target, group, roles);
+        Overlay overlay = new Overlay(root.file("src"), target, groups, roles);
         SourceSet ide = active && !rows.isEmpty() ? java.getSourceSets().create("multiverIde") : null;
         SourceDirectorySet sources = configureJavaSources(project, overlay, ide);
         configureResources(project, main, overlay);
@@ -73,10 +73,13 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
     private void compose(Project project, Overlay overlay, SourceDirectorySet sources) {
         SourceDirectorySet base = project.getObjects().sourceDirectorySet("baseJava", "Base Java");
         SourceDirectorySet methods = project.getObjects().sourceDirectorySet("methods", "Method overlays");
+        SourceDirectorySet inherited = project.getObjects().sourceDirectorySet("inherited", "Subgroup methods");
+        overlay.inheritedMethods(inherited);
         overlay.apply(base, "java");
         overlay.apply(methods, "methods");
         TaskProvider<ComposeSources> generator = project.getTasks().register("composeSources", ComposeSources.class, task -> {
             task.getSources().from(base.include("**/*.java"));
+            task.getInheritedMethods().from(inherited.include("**/*.java"));
             task.getMethods().from(methods.include("**/*.java"));
             task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/composed/java"));
         });

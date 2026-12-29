@@ -4,7 +4,8 @@ import java.util.Locale;
 
 public enum Loader {
     NEOFORGE,
-    FABRIC;
+    FABRIC,
+    FORGE;
 
     public String id() {
         return name().toLowerCase(Locale.ROOT);

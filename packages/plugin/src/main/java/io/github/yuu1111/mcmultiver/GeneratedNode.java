@@ -27,7 +27,7 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
         if (fabric) {
             FabricAdapter.apply(project, target);
         } else {
-            project.getPluginManager().apply(target.legacyNeoForge()
+            project.getPluginManager().apply(target.legacyForge()
                     ? "net.neoforged.moddev.legacyforge" : "net.neoforged.moddev");
         }
         project.getRepositories().mavenCentral();
@@ -37,7 +37,7 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
         } else {
             ModDevExtension neo = neoForge();
             if (neo instanceof LegacyForgeExtension legacy) {
-                legacy.enable(settings -> settings.setNeoForgeVersion(target.dependency()));
+                legacy.enable(NodeProjects.legacySettings(target));
             } else {
                 ((NeoForgeExtension) neo).setVersion(target.dependency());
             }
@@ -56,7 +56,7 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
     }
 
     private ModDevExtension neoForge() {
-        if (target.legacyNeoForge()) {
+        if (target.legacyForge()) {
             return project.getExtensions().getByType(LegacyForgeExtension.class);
         }
         return project.getExtensions().getByType(NeoForgeExtension.class);
@@ -76,10 +76,10 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
     private void configureResources() {
         project.getTasks().named("processResources", ProcessResources.class, task -> {
             task.getInputs().property("minecraft", target.minecraft());
-            if (target.legacyNeoForge()) {
+            if (target.legacyForge()) {
                 task.exclude("META-INF/neoforge.mods.toml");
             }
-            String metadata = target.legacyNeoForge() ? "META-INF/mods.toml" : "META-INF/neoforge.mods.toml";
+            String metadata = target.legacyForge() ? "META-INF/mods.toml" : "META-INF/neoforge.mods.toml";
             task.filesMatching(metadata, file ->
                     file.filter(line -> line.replace("${minecraft}", target.minecraft())));
         });
@@ -103,7 +103,7 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
         project.getTasks().named("clean", Delete.class, task ->
                 task.delete(root.getLayout().getBuildDirectory().file("libs/" + archive)));
         String artifact = target.remapped() ? "remapJar" : "jar";
-        if (target.legacyNeoForge()) {
+        if (target.legacyForge()) {
             artifact = "reobfJar";
         }
         project.getTasks().named(artifact, Jar.class, task -> {

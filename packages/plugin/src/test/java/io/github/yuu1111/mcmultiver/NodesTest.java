@@ -8,6 +8,7 @@ import org.gradle.api.GradleException;
 import org.junit.jupiter.api.Test;
 
 import static io.github.yuu1111.mcmultiver.Loader.FABRIC;
+import static io.github.yuu1111.mcmultiver.Loader.FORGE;
 import static io.github.yuu1111.mcmultiver.Loader.NEOFORGE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -48,6 +49,10 @@ class NodesTest {
         assertThrows(GradleException.class, () -> nodes.versionGroup("legacy", List.of("26.4.1")));
         assertThrows(GradleException.class, () -> nodes.versionGroup("other", List.of("26.4.1", "1.21.1")));
         nodes.versionGroup("other", List.of("26.4.1"));
+        assertThrows(GradleException.class, () -> nodes.versionSubgroup("subset", "legacy", List.of("1.20.1", "26.4.1")));
+        nodes.versionSubgroup("subset", "legacy", List.of("1.20.1"));
+        assertThrows(GradleException.class, () -> nodes.versionSubgroup("duplicate", "legacy", List.of("1.20.1")));
+        assertThrows(GradleException.class, () -> nodes.versionGroup("subset", List.of("1.19.2")));
         assertThrows(GradleException.class, () -> nodes.versionGroup("../escape", List.of("1.19.1")));
     }
 
@@ -138,6 +143,22 @@ class NodesTest {
     }
 
     @Test
+    void forgeUsesItsOwnDistributionButReferencesNeoForgeRatherThanFabric() {
+        var nodes = new Nodes();
+        nodes.node("1.19.2", FORGE);
+        nodes.node("1.19.2", FABRIC);
+        nodes.node("1.20.1", FABRIC);
+        nodes.node("1.20.1", NEOFORGE);
+        var forge = nodes.registration("1.19.2-forge").target();
+        var fabric = nodes.registration("1.19.2-fabric").target();
+        assertEquals(61, forge.profile().classMajor());
+        assertEquals("1.19.2-43.5.0", forge.dependency());
+        assertEquals("0.77.0+1.19.2", fabric.dependency());
+        assertEquals(17, fabric.javaVersion());
+        assertEquals(":1.20.1-neoforge", nodes.reference(forge).sourceProject());
+    }
+
+    @Test
     void rejectsDuplicateAndUnavailableProfiles() {
         var nodes = new Nodes();
         nodes.node("1.21.1", NEOFORGE);
@@ -147,5 +168,7 @@ class NodesTest {
         assertEquals("1.21.1-fabric", nodes.select("1.21.1-fabric"));
         assertThrows(GradleException.class, () -> nodes.node("26.4.1", FABRIC));
         assertThrows(GradleException.class, () -> nodes.node("unknown", NEOFORGE));
+        assertThrows(GradleException.class, () -> nodes.node("1.19.2", NEOFORGE));
+        assertThrows(GradleException.class, () -> nodes.node("1.20.1", FORGE));
     }
 }

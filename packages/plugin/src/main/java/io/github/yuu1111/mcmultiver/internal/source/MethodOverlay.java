@@ -2,11 +2,13 @@ package io.github.yuu1111.mcmultiver.internal.source;
 
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.CompilationUnitTree;
+import com.sun.source.tree.IdentifierTree;
 import com.sun.source.tree.ImportTree;
 import com.sun.source.tree.MethodTree;
 import com.sun.source.tree.Tree;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.SourcePositions;
+import com.sun.source.util.TreeScanner;
 import com.sun.source.util.Trees;
 
 import java.io.IOException;
@@ -46,7 +48,22 @@ final class MethodOverlay {
             if (!base.name().equals(patch.name()) || base.type.getKind() != patch.type.getKind()) {
                 throw new IOException("Incompatible overlay: " + overlay + " for " + source);
             }
-            return base.apply(patch);
+            String merged = base.apply(patch);
+            if (base.unit.getImports().isEmpty()) {
+                return merged;
+            }
+            JavaFileObject input = new javax.tools.SimpleJavaFileObject(source.toUri(), JavaFileObject.Kind.SOURCE) {
+                @Override
+                public CharSequence getCharContent(boolean ignoreEncodingErrors) {
+                    return merged;
+                }
+            };
+            JavacTask parsed = (JavacTask) compiler.getTask(null, files, diagnostics, List.of("-proc:none"), null, List.of(input));
+            CompilationUnitTree result = parsed.parse().iterator().next();
+            if (!diagnostics.getDiagnostics().isEmpty()) {
+                throw new IOException(diagnostics.getDiagnostics().toString());
+            }
+            return new Unit(result, Trees.instance(parsed).getSourcePositions()).withoutUnusedImports();
         }
     }
 
@@ -77,6 +94,26 @@ final class MethodOverlay {
 
         int end(Tree tree) {
             return (int) positions.getEndPosition(unit, tree);
+        }
+
+        String withoutUnusedImports() {
+            Set<String> used = new HashSet<>();
+            new TreeScanner<Void, Void>() {
+                @Override
+                public Void visitIdentifier(IdentifierTree identifier, Void ignored) {
+                    used.add(identifier.getName().toString());
+                    return null;
+                }
+            }.scan(type, null);
+            StringBuilder result = new StringBuilder(text);
+            for (ImportTree imp : unit.getImports().reversed()) {
+                String path = imp.getQualifiedIdentifier().toString();
+                String simple = path.substring(path.lastIndexOf('.') + 1);
+                if (!imp.isStatic() && !simple.equals("*") && !used.contains(simple)) {
+                    result.delete(start(imp), end(imp));
+                }
+            }
+            return result.toString();
         }
 
         String apply(Unit patch) throws IOException {

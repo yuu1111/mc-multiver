@@ -52,6 +52,7 @@ class NodePipelineTest {
                 include 'old', 'legacy', 'current'
                 nodes {
                     versionGroup('legacy', ['1.20.1', '1.21.1'])
+                    versionSubgroup('java17', 'legacy', ['1.20.1'])
                     referenceGroup('legacy')
                     node('1.20.1', Loader.FABRIC, [':old'])
                     node('1.21.1', Loader.FABRIC, [':legacy'])
@@ -68,7 +69,8 @@ class NodePipelineTest {
         }
         write("src/main/java/Global.java", "class Global { String clean(String s) { return s.strip(); } }");
         write("src/version-group/legacy/java/Text.java", "@New class Text { int count; String clean(CharSequence s) { return s.strip(); } }");
-        write("src/version/1.20.1/methods/Text.java", "@Deprecated class Text { String clean(String s); }");
+        write("src/version/1.20.1/methods/Text.java", "class Text { int value() { return count; } }");
+        write("src/version-group/java17/methods/Text.java", "@Deprecated class Text { String clean(String s); }");
         var result = GradleRunner.create().withProjectDir(root.toFile()).withPluginClasspath()
                 .withArguments(":old:jar", "--offline").build();
         assertNotNull(result.task(":legacy:multiverReference"));
@@ -76,6 +78,7 @@ class NodePipelineTest {
         assertTrue(readString(root.resolve("old/build/generated/renames/java/Global.java")).contains("s.stripTrailing()"));
         var text = readString(root.resolve("old/build/generated/renames/java/Text.java"));
         assertTrue(text.contains("s.trim()"));
+        assertTrue(text.contains("int value()"));
         assertTrue(text.contains("int count;"));
         assertTrue(text.contains("@Deprecated"));
     }

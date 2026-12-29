@@ -28,6 +28,10 @@ public abstract class ComposeSources extends DefaultTask {
     @PathSensitive(PathSensitivity.RELATIVE)
     public abstract ConfigurableFileCollection getMethods();
 
+    @InputFiles
+    @PathSensitive(PathSensitivity.RELATIVE)
+    public abstract ConfigurableFileCollection getInheritedMethods();
+
     @OutputDirectory
     public abstract DirectoryProperty getOutput();
 
@@ -37,6 +41,7 @@ public abstract class ComposeSources extends DefaultTask {
     @TaskAction
     public void compose() throws IOException {
         Map<String, Path> sources = paths(getSources());
+        Map<String, Path> inherited = paths(getInheritedMethods());
         Map<String, Path> methods = paths(getMethods());
         Path root = getOutput().get().getAsFile().toPath();
         getFiles().delete(spec -> spec.delete(root));
@@ -47,7 +52,13 @@ public abstract class ComposeSources extends DefaultTask {
             if (overlay == null) {
                 Files.copy(entry.getValue(), output);
             } else {
-                Files.writeString(output, MethodOverlay.merge(entry.getValue(), overlay));
+                Path base = entry.getValue();
+                Path subgroup = inherited.get(entry.getKey());
+                if (subgroup != null) {
+                    Files.writeString(output, MethodOverlay.merge(base, subgroup));
+                    base = output;
+                }
+                Files.writeString(output, MethodOverlay.merge(base, overlay));
             }
         }
         if (!methods.isEmpty()) {

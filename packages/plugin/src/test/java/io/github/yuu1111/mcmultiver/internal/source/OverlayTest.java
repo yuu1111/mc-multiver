@@ -37,7 +37,7 @@ class OverlayTest {
     private SourceDirectorySet tree(String kind, String... roles) {
         var target = NodeTarget.forVersion("1.21.1", Loader.NEOFORGE);
         var files = ProjectBuilder.builder().build().getObjects().sourceDirectorySet("java", "sources");
-        new Overlay(src.toFile(), target, "legacy", List.of(roles)).apply(files, kind);
+        new Overlay(src.toFile(), target, List.of("subset", "legacy"), List.of(roles)).apply(files, kind);
         return files;
     }
 
@@ -49,6 +49,7 @@ class OverlayTest {
     void moreSpecificLayersWinAtTheSamePath() throws IOException {
         var files = sources();
         for (String layer : List.of("main", "loader/neoforge", "version-group/legacy",
+                "version-group/legacy/loader/neoforge", "version-group/subset", "version-group/subset/loader/neoforge",
                 "version/1.21.1", "node/1.21.1-neoforge")) {
             String path = layer + "/java/example/A.java";
             write(path, layer);
@@ -62,10 +63,25 @@ class OverlayTest {
         write("version-group/legacy/methods/A.java", "partial");
         var methods = tree("methods");
         assertEquals(file("version-group/legacy/methods/A.java"), methods.getSingleFile());
+        write("version-group/subset/methods/A.java", "more specific");
+        assertEquals(file("version-group/subset/methods/A.java"), methods.getSingleFile());
         write("version/1.21.1/java/A.java", "full");
         assertTrue(methods.isEmpty());
         write("version/1.21.1/methods/A.java", "conflict");
         assertThrows(GradleException.class, methods::getFiles);
+    }
+
+    @Test
+    void forgeResourcesPreferForgeWithinEachLayerAndFallBackToNeoForge() throws IOException {
+        var files = ProjectBuilder.builder().build().getObjects().sourceDirectorySet("resources", "resources");
+        var target = NodeTarget.forVersion("1.19.2", Loader.FORGE);
+        new Overlay(src.toFile(), target, List.of("legacy"), List.of()).apply(files, "resources");
+        for (String layer : List.of("loader/neoforge", "loader/forge", "version-group/legacy",
+                "version-group/legacy/loader/neoforge", "version-group/legacy/loader/forge")) {
+            String path = layer + "/resources/META-INF/mods.toml";
+            write(path, layer);
+            assertEquals(file(path), files.getSingleFile());
+        }
     }
 
     @Test

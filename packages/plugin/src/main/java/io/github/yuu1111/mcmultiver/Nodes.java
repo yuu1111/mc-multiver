@@ -22,6 +22,7 @@ public final class Nodes {
     private final Set<String> assignedProjects = new HashSet<>();
     private final Map<String, Compat> apis = new LinkedHashMap<>();
     private final Map<String, String> groups = new LinkedHashMap<>();
+    private final Map<String, String> subgroups = new LinkedHashMap<>();
     private final Set<String> referenceGroups = new HashSet<>();
     private String active;
     private String modId;
@@ -46,18 +47,29 @@ public final class Nodes {
     }
 
     public void versionGroup(String name, List<String> versions) {
+        registerGroup(name, versions, groups);
+    }
+
+    public void versionSubgroup(String name, String parent, List<String> versions) {
+        if (!groups.containsValue(parent) || !versions.stream().allMatch(v -> parent.equals(groups.get(v)))) {
+            throw new GradleException("Subgroup " + name + " must belong to version group " + parent);
+        }
+        registerGroup(name, versions, subgroups);
+    }
+
+    private void registerGroup(String name, List<String> versions, Map<String, String> memberships) {
         validateName(name);
-        if (versions.isEmpty() || groups.containsValue(name)) {
+        if (versions.isEmpty() || groups.containsValue(name) || subgroups.containsValue(name)) {
             throw new GradleException("Empty or duplicate version group: " + name);
         }
         Set<String> seen = new HashSet<>();
         for (String version : versions) {
             ReleaseVersion.parse(version);
-            if (!seen.add(version) || groups.containsKey(version)) {
+            if (!seen.add(version) || memberships.containsKey(version)) {
                 throw new GradleException("Duplicate version group membership: " + version + " in " + name);
             }
         }
-        versions.forEach(version -> groups.put(version, name));
+        versions.forEach(version -> memberships.put(version, name));
     }
 
     public void referenceGroup(String name) {
@@ -67,7 +79,16 @@ public final class Nodes {
         referenceGroups.add(name);
     }
 
-    String versionGroupFor(String minecraft) {
+    List<String> overlayGroupsFor(String minecraft) {
+        String group = versionGroupFor(minecraft);
+        if (group == null) {
+            return List.of();
+        }
+        String subgroup = subgroups.get(minecraft);
+        return subgroup == null ? List.of(group) : List.of(subgroup, group);
+    }
+
+    private String versionGroupFor(String minecraft) {
         return groups.get(minecraft);
     }
 
@@ -160,8 +181,10 @@ public final class Nodes {
                 .filter(node -> group == null || group.equals(versionGroupFor(node.target().minecraft())))
                 .max(Comparator.comparing(node -> ReleaseVersion.parse(node.target().minecraft())))
                 .orElseThrow();
-        String sameLoaderId = NodeTarget.id(latest.target().minecraft(), target.loader());
-        return registrations.getOrDefault(sameLoaderId, latest);
+        String version = latest.target().minecraft();
+        Registration fallback = target.loader() == Loader.FORGE
+                ? registrations.getOrDefault(NodeTarget.id(version, Loader.NEOFORGE), latest) : latest;
+        return registrations.getOrDefault(NodeTarget.id(version, target.loader()), fallback);
     }
 
     Map<String, String> bindings(String nodeId) {

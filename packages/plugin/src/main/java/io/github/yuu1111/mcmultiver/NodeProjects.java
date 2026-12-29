@@ -6,6 +6,8 @@ import io.github.yuu1111.mcmultiver.internal.source.SourcePipeline;
 import java.util.List;
 import java.util.Map;
 
+import net.neoforged.moddevgradle.legacyforge.dsl.LegacyForgeModdingSettings;
+import org.gradle.api.Action;
 import org.gradle.api.GradleException;
 import org.gradle.api.Project;
 import org.gradle.api.plugins.ExtraPropertiesExtension;
@@ -26,6 +28,9 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
         ExtraPropertiesExtension properties = project.getExtensions().getExtraProperties();
         properties.set("nodeMinecraft", target.minecraft());
         properties.set("nodeDependency", target.dependency());
+        if (target.legacyForge()) {
+            properties.set("nodeLegacyForge", legacySettings(target));
+        }
         project.getPluginManager().withPlugin("java", ignored -> {
             JavaPluginExtension java = configureToolchain(project, target);
             Artifacts.register(project, target, nodes, java.getSourceSets().getByName("main"), "jar");
@@ -37,13 +42,23 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
             if (!evaluated.getPluginManager().hasPlugin("java")) {
                 throw new GradleException("Node project requires Java: " + path);
             }
-            if (target.legacyNeoForge() && evaluated.getPlugins().hasPlugin("net.neoforged.moddev.legacyforge")) {
+            if (target.legacyForge() && evaluated.getPlugins().hasPlugin("net.neoforged.moddev.legacyforge")) {
                 Artifacts.remapped(evaluated, "reobfJar");
             }
             if (path.equals(node.sourceProject()) || node.roles().containsKey(path)) {
                 sourcePipeline(node, path).configureExisting(evaluated);
             }
         });
+    }
+
+    static Action<LegacyForgeModdingSettings> legacySettings(NodeTarget target) {
+        return settings -> {
+            if (target.loader() == Loader.FORGE) {
+                settings.setForgeVersion(target.dependency());
+            } else {
+                settings.setNeoForgeVersion(target.dependency());
+            }
+        };
     }
 
     void configureNode(Project project) {
@@ -89,7 +104,7 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
         List<String> rows = renames.rows(target.minecraft(), latest.target().minecraft());
         Map<String, String> bindings = path.equals(node.sourceProject()) ? nodes.bindings(target.id()) : Map.of();
         return new SourcePipeline(target, target.id().equals(selected), bindings,
-                latest.referenceProject(roles), rows, nodes.versionGroupFor(target.minecraft()), roles,
+                latest.referenceProject(roles), rows, nodes.overlayGroupsFor(target.minecraft()), roles,
                 reference == latest ? null : reference.referenceProject(roles),
                 renames.rows(target.minecraft(), reference.target().minecraft()));
     }

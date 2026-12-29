@@ -32,12 +32,22 @@ def renames():
     home = Path(os.environ.get("GRADLE_USER_HOME", Path.home() / ".gradle"))
     api = home / "caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-api"
     nodes = ROOT / "packages/sample/.multiver/nodes"
+    defaults = ROOT / "packages/plugin/src/main/resources/io/github/yuu1111/mcmultiver/minecraft.properties"
+    versions = dict(line.split("=", 1) for line in defaults.read_text(encoding="utf-8").splitlines()
+                    if line and not line.startswith("#"))
+
+    def minecraft(version, artifact=None):
+        loader = versions[f"{version}.forgeLoader"]
+        _, module, release = versions[f"{version}.forgeModule"].split(":")
+        return nodes / f"{version}-{loader}/build/moddev/artifacts/{artifact or module}-{release}.jar"
+
+    def fabric(version):
+        release = versions[f"{version}.fabricApi"]
+        return unique(api, f"{release}/*/fabric-api-{release}.jar")
+
     run(sys.executable, "-B", ROOT / "scripts/check_renames.py",
-        nodes / "1.20.1-neoforge/build/moddev/artifacts/forge-1.20.1-47.1.106.jar",
-        nodes / "1.21.1-neoforge/build/moddev/artifacts/neoforge-21.1.269.jar",
-        nodes / "26.4.1-neoforge/build/moddev/artifacts/minecraft-patched-26.4.1.7-beta.jar",
-        unique(api, "0.116.19+1.21.1/*/fabric-api-0.116.19+1.21.1.jar"),
-        unique(api, "0.170.1+26.4.1/*/fabric-api-0.170.1+26.4.1.jar"))
+        minecraft("1.19.2"), minecraft("1.20.1"), minecraft("1.21.1"), minecraft("26.4.1", "minecraft-patched"),
+        fabric("1.21.1"), fabric("26.4.1"))
 
 
 def e2e():

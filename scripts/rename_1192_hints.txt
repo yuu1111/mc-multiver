@@ -1,0 +1,6 @@
+1.20.1 net.minecraft.client.renderer.texture.AtlasSet net.minecraft.client.resources.model.AtlasSet
+1.20.1 net.minecraft.client.ClientTelemetryManager net.minecraft.client.telemetry.ClientTelemetryManager
+1.20.1 net.minecraft.world.entity.Entity#getLevel level
+1.20.1 net.minecraft.server.level.ServerPlayer#getLevel serverLevel
+1.20.1 net.minecraft.world.entity.Entity#isOnGround onGround method
+1.20.1 net.minecraft.server.packs.PackResources#getName packId method

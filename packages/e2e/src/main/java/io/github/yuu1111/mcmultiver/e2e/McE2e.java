@@ -24,6 +24,9 @@ public abstract class McE2e extends DefaultTask {
     public abstract Property<String> getLoader();
 
     @Input
+    public abstract Property<String> getMinecraft();
+
+    @Input
     public abstract Property<Boolean> getHeadless();
 
     @InputFile
@@ -62,6 +65,7 @@ public abstract class McE2e extends DefaultTask {
             spec.workingDir(repoRoot);
             spec.classpath(getRunnerJar());
             spec.environment("MCE2E_MODS_DIR", mods.toString());
+            spec.environment("MCE2E_MINECRAFT", getMinecraft().get());
             spec.args("run",
                     "--repo-root", repoRoot,
                     "--loader", getLoader().get(),

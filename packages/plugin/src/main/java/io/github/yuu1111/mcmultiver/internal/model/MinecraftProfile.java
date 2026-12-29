@@ -2,32 +2,53 @@ package io.github.yuu1111.mcmultiver.internal.model;
 
 import io.github.yuu1111.mcmultiver.Loader;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.util.Objects;
+import java.util.Properties;
+
 import org.gradle.api.GradleException;
 
-public record MinecraftProfile(String version, int javaVersion, String neoForgeVersion, String fabricApiVersion,
-                               boolean fabricRemap, DatagenMode neoForgeDatagen) {
+public record MinecraftProfile(String version, int javaVersion, String forgeVersion, String fabricApiVersion,
+                               boolean legacyForge, boolean fabricRemap, DatagenMode neoForgeDatagen) {
     private static final int CLASS_MAJOR_OFFSET = 44;
+    private static final Properties DEFAULTS = loadDefaults();
+
+    private static Properties loadDefaults() {
+        Properties properties = new Properties();
+        try (InputStream input = Loader.class.getResourceAsStream("minecraft.properties")) {
+            properties.load(Objects.requireNonNull(input, "Missing minecraft.properties"));
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+        return properties;
+    }
+
+    public static String fabricLoaderVersion() {
+        return DEFAULTS.getProperty("fabric.loader");
+    }
 
     public int classMajor() {
         return javaVersion + CLASS_MAJOR_OFFSET;
     }
 
     static MinecraftProfile forVersion(String version, Loader loader) {
-        return switch (version) {
-            case "1.20.1" -> new MinecraftProfile(version, 17, "1.20.1-47.1.106", "0.92.13+1.20.1",
-                    true, DatagenMode.COMBINED);
-            case "1.21.1" -> new MinecraftProfile(version, 21, "21.1.269", "0.116.19+1.21.1",
-                    true, DatagenMode.COMBINED);
-            case "26.4.1" -> new MinecraftProfile(version, 25, "26.4.1.7-beta", "0.170.1+26.4.1",
-                    false, DatagenMode.SPLIT);
-            default -> throw new GradleException("No toolchain profile for " + version + " / " + loader);
-        };
+        String forgeLoader = DEFAULTS.getProperty(version + ".forgeLoader");
+        if (forgeLoader == null || (loader != Loader.FABRIC && !loader.id().equals(forgeLoader))) {
+            throw new GradleException("No toolchain profile for " + version + " / " + loader);
+        }
+        String[] module = DEFAULTS.getProperty(version + ".forgeModule").split(":");
+        return new MinecraftProfile(version, Integer.parseInt(DEFAULTS.getProperty(version + ".java")),
+                module[2], DEFAULTS.getProperty(version + ".fabricApi"), module[1].equals("forge"),
+                Boolean.parseBoolean(DEFAULTS.getProperty(version + ".fabricRemap")),
+                DatagenMode.valueOf(DEFAULTS.getProperty(version + ".datagen")));
     }
 
     String dependency(Loader loader) {
         return switch (loader) {
             case FABRIC -> fabricApiVersion;
-            case NEOFORGE -> neoForgeVersion;
+            case FORGE, NEOFORGE -> forgeVersion;
         };
     }
 }

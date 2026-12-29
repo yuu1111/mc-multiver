@@ -60,7 +60,7 @@ fun JarFile.verifyResourceKey(fabric: Boolean) {
 }
 
 subprojects {
-    if (name.startsWith("1.20.1-")) {
+    if (name.startsWith("1.19.2-") || name.startsWith("1.20.1-")) {
         val fabric = name.endsWith("-fabric")
         tasks.withType<VerifyArtifacts>().configureEach {
             doLast { JarFile(archive.get().asFile).use { it.verifyResourceKey(fabric) } }

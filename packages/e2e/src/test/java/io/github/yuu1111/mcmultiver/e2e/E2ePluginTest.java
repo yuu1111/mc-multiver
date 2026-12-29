@@ -21,8 +21,8 @@ class E2ePluginTest {
 
     @BeforeEach
     void fixture() throws IOException {
-        Files.writeString(root.resolve("settings.gradle"), "include '1.21.1-fabric', '26.4.1-neoforge'");
-        for (String node : new String[]{"1.21.1-fabric", "26.4.1-neoforge"})
+        Files.writeString(root.resolve("settings.gradle"), "include '1.21.1-fabric', '26.4.1-neoforge', '1.19.2-forge'");
+        for (String node : new String[]{"1.21.1-fabric", "26.4.1-neoforge", "1.19.2-forge"})
             Files.createDirectory(root.resolve(node));
         Files.writeString(root.resolve("build.gradle"), """
                 plugins { id 'io.github.yuu1111.mcmultiver.e2e' }
@@ -30,6 +30,12 @@ class E2ePluginTest {
                     apply plugin: 'java'
                     tasks.jar {
                         archiveFileName = project.name + '.jar'
+                        destinationDirectory = rootProject.layout.buildDirectory.dir('libs')
+                    }
+                }
+                project(':1.19.2-forge') {
+                    tasks.register('reobfJar', Jar) {
+                        archiveFileName = 'reobfuscated.jar'
                         destinationDirectory = rootProject.layout.buildDirectory.dir('libs')
                     }
                 }
@@ -71,6 +77,16 @@ class E2ePluginTest {
     }
 
     @Test
+    void forgeUsesNamedClassesForDevelopmentAndReobfuscatedClassesForProduction() throws IOException {
+        var runner = run("1.19.2-forge", false);
+        assertTrue(runner.build().getOutput().contains("1.19.2-forge: [1.19.2-forge.jar]"));
+        Files.createFile(root.resolve("client.json"));
+        var args = new java.util.ArrayList<>(runner.getArguments());
+        args.add("-PmcE2e.productionClient=client.json");
+        assertTrue(runner.withArguments(args).build().getOutput().contains("1.19.2-forge: [reobfuscated.jar]"));
+    }
+
+    @Test
     void taskDiscoveryRequiresNoLocalRunnerSettings() {
         var runner = GradleRunner.create().withPluginClasspath().withProjectDir(root.toFile());
         assertTrue(runner.withArguments("tasks", "--all", "--offline").build().getOutput().contains("mcE2e"));
@@ -98,7 +114,7 @@ class E2ePluginTest {
                 throw new IllegalArgumentException(values.toString());
             String loader = values.get(values.indexOf("--loader") + 1);
             try (var files = Files.list(Path.of(System.getenv("MCE2E_MODS_DIR")))) {
-                System.out.println(loader + ": " + files.map(Path::getFileName).toList());
+                System.out.println(System.getenv("MCE2E_MINECRAFT") + "-" + loader + ": " + files.map(Path::getFileName).toList());
             }
             if (Files.readString(Path.of(values.get(values.indexOf("--scenario") + 1))).equals("fail")) System.exit(42);
         }

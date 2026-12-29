@@ -20,12 +20,16 @@ public final class HelloMultiver {
                 if (!id.equals(field)) {
                     throw new IllegalStateException("AT field mismatch");
                 }
-                System.out.println("hello_multiver NeoForge AT applied: " + field);
+                System.out.println("hello_multiver " + loaderName() + " AT applied: " + field);
             } catch (ReflectiveOperationException ex) {
                 throw new IllegalStateException("ResourceKey.location was not made public", ex);
             }
         }
         System.getLogger("hello_multiver").log(System.Logger.Level.INFO, "Hello from " + id);
+    }
+
+    private static String loaderName() {
+        return "NeoForge";
     }
 
     public static void logDatagenRuntime() {
