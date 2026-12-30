@@ -2,7 +2,6 @@ package io.github.yuu1111.mcmultiver;
 
 import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -48,8 +47,8 @@ final class ForgeGradle {
             task.getOutputs().files(backend.file("build.gradle"), backend.file("settings.gradle"));
             task.doFirst(ignored -> materialize(backend.getAsFile().toPath()));
         });
-        Provider<List<File>> files = prepare.map(task -> classpath(export.file("classpath.txt")));
-        project.getDependencies().add("implementation", project.files(files).builtBy(prepare));
+        org.gradle.api.file.ConfigurableFileCollection files = project.files(export.file("minecraft.jar"), export.dir("libraries").getAsFileTree());
+        project.getDependencies().add("implementation", files.builtBy(prepare));
         reobfuscate(project, target);
     }
 
@@ -68,7 +67,7 @@ final class ForgeGradle {
             task.args("exportClasspath", "-PaccessFile=" + rules.getAsFile());
         });
         project.getTasks().named("compileJava", JavaCompile.class, task -> {
-            task.setClasspath(project.files(transform.map(t -> classpath(output.file("classpath.txt"))))
+            task.setClasspath(project.files(output.file("minecraft.jar"))
                     .builtBy(transform).plus(task.getClasspath().minus(project.files(build.file("forgegradle/minecraft.jar")))));
         });
     }
@@ -85,14 +84,6 @@ final class ForgeGradle {
         try {
             Files.writeString(backend.resolve("build.gradle"), script());
             Files.writeString(backend.resolve("settings.gradle"), "rootProject.name = 'forge-backend'\n");
-        } catch (IOException error) {
-            throw new UncheckedIOException(error);
-        }
-    }
-
-    private static List<File> classpath(RegularFile index) {
-        try {
-            return Files.readAllLines(index.getAsFile().toPath()).stream().map(File::new).toList();
         } catch (IOException error) {
             throw new UncheckedIOException(error);
         }

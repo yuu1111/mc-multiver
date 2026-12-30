@@ -43,8 +43,12 @@ tasks.register("exportClasspath") {
         }
         IMappingFile.load(named.get().output.get().asFile).write(
                 exported.toPath().resolve("named.srg"), IMappingFile.Format.SRG, false)
-        new File(exported, "classpath.txt").withWriter("UTF-8") { out ->
-            files.each { out.println(it == game.first() ? new File(exported, "minecraft.jar") : it) }
+        if (!project.hasProperty("accessFile")) {
+            project.sync {
+                from(files - game)
+                into new File(exported, "libraries")
+                duplicatesStrategy = DuplicatesStrategy.FAIL
+            }
         }
     }
 }
