@@ -33,8 +33,10 @@ def renames():
 
 
 def e2e():
-    run("sudo", "apt-get", "update", "-qq")
-    run("sudo", "apt-get", "install", "-y", "mesa-vulkan-drivers", "xvfb", "xauth")
+    apt = ("sudo", "timeout", "--kill-after=15s", "180s", "apt-get",
+           "-o", "Acquire::Retries=0", "-o", "Acquire::http::Timeout=30", "-o", "Acquire::https::Timeout=30")
+    run(*apt, "update", "--error-on=any")
+    run(*apt, "install", "-y", "mesa-vulkan-drivers", "xvfb", "xauth")
     icd = unique(Path("/usr/share/vulkan/icd.d"), "lvp_icd*.json")
     run(RUNNER / WRAPPER, *FLAGS, ":packages:fabric:assemble", ":packages:runner-cli:runnerJar",
         cwd=RUNNER, env=dict(os.environ, ORG_GRADLE_PROJECT_multiverRoot=str(ROOT)))

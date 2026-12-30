@@ -58,13 +58,13 @@ class NodesTest {
     @Test
     void groupMembershipMustBeUnambiguous() {
         var nodes = new Nodes();
-        nodes.versionGroup("legacy", List.of("1.20.1", "1.21.1"));
-        assertThrows(GradleException.class, () -> nodes.versionGroup("legacy", List.of("26.4.1")));
+        nodes.versionGroup("mc1201To1211", List.of("1.20.1", "1.21.1"));
+        assertThrows(GradleException.class, () -> nodes.versionGroup("mc1201To1211", List.of("26.4.1")));
         assertThrows(GradleException.class, () -> nodes.versionGroup("other", List.of("26.4.1", "1.21.1")));
         nodes.versionGroup("other", List.of("26.4.1"));
-        assertThrows(GradleException.class, () -> nodes.versionSubgroup("subset", "legacy", List.of("1.20.1", "26.4.1")));
-        nodes.versionSubgroup("subset", "legacy", List.of("1.20.1"));
-        assertThrows(GradleException.class, () -> nodes.versionSubgroup("duplicate", "legacy", List.of("1.20.1")));
+        assertThrows(GradleException.class, () -> nodes.versionSubgroup("subset", "mc1201To1211", List.of("1.20.1", "26.4.1")));
+        nodes.versionSubgroup("subset", "mc1201To1211", List.of("1.20.1"));
+        assertThrows(GradleException.class, () -> nodes.versionSubgroup("duplicate", "mc1201To1211", List.of("1.20.1")));
         assertThrows(GradleException.class, () -> nodes.versionGroup("subset", List.of("1.19.2")));
         assertThrows(GradleException.class, () -> nodes.versionGroup("../escape", List.of("1.19.1")));
     }
@@ -126,14 +126,14 @@ class NodesTest {
     @Test
     void referenceGroupLimitsOnlyMembersAndPrefersTheirLoaderAtTheLatestRegisteredVersion() {
         var nodes = new Nodes();
-        assertThrows(GradleException.class, () -> nodes.referenceGroup("legacy"));
-        nodes.versionGroup("legacy", List.of("1.21.11", "1.21.1", "1.20.1"));
+        assertThrows(GradleException.class, () -> nodes.referenceGroup("mc1201To12111"));
+        nodes.versionGroup("mc1201To12111", List.of("1.21.11", "1.21.1", "1.20.1"));
         nodes.node("1.20.1", FABRIC);
         nodes.node("1.21.1", NEOFORGE);
         nodes.node("26.4.1", FABRIC);
         var old = nodes.registration("1.20.1-fabric").target();
         assertEquals(":26.4.1-fabric", nodes.reference(old).sourceProject());
-        nodes.referenceGroup("legacy");
+        nodes.referenceGroup("mc1201To12111");
         assertEquals(":1.21.1-neoforge", nodes.reference(old).sourceProject());
         nodes.node("1.21.1", FABRIC);
         assertEquals(":1.21.1-fabric", nodes.reference(old).sourceProject());

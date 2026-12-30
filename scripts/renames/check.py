@@ -1,11 +1,11 @@
 """Compare the bundled rename table with declarations in adjacent Minecraft and Fabric API JARs."""
 import argparse
-from bisect import bisect_left
 import difflib
 import os
-from pathlib import Path
 import re
 import sys
+from bisect import bisect_left
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
@@ -74,7 +74,7 @@ def checked_rows(pairs, jars):
         yield from rows
 
 
-def regenerate(paths):
+def regenerate(paths, minecraft_jars=None):
     defaults = (DEFAULTS / "minecraft.properties").read_text(encoding="utf-8")
     catalog = dict(line.split("=", 1) for line in defaults.splitlines() if line and not line.startswith("#"))
     versions = sorted((k.removesuffix(".forgeLoader") for k in catalog if k.endswith(".forgeLoader")), key=release)
@@ -87,7 +87,12 @@ def regenerate(paths):
         games = dict(zip(versions, paths))
         bundles = dict(zip(apis, paths[len(versions):]))
     else:
-        games = {v: minecraft(v, catalog) for v in versions}
+        if minecraft_jars:
+            if len(minecraft_jars) != len(versions):
+                raise ValueError(f"Expected Minecraft JARs for {versions}")
+            games = dict(zip(versions, minecraft_jars))
+        else:
+            games = {v: minecraft(v, catalog) for v in versions}
         bundles = {v: fabric_api(catalog[f"{v}.fabricApi"]) for v in apis}
     rows = list(checked_rows(game, games))
     with TemporaryDirectory() as tmp:
@@ -99,12 +104,15 @@ def regenerate(paths):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jars", nargs="*", type=Path, help="Minecraft then Fabric API JARs in release order")
+    parser.add_argument("--minecraft-jars", nargs="+", type=Path, help="Minecraft JARs in release order; resolve Fabric API from Gradle")
     parser.add_argument("--output", type=Path, help="write candidates separately for review")
     args = parser.parse_args()
+    if args.minecraft_jars and args.jars:
+        parser.error("Choose either positional JARs or --minecraft-jars")
     if args.output and args.output.resolve() == TABLE.resolve():
         parser.error("Choose a separate candidate file, not the bundled table")
     try:
-        rows = regenerate(args.jars)
+        rows = regenerate(args.jars, args.minecraft_jars)
     except (ValueError, OSError) as error:
         print(error, file=sys.stderr)
         return 1

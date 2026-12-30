@@ -73,10 +73,10 @@ class NodePipelineTest {
                 plugins { id 'io.github.yuu1111.mcmultiver' }
                 include 'old', 'legacy', 'current'
                 nodes {
-                    versionGroup('legacy', ['1.18.2', '1.19.2', '1.20.1', '1.21.1'])
-                    versionSubgroup('java17', 'legacy', ['1.18.2', '1.19.2', '1.20.1'])
-                    versionSubgroup('early', 'java17', ['1.18.2', '1.19.2'])
-                    referenceGroup('legacy')
+                    versionGroup('mc1182To1211', ['1.18.2', '1.19.2', '1.20.1', '1.21.1'])
+                    versionSubgroup('mc1182To1201', 'mc1182To1211', ['1.18.2', '1.19.2', '1.20.1'])
+                    versionSubgroup('mc1182To1192', 'mc1182To1201', ['1.18.2', '1.19.2'])
+                    referenceGroup('mc1182To1211')
                     node('1.18.2', Loader.FABRIC, [':old'])
                     node('1.21.1', Loader.FABRIC, [':legacy'])
                     node('26.4.1', Loader.FABRIC, [':current'])
@@ -91,16 +91,16 @@ class NodePipelineTest {
             createDirectories(root.resolve(name));
         }
         write("src/main/java/Global.java", "class Global { String clean(String s) { return s.strip(); } }");
-        write("src/version-group/legacy/java/Text.java", "@New class Text { int count; String clean(CharSequence s) { return s.strip(); } }");
+        write("src/version-group/mc1182To1211/java/Text.java", "@New class Text { int count; String clean(CharSequence s) { return s.strip(); } }");
         write("src/version/1.18.2/methods/Text.java", "class Text { int value() { return early(); } }");
-        write("src/version-group/early/methods/Text.java", "class Text { int early() { return count; } }");
+        write("src/version-group/mc1182To1192/methods/Text.java", "class Text { int early() { return count; } }");
         write("src/main/java/Shared.java", "class Shared {}");
-        write("src/version-group/java17/methods/Shared.java", "class Shared { int value() { return 17; } }");
-        write("src/version-group/early/methods/Shared.java", "class Shared { int twice() { return value() * 2; } }");
-        write("src/version-group/java17/methods/Cut.java", "invalid");
-        write("src/version-group/early/java/Cut.java", "class Cut {}");
+        write("src/version-group/mc1182To1201/methods/Shared.java", "class Shared { int value() { return 17; } }");
+        write("src/version-group/mc1182To1192/methods/Shared.java", "class Shared { int twice() { return value() * 2; } }");
+        write("src/version-group/mc1182To1201/methods/Cut.java", "invalid");
+        write("src/version-group/mc1182To1192/java/Cut.java", "class Cut {}");
         write("src/version/1.18.2/methods/Cut.java", "class Cut { int value() { return 18; } }");
-        write("src/version-group/java17/methods/Text.java", "@Deprecated class Text { String clean(String s); }");
+        write("src/version-group/mc1182To1201/methods/Text.java", "@Deprecated class Text { String clean(String s); }");
         var result = GradleRunner.create().withProjectDir(root.toFile()).withPluginClasspath()
                 .withArguments(":old:jar", "--offline").build();
         assertNotNull(result.task(":legacy:multiverReference"));
@@ -124,7 +124,7 @@ class NodePipelineTest {
                 plugins { id 'io.github.yuu1111.mcmultiver' }
                 include 'client', 'server', 'oldClient', 'oldServer', 'oldApi', 'currentApi'
                 nodes {
-                    versionGroup("legacy", ["1.20.1", "1.21.1"])
+                    versionGroup("mc1201To1211", ["1.20.1", "1.21.1"])
                     node("1.21.1", Loader.FABRIC, [":oldClient": ["common", "client"], ":oldServer": ["common", "server"]])
                     node("26.4.1", Loader.FABRIC, "custom", [":client": ["common", "client"], ":server": ["common", "server"]])
                     roleSource("server", "packages/agent-server/src/multiver")
@@ -146,12 +146,12 @@ class NodePipelineTest {
         write("src/main/java/Unassigned.java", "invalid");
         write("src/role/common/main/java/example/Shared.java", "package example; public class Shared {}");
         write("src/role/common/loader/fabric/resources/flavor", "fabric");
-        write("src/role/common/version-group/legacy/resources/flavor", "legacy");
+        write("src/role/common/version-group/mc1201To1211/resources/flavor", "legacy");
         write("src/role/client/main/java/example/Api.java", "package example; public interface Api {}");
         write("src/role/client/main/java/example/Client.java", "package example; public class Client implements Api {}");
         write("src/role/server/main/java/Unused.java", "invalid");
         write("packages/agent-server/src/multiver/main/java/example/Server.java", "package example; public class Server { game.Modern api; }");
-        write("packages/agent-server/src/multiver/version-group/legacy/java/example/Extra.java", "package example; public class Extra {}");
+        write("packages/agent-server/src/multiver/version-group/mc1201To1211/java/example/Extra.java", "package example; public class Extra {}");
         write("packages/agent-server/src/multiver/main/resources/server-only", "server");
         write("oldServer/src/main/java/Local.java", "class Local {}");
         GradleRunner.create().withProjectDir(root.toFile()).withPluginClasspath()

@@ -1,8 +1,8 @@
 """Extract unreviewed rename hints from a saved NeoForge primer (HTML or plain text)."""
 import argparse
+import re
 from html.parser import HTMLParser
 from pathlib import Path
-import re
 
 if __package__:
     from .candidates import classes

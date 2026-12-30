@@ -39,7 +39,7 @@ class OverlayTest {
         var files = ProjectBuilder.builder().build().getObjects().sourceDirectorySet("java", "sources");
         var roots = roles.length == 0 ? List.of(src.toFile())
                 : List.of(roles).stream().map(role -> file("role/" + role)).toList();
-        new Overlay(roots, target, List.of("subset", "legacy")).apply(files, kind);
+        new Overlay(roots, target, List.of("subset", "group")).apply(files, kind);
         return files;
     }
 
@@ -50,8 +50,8 @@ class OverlayTest {
     @Test
     void moreSpecificLayersWinAtTheSamePath() throws IOException {
         var files = sources();
-        for (String layer : List.of("main", "loader/neoforge", "version-group/legacy",
-                "version-group/legacy/loader/neoforge", "version-group/subset", "version-group/subset/loader/neoforge",
+        for (String layer : List.of("main", "loader/neoforge", "version-group/group",
+                "version-group/group/loader/neoforge", "version-group/subset", "version-group/subset/loader/neoforge",
                 "version/1.21.1", "node/1.21.1-neoforge")) {
             String path = layer + "/java/example/A.java";
             write(path, layer);
@@ -62,9 +62,9 @@ class OverlayTest {
     @Test
     void higherFileShadowsMethodsButEqualPriorityIsAmbiguous() throws IOException {
         write("main/java/A.java", "base");
-        write("version-group/legacy/methods/A.java", "partial");
+        write("version-group/group/methods/A.java", "partial");
         var methods = tree("methods");
-        assertEquals(file("version-group/legacy/methods/A.java"), methods.getSingleFile());
+        assertEquals(file("version-group/group/methods/A.java"), methods.getSingleFile());
         write("version-group/subset/methods/A.java", "more specific");
         assertEquals(file("version-group/subset/methods/A.java"), methods.getSingleFile());
         write("version/1.21.1/java/A.java", "full");
@@ -77,9 +77,9 @@ class OverlayTest {
     void forgeResourcesPreferForgeWithinEachLayerAndFallBackToNeoForge() throws IOException {
         var files = ProjectBuilder.builder().build().getObjects().sourceDirectorySet("resources", "resources");
         var target = NodeTarget.forVersion("1.19.2", Loader.FORGE);
-        new Overlay(List.of(src.toFile()), target, List.of("legacy")).apply(files, "resources");
-        for (String layer : List.of("loader/neoforge", "loader/forge", "version-group/legacy",
-                "version-group/legacy/loader/neoforge", "version-group/legacy/loader/forge")) {
+        new Overlay(List.of(src.toFile()), target, List.of("group")).apply(files, "resources");
+        for (String layer : List.of("loader/neoforge", "loader/forge", "version-group/group",
+                "version-group/group/loader/neoforge", "version-group/group/loader/forge")) {
             String path = layer + "/resources/META-INF/mods.toml";
             write(path, layer);
             assertEquals(file(path), files.getSingleFile());
@@ -96,7 +96,7 @@ class OverlayTest {
     @Test
     void roleCollisionsFailEvenAcrossDifferentLayers() throws IOException {
         write("role/shared/main/java/example/A.java", "common");
-        write("role/client/version-group/legacy/java/example/A.java", "client");
+        write("role/client/version-group/group/java/example/A.java", "client");
         var files = sources("client", "shared");
         var failure = assertThrows(GradleException.class, files::getFiles);
         assertTrue(failure.getMessage().contains("Conflicting role files"));

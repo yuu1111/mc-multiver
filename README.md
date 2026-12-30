@@ -59,22 +59,22 @@ Mod 側で `./gradlew verifyAll` を実行すると、各ノードのビルド�
 
 ### 複数の版で差分を共有する
 
-`nodes` に `versionGroup("legacy", listOf("1.20.1", "1.21.1"))` を追加すると、登録した両版のノードで `src/version-group/legacy/java` と `src/version-group/legacy/resources` を使えます。グループの宣言だけではノードを作りません。同じ版を複数の最上位グループに登録すると設定エラーになります。
+`nodes` に `versionGroup("mc1201To1211", listOf("1.20.1", "1.21.1"))` を追加すると、登録した両版のノードで `src/version-group/mc1201To1211/java` と `src/version-group/mc1201To1211/resources` を使えます。グループの宣言だけではノードを作りません。同じ版を複数の最上位グループに登録すると設定エラーになります。
 
-既定では、リネームの参照先は全ノードの最新版です。`versionGroup` の宣言後に `nodes.referenceGroup("legacy")` を指定すると、`legacy` のノードでは `node`・`version`・`version-group` で選ばれた Java ファイルがグループ内の登録済み最新版を参照します。たとえば 1.20.1 と 1.21.1 のグループなら、前者には 1.20.1 より後から 1.21.1 までの規則だけを適用します。`main`・`loader` は全ノードの最新版を参照します。メソッド差分は合成先の Java ファイルと同じ参照版を使います。
+既定では、リネームの参照先は全ノードの最新版です。`versionGroup` の宣言後に `nodes.referenceGroup("mc1201To1211")` を指定すると、`mc1201To1211` のノードでは `node`・`version`・`version-group` で選ばれた Java ファイルがグループ内の登録済み最新版を参照します。たとえば 1.20.1 と 1.21.1 のグループなら、前者には 1.20.1 より後から 1.21.1 までの規則だけを適用します。`main`・`loader` は全ノードの最新版を参照します。メソッド差分は合成先の Java ファイルと同じ参照版を使います。
 
 サブグループはさらに入れ子にできます。親に含まれる版を選び、兄弟のサブグループ間では版が重ならないようにします。次は Groovy DSL の例です。
 
 ```groovy
 nodes {
-    versionGroup("legacy", ["1.18.2", "1.19.2", "1.20.1", "1.21.1"])
-    versionSubgroup("java17", "legacy", ["1.18.2", "1.19.2", "1.20.1"])
-    versionSubgroup("poseStack", "java17", ["1.18.2", "1.19.2"])
-    referenceGroup("legacy")
+    versionGroup("mc1182To1211", ["1.18.2", "1.19.2", "1.20.1", "1.21.1"])
+    versionSubgroup("mc1182To1201", "mc1182To1211", ["1.18.2", "1.19.2", "1.20.1"])
+    versionSubgroup("mc1182To1192", "mc1182To1201", ["1.18.2", "1.19.2"])
+    referenceGroup("mc1182To1211")
 }
 ```
 
-`src/version-group/java17` と `src/version-group/poseStack` に置いたソースは最上位の `legacy` の参照版を引き継ぎます。
+`src/version-group/mc1182To1201` と `src/version-group/mc1182To1192` に置いたソースは最上位の `mc1182To1211` の参照版を引き継ぎます。
 
 `java` または `resources` 以下の相対パスが同じ場合、次の順で最初に見つかったファイルを使います。
 
@@ -85,7 +85,7 @@ nodes {
 5. `src/loader/<ローダー名>`
 6. `src/main`
 
-各グループでは、直下よりも `loader/<ローダー名>` 以下を優先します。Forge は `loader/forge`、`loader/neoforge` の順に探します。たとえばサンプルの [旧版の起動クラス](packages/sample/src/version-group/legacy/loader/neoforge/java/example/HelloMultiver.java) は MinecraftForge 1.18.2・1.19.2 と NeoForged 1.20.1 で共有します。
+各グループでは、直下よりも `loader/<ローダー名>` 以下を優先します。Forge は `loader/forge`、`loader/neoforge` の順に探します。たとえばサンプルの [1.18.2～1.20.1 の起動クラス](packages/sample/src/version-group/mc1182To1201/loader/neoforge/java/example/HelloMultiver.java) は MinecraftForge 1.18.2・1.19.2 と NeoForged 1.20.1 で共有します。
 
 ### メソッドだけを置き換える
 
@@ -103,7 +103,7 @@ class View {
 
 `composeSources` はリネームの前に、同名のメソッドをアノテーション・引数ごと置き換え、存在しないメソッドは追加します。名前が衝突するオーバーロードやフィールド、コンストラクターは指定できません。合成後に参照のない型の明示的な import は取り除きます。static import とワイルドカード import は残します。通常は上記の優先順で最初の `methods` ファイルだけが適用され、より優先度の高い `java` ファイルがあればそちらが全体を置き換えます。同じ階層の同じ型に両方は指定できません。
 
-`version/<版>/methods` またはサブグループの `methods` が選ばれた場合は、親側のサブグループの差分から順に合成します。上の例では `java17`、`poseStack`、個別版の順です。途中に同じ型の `java` があれば、それより親側の差分は使いません。
+`version/<版>/methods` またはサブグループの `methods` が選ばれた場合は、親側のサブグループの差分から順に合成します。上の例では `mc1182To1201`、`mc1182To1192`、個別版の順です。途中に同じ型の `java` があれば、それより親側の差分は使いません。
 
 `methods` の型にアノテーションを書くと、合成先の型アノテーション一式を置換します。省略時は維持します。イベント購読先や対象環境だけが異なる場合に使えます。クラスで本体のない `;` 終端のメソッドを指定すると、既存の本体を残して宣言だけを差し替えます。宣言には修飾子・引数・メソッドのアノテーションも含めます。引数名は本体から参照できる名前にしてください。インターフェースの抽象メソッドは従来どおり宣言全体を置換します。
 
@@ -122,7 +122,7 @@ class Hooks {
 ```groovy
 include "client", "server"
 nodes {
-    versionGroup("legacy", ["1.20.1", "1.21.1"])
+    versionGroup("mc1201To1211", ["1.20.1", "1.21.1"])
     node("1.21.1", Loader.FABRIC, [
         ":client": ["shared", "client"],
         ":server": ["shared", "server"]
@@ -130,7 +130,7 @@ nodes {
 }
 ```
 
-両方の JAR に入れるコードは `src/role/shared/main/java` に、旧版のサーバーだけで使うリソースは `src/role/server/version-group/legacy/resources` に置きます。各ロールでは `src` を `src/role/<ロール名>` に読み替えて上記の優先順を適用します。別のロールと同じ相対パスのファイルを同じプロジェクトに割り当てるとビルドに失敗します。
+両方の JAR に入れるコードは `src/role/shared/main/java` に、1.20.1 と 1.21.1 のサーバーだけで使うリソースは `src/role/server/version-group/mc1201To1211/resources` に置きます。各ロールでは `src` を `src/role/<ロール名>` に読み替えて上記の優先順を適用します。別のロールと同じ相対パスのファイルを同じプロジェクトに割り当てるとビルドに失敗します。
 
 ロールごとにソースを別の場所に置くには、同じ `nodes` ブロックに次の指定を追加します。
 
@@ -152,7 +152,7 @@ roleSource("client", "packages/agents/agent-client/src/multiver")
 
 ```kotlin
 compat("example.client.screen.GreetingScreen") {
-    bindGroup("legacy", "example.client.screen.LegacyGreetingScreen")
+    bindGroup("mc1182To1201", "example.client.screen.LegacyGreetingScreen")
     bindVersion("1.21.1", "example.client.screen.LegacyGreetingScreen")
     bindVersion("26.4.1", "example.client.screen.ClientGreetingScreen")
 }
@@ -169,7 +169,7 @@ git clone --no-checkout https://github.com/yuu1111/mc-e2e.git build/mc-e2e
 git -C build/mc-e2e checkout --detach 055c919098b81096bb4a5efba845c7d9ea72ad11
 ```
 
-`python3 scripts/ci.py` は次の検証を順に実行し、失敗した時点で停止します。`e2e` では `sudo apt-get` で Mesa、Xvfb、xauth をインストールします。ゲームを起動しない場合は最初の 2 つだけを順に実行してください。
+通常の CI では 10 ノードのビルド・検査とリネーム表の照合を行い、実ゲームは代表の 26.4.1 Fabric だけを起動します。`python3 scripts/ci.py` は次の検証を順に実行し、失敗した時点で停止します。`e2e` では `sudo apt-get` で Mesa、Xvfb、xauth をインストールします。APT は再試行せず、通信のタイムアウトは 30 秒、更新・インストールはそれぞれ 180 秒で打ち切ります。ゲームを起動しない場合は最初の 2 つだけを順に実行してください。
 
 | コマンド | 検証内容 |
 | --- | --- |
