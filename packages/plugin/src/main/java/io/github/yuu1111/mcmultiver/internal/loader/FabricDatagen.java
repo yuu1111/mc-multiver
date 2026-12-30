@@ -20,7 +20,7 @@ public final class FabricDatagen {
         Provider<Directory> output = build.dir("generated/datagen");
         LoomGradleExtensionAPI loom = project.getExtensions().getByType(LoomGradleExtensionAPI.class);
 
-        createDataRun(loom, modId, build.dir("run/datagen"), output);
+        createDataRun(loom, target, modId, build.dir("run/datagen"), output);
         Provider<JavaLauncher> launcher = DatagenTasks.launcher(project);
         TaskProvider<JavaExec> runData = project.getTasks().named("runData", JavaExec.class, task ->
                 task.getJavaLauncher().set(launcher));
@@ -28,15 +28,21 @@ public final class FabricDatagen {
         DatagenTasks.include(project, output, runData.getName());
     }
 
-    private static void createDataRun(LoomGradleExtensionAPI loom, String modId,
+    private static void createDataRun(LoomGradleExtensionAPI loom, NodeTarget target, String modId,
                                       Provider<Directory> runDirectory, Provider<Directory> output) {
         loom.getRuns().create("data", run -> {
             run.inherit(loom.getRuns().getByName("server"));
             run.getRunDirectory().set(runDirectory);
             MapProperty<String, String> properties = run.getSystemProperties();
-            properties.put("fabric-api.datagen", "true");
-            properties.put("fabric-api.datagen.modid", modId);
-            properties.put("fabric-api.datagen.output-dir", output.map(dir -> dir.getAsFile().getAbsolutePath()));
+            Provider<String> destination = output.map(dir -> dir.getAsFile().getAbsolutePath());
+            if (target.minecraft().equals("1.16.5")) {
+                properties.put(modId + ".datagen", destination);
+                properties.put(modId + ".datagen.only", "true");
+            } else {
+                properties.put("fabric-api.datagen", "true");
+                properties.put("fabric-api.datagen.modid", modId);
+                properties.put("fabric-api.datagen.output-dir", destination);
+            }
         });
     }
 }

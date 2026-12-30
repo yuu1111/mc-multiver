@@ -8,7 +8,8 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "build/mc-e2e"
 WRAPPER = "gradlew.bat" if os.name == "nt" else "gradlew"
 FLAGS = ("--no-daemon", "--max-workers=2")
-JDKS = "-Dorg.gradle.java.installations.fromEnv=JAVA_HOME_16_X64,JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME"
+JDKS = ("-Dorg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_16_X64,"
+        "JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME")
 
 
 def run(*command, cwd=ROOT, env=None):
@@ -38,7 +39,7 @@ def e2e():
     run(*apt, "update", "--error-on=any")
     run(*apt, "install", "-y", "mesa-vulkan-drivers", "xvfb", "xauth")
     icd = unique(Path("/usr/share/vulkan/icd.d"), "lvp_icd*.json")
-    run(RUNNER / WRAPPER, *FLAGS, ":packages:fabric:assemble", ":packages:runner-cli:runnerJar",
+    run(RUNNER / WRAPPER, *FLAGS, JDKS, ":packages:fabric:assemble", ":packages:runner-cli:runnerJar",
         cwd=RUNNER, env=dict(os.environ, ORG_GRADLE_PROJECT_multiverRoot=str(ROOT)))
     runner = unique(RUNNER / "build/packages/runner-cli/libs", "runner-cli-*-all.jar")
     env = os.environ.copy()

@@ -18,6 +18,7 @@ jobs:
         with:
           distribution: temurin
           java-version: |
+            8
             16
             17
             21
@@ -32,4 +33,11 @@ jobs:
       - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c
         with:
           python-version: '3.12'
+      - id: minecraft
+        run: python3 scripts/ci_cache.py build/mc-e2e
+      - name: Cache Gradle dependencies and Minecraft tool outputs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          key: ubuntu-24.04-${{ runner.arch }}-${{ steps.minecraft.outputs.key }}
+          path: ${{ steps.minecraft.outputs.paths }}
       - run: python3 scripts/ci.py

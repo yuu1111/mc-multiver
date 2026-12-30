@@ -31,6 +31,10 @@ public record MinecraftProfile(String version, int javaVersion, String forgeVers
         return DEFAULTS.getProperty("fabric.loader");
     }
 
+    public String forgeGradle() {
+        return DEFAULTS.getProperty(version + ".forgeGradle");
+    }
+
     public String binaryPatcher() {
         return Objects.requireNonNull(DEFAULTS.getProperty(version + ".binaryPatcher"), "Missing binaryPatcher for " + version);
     }

@@ -83,6 +83,8 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
                 IdeSources.configure(project, main, ide, ideClasspath, rows, target.profile().classMajor());
             }
             compileRenamed(project, sources, classpath, scopes);
+        } else if (target.javaVersion() == 8) {
+            compileJava8(project, sources);
         } else {
             main.getJava().source(sources);
         }
@@ -128,7 +130,28 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
             task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/renames/java"));
             task.getReferenceClasspath().from(baseClasspath);
         });
-        project.getTasks().named("compileJava", JavaCompile.class, task ->
-                task.source(transform.flatMap(RenameSources::getOutput)));
+        if (target.javaVersion() == 8) {
+            compileJava8(project, transform.flatMap(RenameSources::getOutput));
+        } else {
+            project.getTasks().named("compileJava", JavaCompile.class, task ->
+                    task.source(transform.flatMap(RenameSources::getOutput)));
+        }
+    }
+
+    private void compileJava8(Project project, Object inputs) {
+        TaskProvider<PrepareJava8> prepare = project.getTasks().register("prepareJava8", PrepareJava8.class, task -> {
+            task.getSources().from(inputs);
+            if (project.hasProperty("nodeJavaSources")) {
+                task.getSources().from(project.property("nodeJavaSources"));
+            }
+            task.getLibraries().from(project.getConfigurations().named("compileClasspath"));
+            if (target.usesForgeGradle()) {
+                task.dependsOn("prepareForgeGradle");
+                task.getMappings().from(project.getLayout().getBuildDirectory().dir("forgegradle").map(dir ->
+                        dir.getAsFileTree().matching(spec -> spec.include("joined.tsrg", "*_mappings.txt"))));
+            }
+            task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/java8"));
+        });
+        project.getTasks().named("compileJava", JavaCompile.class, task -> task.source(prepare.flatMap(PrepareJava8::getOutput)));
     }
 }

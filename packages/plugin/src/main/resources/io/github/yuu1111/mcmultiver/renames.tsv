@@ -1,4 +1,9 @@
 # since	kind	owner-or-new-type	new-name	new-descriptor	old-name-or-type
+1.17.1	type	net.minecraftforge.fmlserverevents.FMLServerStartedEvent	-	-	net.minecraftforge.fml.event.server.FMLServerStartedEvent
+1.17.1	type	net.minecraftforge.fmlserverevents.FMLServerStoppingEvent	-	-	net.minecraftforge.fml.event.server.FMLServerStoppingEvent
+1.17.1	type	net.minecraftforge.forge.event.lifecycle.GatherDataEvent	-	-	net.minecraftforge.fml.event.lifecycle.GatherDataEvent
+1.17.1	type	net.minecraftforge.fmllegacy.hooks.BasicEventHooks	-	-	net.minecraftforge.fml.hooks.BasicEventHooks
+1.17.1	method	net.minecraft.world.entity.LivingEntity	hasLineOfSight	(Lnet/minecraft/world/entity/Entity;)Z	canSee
 1.18.2	type	net.minecraftforge.event.server.ServerStartedEvent	-	-	net.minecraftforge.fmlserverevents.FMLServerStartedEvent
 1.18.2	type	net.minecraftforge.event.server.ServerStoppingEvent	-	-	net.minecraftforge.fmlserverevents.FMLServerStoppingEvent
 1.19.2	method	net.minecraft.commands.Commands	performPrefixedCommand	(Lnet/minecraft/commands/CommandSourceStack;Ljava/lang/String;)I	performCommand

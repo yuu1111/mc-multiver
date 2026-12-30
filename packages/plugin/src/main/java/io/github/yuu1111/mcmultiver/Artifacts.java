@@ -53,6 +53,13 @@ public final class Artifacts {
         });
     }
 
+    public void forgeMixin(String refmap) {
+        if (!target.usesForgeGradle()) {
+            throw new org.gradle.api.GradleException("Expected ForgeGradle node: " + target.id());
+        }
+        ForgeGradle.mixin(project, refmap);
+    }
+
     public void sources(String sourceSet, String role) {
         if ("main".equals(sourceSet) || !nodes.hasRole(role)) {
             throw new org.gradle.api.GradleException("Expected an additional source set and registered role: " + role);

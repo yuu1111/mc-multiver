@@ -32,6 +32,7 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
         properties.set("nodeMinecraft", target.minecraft());
         properties.set("nodeDependency", target.dependency());
         properties.set("nodeLoader", target.loader().id());
+        properties.set("nodeForgeGradle", target.usesForgeGradle());
         if (target.loader() != Loader.FABRIC) {
             String version = target.dependency();
             String prefix = target.minecraft() + "-";
@@ -40,10 +41,11 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
             }
             properties.set("nodeLoaderMajor", version.split("[.-]", 2)[0]);
         }
-        if (target.usesForgeToolchain()) {
+        if (target.usesForgeToolchain() && !target.usesForgeGradle()) {
             properties.set("nodeForgeToolchain", forgeSettings(target));
         }
         properties.set("nodeKnot", Knot.class);
+        properties.set("nodeJavaSources", project.files());
         project.getPluginManager().withPlugin("java", ignored -> {
             JavaPluginExtension java = configureToolchain(project, target);
             org.gradle.api.tasks.SourceSet main = java.getSourceSets().getByName("main");
@@ -52,7 +54,7 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
                 main.getJava().setSrcDirs(List.of());
                 main.getResources().setSrcDirs(List.of());
             }
-            Artifacts.register(project, target, nodes, main, "jar");
+            Artifacts.register(project, target, nodes, main, target.usesForgeGradle() ? "reobfJar" : "jar");
             project.getPluginManager().withPlugin("net.fabricmc.fabric-loom-remap", plugin ->
                     Artifacts.remapped(project, "remapJar"));
         });
@@ -97,7 +99,9 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
     static JavaPluginExtension configureToolchain(Project project, NodeTarget target) {
         JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
         java.getToolchain().getLanguageVersion().set(JavaLanguageVersion.of(target.javaVersion()));
-        if (target.loader() != Loader.FABRIC) {
+        if (target.usesForgeGradle()) {
+            ForgeGradle.configure(project, target);
+        } else if (target.loader() != Loader.FABRIC) {
             registerTool(project, target.profile().binaryPatcher());
             for (String version : target.profile().installerTools()) {
                 registerTool(project, "net.minecraftforge:installertools:" + version);

@@ -39,7 +39,7 @@ public final class FabricAdapter {
                 "minecraft", target.minecraft(),
                 "loader", LOADER_VERSION,
                 "api", target.dependency(),
-                "apiId", target.minecraft().equals("1.17.1") ? "fabric" : "fabric-api",
+                "apiId", List.of("1.16.5", "1.17.1").contains(target.minecraft()) ? "fabric" : "fabric-api",
                 "modId", modId,
                 "java", target.javaVersion(),
                 "version", project.getRootProject().getVersion().toString());

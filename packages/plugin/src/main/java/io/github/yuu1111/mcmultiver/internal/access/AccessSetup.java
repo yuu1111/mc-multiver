@@ -1,5 +1,7 @@
 package io.github.yuu1111.mcmultiver.internal.access;
 
+import io.github.yuu1111.mcmultiver.internal.source.ForgeNames;
+
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -56,9 +58,49 @@ public final class AccessSetup {
         }
     }
 
+    public static void configureForgeGradle(Project project, List<String> rows) {
+        File source = accessFile(project.getRootProject());
+        if (source == null) {
+            return;
+        }
+        Provider<Directory> directory = project.getLayout().getBuildDirectory().dir("forgegradle");
+        TaskProvider<GenerateAccess> generation = registerGeneration(project, source, rows, false);
+        generation.configure(task -> {
+            task.dependsOn("prepareForgeGradle");
+            task.getRows().addAll(directory.map(dir -> {
+                try {
+                    return ForgeNames.rows(dir.getAsFile().toPath());
+                } catch (IOException error) {
+                    throw new UncheckedIOException(error);
+                }
+            }));
+        });
+        project.getTasks().named("processResources", ProcessResources.class, task ->
+                task.from(generation.flatMap(GenerateAccess::getTransformer), spec -> spec.into("META-INF")));
+        Provider<RegularFile> mappings = directory.map(dir -> dir.file("named.srg"));
+        remapTransformer(project, mappings);
+        Provider<RegularFile> rules = generation.flatMap(GenerateAccess::getTransformer);
+        project.getTasks().register("forgeAccessRules", org.gradle.api.tasks.Sync.class, task -> {
+            task.dependsOn(generation);
+            task.getInputs().file(mappings);
+            task.into(project.getLayout().getBuildDirectory().dir("forge-rules"));
+            task.from(rules, spec -> spec.filter(line -> {
+                try {
+                    return remapMember(line, IMappingFile.load(mappings.get().getAsFile()));
+                } catch (IOException error) {
+                    throw new UncheckedIOException(error);
+                }
+            }));
+        });
+    }
+
     private static void remapTransformer(Project project) {
         Provider<RegularFile> mappings = project.getExtensions().getByType(ObfuscationExtension.class)
                 .getNamedToSrgMappings();
+        remapTransformer(project, mappings);
+    }
+
+    private static void remapTransformer(Project project, Provider<RegularFile> mappings) {
         project.getTasks().named("jar", Jar.class, jar -> {
             jar.getInputs().file(mappings);
             jar.filesMatching("META-INF/accesstransformer.cfg", file -> {

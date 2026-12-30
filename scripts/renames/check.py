@@ -51,7 +51,10 @@ def fabric_api(release):
 def minecraft(version, catalog):
     loader = catalog[f"{version}.forgeLoader"]
     _, module, build = catalog[f"{version}.forgeModule"].split(":")
-    directory = ROOT / f"packages/sample/build/{version}-{loader}/moddev/artifacts"
+    node = ROOT / f"packages/sample/build/{version}-{loader}"
+    if f"{version}.forgeGradle" in catalog:
+        return node / "forgegradle/minecraft.jar"
+    directory = node / "moddev/artifacts"
     patched = directory / f"minecraft-patched-{build}.jar"
     return patched if patched.is_file() else directory / f"{module}-{build}.jar"
 
@@ -66,9 +69,27 @@ def networking(bundle, dest):
     return dest
 
 
-def checked_rows(pairs, jars):
+def forge_names(directory):
+    mcp = {}
+    for line in (directory / "joined.tsrg").read_text(encoding="utf-8").splitlines():
+        if line and not line[0].isspace():
+            obfuscated, name = line.split()
+            mcp[obfuscated] = name.replace("/", ".")
+    names = {}
+    for side in ("client", "server"):
+        with (directory / f"{side}_mappings.txt").open(encoding="utf-8") as stream:
+            for line in stream:
+                if line.rstrip().endswith(":"):
+                    official, obfuscated = line.rstrip()[:-1].split(" -> ")
+                    if obfuscated in mcp:
+                        names[official] = mcp[obfuscated]
+    return names
+
+
+def checked_rows(pairs, jars, forge_gradle=()):
     for (old, new), hints in pairs.items():
-        rows, errors = candidates(jars[old], jars[new], hints)
+        names = forge_names(jars[old].parent) if old in forge_gradle else None
+        rows, errors = candidates(jars[old], jars[new], hints, old_names=names)
         if errors:
             raise ValueError(f"{old} -> {new}: " + "\n".join(errors))
         yield from rows
@@ -94,7 +115,8 @@ def regenerate(paths, minecraft_jars=None):
         else:
             games = {v: minecraft(v, catalog) for v in versions}
         bundles = {v: fabric_api(catalog[f"{v}.fabricApi"]) for v in apis}
-    rows = list(checked_rows(game, games))
+    forge_gradle = {v for v in versions if f"{v}.forgeGradle" in catalog}
+    rows = list(checked_rows(game, games, forge_gradle))
     with TemporaryDirectory() as tmp:
         jars = {v: networking(bundle, Path(tmp) / f"{v}.jar") for v, bundle in bundles.items()}
         rows.extend(checked_rows(fabric, jars))

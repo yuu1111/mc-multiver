@@ -26,7 +26,7 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
         boolean fabric = target.loader() == Loader.FABRIC;
         if (fabric) {
             FabricAdapter.apply(project, target);
-        } else {
+        } else if (!target.usesForgeGradle()) {
             project.getPluginManager().apply(target.usesForgeToolchain()
                     ? "net.neoforged.moddev.legacyforge" : "net.neoforged.moddev");
         }
@@ -34,6 +34,9 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
         JavaPluginExtension java = NodeProjects.configureToolchain(project, target);
         if (fabric) {
             FabricAdapter.access(project, target, sources.rows());
+        } else if (target.usesForgeGradle()) {
+            AccessSetup.configureForgeGradle(project, sources.rows());
+            ForgeGradle.compileWithAccess(project, target);
         } else {
             ModDevExtension neo = neoForge();
             if (neo instanceof LegacyForgeExtension forge) {
@@ -66,7 +69,7 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
         if (target.loader() == Loader.FABRIC) {
             FabricAdapter.metadata(project, target, modId);
             FabricDatagen.configure(project, target, modId);
-        } else {
+        } else if (!target.usesForgeGradle()) {
             ModDevExtension neo = neoForge();
             neo.getMods().create(modId, mod -> mod.sourceSet(main));
             NeoForgeDatagen.configure(project, target, modId, neo);

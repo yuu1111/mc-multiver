@@ -6,13 +6,13 @@
 
 ## サンプルを試す
 
-JDK 16・17・21・25 をインストールし、`JAVA_HOME` と IDE の Gradle JVM を JDK 25 に設定します。1.17.1 のゲームは Java 16、JUnit 6 のテストは Java 17 で動きます。初回は依存関係と Minecraft の取得にネットワークが必要です。リポジトリのルートで次を実行してください。
+JDK 8・16・17・21・25 をインストールし、`JAVA_HOME` と IDE の Gradle JVM を JDK 25 に設定します。1.16.5 のゲームは Java 8、1.17.1 のゲームは Java 16、JUnit 6 のテストは Java 17 で動きます。初回は依存関係と Minecraft の取得にネットワークが必要です。リポジトリのルートで次を実行してください。
 
 ```sh
 ./gradlew -p packages/sample verifyAll
 ```
 
-Windows では `./gradlew.bat` を使います。12 ノードのテストと JAR 検査が通ると、配布物が `packages/sample/build/libs/` にそろいます。編集対象を変えるには次を実行し、IDE で Gradle プロジェクトを再読込してください。
+Windows では `./gradlew.bat` を使います。14 ノードのテストと JAR 検査が通ると、配布物が `packages/sample/build/libs/` にそろいます。編集対象を変えるには次を実行し、IDE で Gradle プロジェクトを再読込してください。
 
 ```sh
 ./gradlew -p packages/sample switchNode '-Pmultiver.active=1.21.1-neoforge'
@@ -22,7 +22,9 @@ Windows では `./gradlew.bat` を使います。12 ノードのテストと JAR
 
 ## 自分の Mod に導入する
 
-ビルドする Minecraft の版とローダーの組み合わせを `nodes` に登録します。各組み合わせをノードと呼びます。Fabric は 1.17.1・1.18.2・1.19.2・1.20.1・1.21.1・26.4.1 に対応します。Forge 系は 1.17.1・1.18.2・1.19.2 では MinecraftForge（`Loader.FORGE`）、1.20.1 では NeoForged の旧版配布、1.21.1・26.4.1 では NeoForge（いずれも `Loader.NEOFORGE`）を使います。既定の依存版と Java の版は [minecraft.properties](packages/plugin/src/main/resources/io/github/yuu1111/mcmultiver/minecraft.properties) にあります。
+1.16.5 の MinecraftForge 36.2.34 は ForgeGradle 5.1.77 を別の Gradle 7.3.3（JDK 17）で実行し、開発用クラスパスと配布用の再難読化に使います。開発起動と `runData` は提供せず、アクセス変換はコンパイル時と配布版で、データ生成は配布版で検証します。Fabric は Loader 0.20.1 と API 0.42.0+1.16 を使います。両ノードとも共通ソースのうち対応する構文と標準 API をビルド時に Java 8 向けに変換します。任意の新しい Java API を利用できるわけではありません。
+
+ビルドする Minecraft の版とローダーの組み合わせを `nodes` に登録します。各組み合わせをノードと呼びます。Fabric は 1.16.5・1.17.1・1.18.2・1.19.2・1.20.1・1.21.1・26.4.1 に対応します。Forge 系は 1.16.5・1.17.1・1.18.2・1.19.2 では MinecraftForge（`Loader.FORGE`）、1.20.1 では NeoForged の旧版配布、1.21.1・26.4.1 では NeoForge（いずれも `Loader.NEOFORGE`）を使います。既定の依存版と Java の版は [minecraft.properties](packages/plugin/src/main/resources/io/github/yuu1111/mcmultiver/minecraft.properties) にあります。
 
 Gradle 9.9.4 を使い、Mod プロジェクトと `mc-multiver` を同じディレクトリの下に置きます。Mod 側の `settings.gradle.kts` に次のように記述します。
 
@@ -146,7 +148,7 @@ compat("example.client.screen.GreetingScreen") {
 
 ## CI と同じ検証をローカルで実行する
 
-Ubuntu 24.04 で Python 3 と上記の JDK を用意し、`PATH` の `java` と `javap` に JDK 25 を使います。Gradle が JDK 16・17・21 を検出できない場合は `JAVA_HOME_16_X64`、`JAVA_HOME_17_X64` と `JAVA_HOME_21_X64` を設定してください。
+Ubuntu 24.04 で Python 3 と上記の JDK を用意し、`PATH` の `java` と `javap` に JDK 25 を使います。Gradle が JDK 8・16・17・21 を検出できない場合は `JAVA_HOME_8_X64`、`JAVA_HOME_16_X64`、`JAVA_HOME_17_X64` と `JAVA_HOME_21_X64` を設定してください。
 
 次のコマンドは、このリポジトリのルートで初回に実行します。`build/mc-e2e` には [CI](.github/workflows/ci.yml) と同じコミットを取得します。
 
@@ -155,7 +157,7 @@ git clone --no-checkout https://github.com/yuu1111/mc-e2e.git build/mc-e2e
 git -C build/mc-e2e checkout --detach d53ea6476b6fc9cacd79d0940541c38de0bda27f
 ```
 
-通常の CI では 12 ノードのビルド・検査とリネーム表の照合を行い、実ゲームは代表の 26.4.1 Fabric だけを起動します。`python3 scripts/ci.py` は次の検証を順に実行し、失敗した時点で停止します。`e2e` では `sudo apt-get` で Mesa、Xvfb、xauth をインストールします。APT は再試行せず、通信のタイムアウトは 30 秒、更新・インストールはそれぞれ 180 秒で打ち切ります。ゲームを起動しない場合は最初の 2 つだけを順に実行してください。
+通常の CI では 14 ノードのビルド・検査とリネーム表の照合を行い、実ゲームは代表の 26.4.1 Fabric だけを起動します。`python3 scripts/ci.py` は次の検証を順に実行し、失敗した時点で停止します。`e2e` では `sudo apt-get` で Mesa、Xvfb、xauth をインストールします。APT は再試行せず、通信のタイムアウトは 30 秒、更新・インストールはそれぞれ 180 秒で打ち切ります。ゲームを起動しない場合は最初の 2 つだけを順に実行してください。
 
 | コマンド | 検証内容 |
 | --- | --- |

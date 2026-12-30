@@ -1,0 +1,61 @@
+import net.minecraftforge.gradle.userdev.tasks.RenameJar
+import net.minecraftforge.srgutils.IMappingFile
+
+buildscript {
+    repositories {
+        maven { url = "https://maven.minecraftforge.net" }
+        mavenCentral()
+    }
+    dependencies { classpath "net.minecraftforge.gradle:ForgeGradle:${fgVersion}" }
+}
+
+apply plugin: "net.minecraftforge.gradle"
+java.toolchain.languageVersion = JavaLanguageVersion.of(8)
+minecraft {
+    mappings channel: "official", version: mcVersion
+    if (project.hasProperty("accessFile")) accessTransformer = file(project.accessFile)
+}
+repositories { mavenCentral() }
+configurations { processorTools { transitive = false } }
+dependencies {
+    minecraft "net.minecraftforge:forge:${forgeVersion}"
+    processorTools "net.minecraftforge:installertools:${installerVersion}:fatjar@jar"
+    processorTools "${patcher}:fatjar@jar"
+}
+
+def exported = file(project.hasProperty("accessFile") ? "../forge-access" : "../forgegradle")
+def named = tasks.named("createMcpToSrg")
+def obfuscated = tasks.named("extractSrg")
+tasks.register("exportClasspath") {
+    dependsOn named, obfuscated
+    inputs.files(configurations.processorTools, configurations.compileClasspath)
+    doLast {
+        def files = configurations.compileClasspath.files
+        def game = files.findAll { it.name == "${it.parentFile.parentFile.name}-${it.parentFile.name}.jar" &&
+                it.name.startsWith("forge-${forgeVersion}_mapped_official_${mcVersion}") }
+        if (game.size() != 1) throw new GradleException("Expected one mapped MinecraftForge JAR, got $game")
+        def mappings = new File(gradle.gradleUserHomeDir, "caches/forge_gradle/minecraft_repo/versions/$mcVersion")
+        copy {
+            from(game) { rename { "minecraft.jar" } }
+            from(obfuscated.get().output) { rename { "joined.tsrg" } }
+            from(mappings) { include "client_mappings.txt", "server_mappings.txt" }
+            into exported
+        }
+        IMappingFile.load(named.get().output.get().asFile).write(
+                exported.toPath().resolve("named.srg"), IMappingFile.Format.SRG, false)
+        new File(exported, "classpath.txt").withWriter("UTF-8") { out ->
+            files.each { out.println(it == game.first() ? new File(exported, "minecraft.jar") : it) }
+        }
+    }
+}
+
+if (hasProperty("inputMod")) {
+    tasks.register("reobfuscate", RenameJar) {
+        input.set(file(inputMod))
+        output.set(file(outputMod))
+        mappings.set(named.flatMap { it.output })
+        args.add("--live")
+        classpath.from(configurations.compileClasspath)
+        if (project.hasProperty("mixinSrg")) extraMappings.from(file(mixinSrg))
+    }
+}

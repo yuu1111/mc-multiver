@@ -24,6 +24,10 @@ public record NodeTarget(MinecraftProfile profile, Loader loader, String depende
         return loader != Loader.FABRIC && profile.usesForgeToolchain();
     }
 
+    public boolean usesForgeGradle() {
+        return loader == Loader.FORGE && profile.forgeGradle() != null;
+    }
+
     public boolean remapped() {
         return loader == Loader.FABRIC && profile.fabricRemap();
     }

@@ -44,6 +44,7 @@ public final class SymbolRewriter extends TreePathScanner<Void, Void> {
     private final Trees trees;
     private final CompilationUnitTree unit;
     private final SymbolNames symbols;
+    private final RenameMap mappings;
     private final String source;
     private final MixinTargets mixinTargets;
     private final Set<String> explicitImports = new HashSet<>();
@@ -53,6 +54,7 @@ public final class SymbolRewriter extends TreePathScanner<Void, Void> {
         this.trees = Trees.instance(javac);
         this.unit = unit;
         this.symbols = new SymbolNames(javac, names);
+        this.mappings = names;
         this.mixinTargets = new MixinTargets(javac, names, symbols::signature);
         this.source = unit.getSourceFile().getCharContent(true).toString();
     }
@@ -133,7 +135,14 @@ public final class SymbolRewriter extends TreePathScanner<Void, Void> {
                 replace(select, select.getIdentifier(), symbols.staticImport(owner, select));
             }
         } else {
-            explicitImports.add(select.toString());
+            String path = select.toString();
+            explicitImports.add(path);
+            // Symbol resolution alone misses imports from overlays compiled against a different node.
+            String target = mappings.type(path.replace('.', '/')).replace('/', '.');
+            if (!path.equals(target) && target.endsWith("." + select.getIdentifier())) {
+                replaceQualifier(select.getExpression(), target.substring(0, target.lastIndexOf('.')));
+                return null;
+            }
         }
         return super.visitImport(node, unused);
     }

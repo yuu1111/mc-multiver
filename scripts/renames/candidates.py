@@ -18,9 +18,10 @@ def declarations(javap, jar, owner):
     )
     result = {}
     lines = output.splitlines()
-    for declaration, descriptor in zip(lines, lines[1:]):
-        if not descriptor.strip().startswith("descriptor:"):
+    for index, descriptor in enumerate(lines):
+        if not index or not descriptor.strip().startswith("descriptor:"):
             continue
+        declaration = lines[index - 1]
         symbol = declaration.partition("(")[0].rstrip(";").split()[-1]
         desc = descriptor.split()[-1]
         result.setdefault(symbol, []).append((desc, "static" in declaration.split()))
@@ -65,23 +66,26 @@ def resolve_member(old_entries, new_entries, kind, types):
     return matches[0] if len(matches) == 1 else None
 
 
-def candidates(old_jar, new_jar, hints, javap="javap"):
+def candidates(old_jar, new_jar, hints, javap="javap", *, old_names=None):
     old, new = classes(old_jar), classes(new_jar)
-    types = resolve_types(hints, old, new)
+    old_names = old_names or {}
+    moved = resolve_types(hints, old, new)
+    types = {**old_names, **moved}
     lookup = lru_cache(maxsize=128)(declarations)
     rows, errors = [], []
     for since, before, after, *options in hints:
         owner, sep, name = before.partition("#")
-        if not sep and types.get(after) == before:
-            rows.append("\t".join((since, "type", after, "-", "-", before)))
+        if not sep and moved.get(after) == before:
+            rows.append(f"{since}\ttype\t{after}\t-\t-\t{before}")
             continue
-        if sep and owner in old and owner in new:
-            old_entries = lookup(javap, old_jar, owner).get(name, ())
+        previous_owner = old_names.get(owner, owner)
+        if sep and previous_owner in old and owner in new:
+            old_entries = lookup(javap, old_jar, previous_owner).get(name, ())
             new_entries = lookup(javap, new_jar, owner).get(after, ())
             desc = resolve_member(old_entries, new_entries, options[0] if options else None, types)
             if desc is not None:
                 kind = "method" if desc.startswith("(") else "field"
-                rows.append("\t".join((since, kind, owner, after, desc, name)))
+                rows.append(f"{since}\t{kind}\t{owner}\t{after}\t{desc}\t{name}")
                 continue
         errors.append(f"No unique compatible match: {before} {after}")
     return rows, errors

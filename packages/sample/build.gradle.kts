@@ -1,4 +1,5 @@
 import groovy.json.JsonSlurper
+import io.github.yuu1111.mcmultiver.Artifacts
 import io.github.yuu1111.mcmultiver.internal.bytecode.VerifyArtifacts
 import java.util.Properties
 import org.gradle.api.attributes.java.TargetJvmVersion
@@ -24,11 +25,15 @@ fun JarFile.readClass(path: String) = ClassNode().also { node ->
 
 fun AnnotationNode.argument(key: String) = values.chunked(2).single { it.first() == key }.last()
 
-fun JarFile.verifyResourceKey(fabric: Boolean) {
-    val owner = if (fabric) "net/minecraft/class_5321" else "net/minecraft/resources/ResourceKey"
-    val id = if (fabric) "Lnet/minecraft/class_2960;" else "Lnet/minecraft/resources/ResourceLocation;"
-    val field = if (fabric) "field_25138" else "f_135777_"
-    val method = if (fabric) "method_29177" else "m_135782_"
+fun JarFile.verifyResourceKey(node: String) {
+    val fabric = node.endsWith("-fabric")
+    val (owner, id, field, method) = when {
+        fabric -> listOf("net/minecraft/class_5321", "Lnet/minecraft/class_2960;", "field_25138", "method_29177")
+        node == "1.16.5-forge" -> listOf("net/minecraft/util/RegistryKey", "Lnet/minecraft/util/ResourceLocation;",
+                "field_240900_c_", "func_240901_a_")
+        else -> listOf("net/minecraft/resources/ResourceKey", "Lnet/minecraft/resources/ResourceLocation;",
+                "f_135777_", "m_135782_")
+    }
     val entry = readClass("example/HelloMultiver.class")
     val instructions = entry.methods.flatMap { it.instructions.toList() }
     check(instructions.filterIsInstance<MethodInsnNode>().any {
@@ -63,13 +68,19 @@ fun JarFile.verifyResourceKey(fabric: Boolean) {
 }
 
 subprojects {
-    if (name.substringBefore('-') in setOf("1.17.1", "1.18.2", "1.19.2", "1.20.1")) {
-        val fabric = name.endsWith("-fabric")
+    if (name.substringBefore('-') in setOf("1.16.5", "1.17.1", "1.18.2", "1.19.2", "1.20.1")) {
+        val node = name
         tasks.withType<VerifyArtifacts>().configureEach {
-            doLast { JarFile(archive.get().asFile).use { it.verifyResourceKey(fabric) } }
+            doLast { JarFile(archive.get().asFile).use { it.verifyResourceKey(node) } }
         }
     }
-    if (!name.endsWith("-fabric")) {
+    if (name == "1.16.5-forge") {
+        afterEvaluate {
+            extensions.getByType<Artifacts>().forgeMixin("hello_multiver.refmap.json")
+            dependencies.add("annotationProcessor", "org.spongepowered:mixin:0.8.5:processor")
+            tasks.named<Jar>("jar") { manifest.attributes("MixinConfigs" to "hello_multiver.mixins.json") }
+        }
+    } else if (!name.endsWith("-fabric")) {
         val mc = name.substringBefore('-')
         val tools = when (mc) {
             "1.17.1" -> listOf("1.2.0")

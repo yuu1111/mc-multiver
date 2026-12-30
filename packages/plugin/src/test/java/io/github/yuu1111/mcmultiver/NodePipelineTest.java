@@ -26,20 +26,33 @@ class NodePipelineTest {
         write("settings.gradle", """
                 import io.github.yuu1111.mcmultiver.Loader
                 plugins { id 'io.github.yuu1111.mcmultiver' }
-                include 'forge', 'neo', 'current', 'fabric'
+                include 'classic', 'forge', 'neo', 'current', 'fabric'
                 nodes {
                     baseVersion = '26.4.1'
+                    node('1.16.5', forgeLoader('1.16.5'), [':classic'])
                     node('1.18.2', forgeLoader('1.18.2'), [':forge'])
                     node('1.20.1', forgeLoader('1.20.1'), [':neo'])
                     node('26.4.1', forgeLoader('26.4.1'), '26.4.1.7-beta', ':current')
-                    node('1.18.2', Loader.FABRIC, [':fabric'])
+                    node('1.16.5', Loader.FABRIC, [':fabric'])
                 }
                 """);
         write("build.gradle", "subprojects { apply plugin: 'java' }");
-        write("forge/build.gradle", "assert nodeLoader == 'forge' && nodeLoaderMajor == '40'");
+        write("classic/build.gradle", """
+                assert nodeLoader == 'forge' && nodeLoaderMajor == '36'
+                assert nodeDependency == '1.16.5-36.2.34'
+                assert nodeForgeGradle && !hasProperty('nodeForgeToolchain')
+                assert java.toolchain.languageVersion.get().asInt() == 8
+                assert tasks.names.containsAll(['prepareForgeGradle', 'reobfJar'])
+                """);
+        write("forge/build.gradle", "assert !nodeForgeGradle && nodeLoader == 'forge' && nodeLoaderMajor == '40'");
         write("neo/build.gradle", "assert nodeLoader == 'neoforge' && nodeLoaderMajor == '47'");
         write("current/build.gradle", "assert nodeLoader == 'neoforge' && nodeLoaderMajor == '26'");
-        write("fabric/build.gradle", "assert nodeLoader == 'fabric' && !hasProperty('nodeLoaderMajor')");
+        write("fabric/build.gradle", """
+                assert nodeLoader == 'fabric' && !hasProperty('nodeLoaderMajor')
+                assert nodeDependency == '0.42.0+1.16' && !nodeForgeGradle
+                assert java.toolchain.languageVersion.get().asInt() == 8
+                assert !tasks.names.contains('prepareForgeGradle')
+                """);
         GradleRunner.create().withProjectDir(root.toFile()).withPluginClasspath()
                 .withArguments("help", "--offline").build();
     }

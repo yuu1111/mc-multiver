@@ -1,4 +1,9 @@
 # since oldFQCN[#member] newFQCN-or-member [method|field]
+1.17.1 net.minecraftforge.fml.event.server.FMLServerStartedEvent net.minecraftforge.fmlserverevents.FMLServerStartedEvent
+1.17.1 net.minecraftforge.fml.event.server.FMLServerStoppingEvent net.minecraftforge.fmlserverevents.FMLServerStoppingEvent
+1.17.1 net.minecraftforge.fml.event.lifecycle.GatherDataEvent net.minecraftforge.forge.event.lifecycle.GatherDataEvent
+1.17.1 net.minecraftforge.fml.hooks.BasicEventHooks net.minecraftforge.fmllegacy.hooks.BasicEventHooks
+1.17.1 net.minecraft.world.entity.LivingEntity#canSee hasLineOfSight method
 1.18.2 net.minecraftforge.fmlserverevents.FMLServerStartedEvent net.minecraftforge.event.server.ServerStartedEvent
 1.18.2 net.minecraftforge.fmlserverevents.FMLServerStoppingEvent net.minecraftforge.event.server.ServerStoppingEvent
 1.19.2 net.minecraft.commands.Commands#performCommand performPrefixedCommand method
