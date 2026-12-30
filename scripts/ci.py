@@ -40,7 +40,7 @@ def e2e():
     icd = unique(Path("/usr/share/vulkan/icd.d"), "lvp_icd*.json")
     run(RUNNER / WRAPPER, *FLAGS, ":packages:fabric:assemble", ":packages:runner-cli:runnerJar",
         cwd=RUNNER, env=dict(os.environ, ORG_GRADLE_PROJECT_multiverRoot=str(ROOT)))
-    runner = unique(RUNNER / "packages/runner-cli/build/libs", "runner-cli-*-all.jar")
+    runner = unique(RUNNER / "build/packages/runner-cli/libs", "runner-cli-*-all.jar")
     env = os.environ.copy()
     env["JAVA_TOOL_OPTIONS"] = (env.get("JAVA_TOOL_OPTIONS", "")
                                 + " -Drenderpearl.vulkan.allowcpudevice=true").strip()

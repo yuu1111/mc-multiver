@@ -1,130 +1,48 @@
 package io.github.yuu1111.mcmultiver.internal.source;
 
-import io.github.yuu1111.mcmultiver.Loader;
-import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
-
-import org.gradle.api.GradleException;
-import org.gradle.api.file.SourceDirectorySet;
-import org.gradle.testfixtures.ProjectBuilder;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
-import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 
-import static java.nio.file.Files.*;
+import org.gradle.api.GradleException;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OverlayTest {
     @TempDir
-    Path src;
+    Path root;
 
-    private void write(String path, String value) throws IOException {
-        Path file = src.resolve(path);
-        createDirectories(file.getParent());
-        writeString(file, value);
-    }
-
-    private SourceDirectorySet sources(String... roles) {
-        return tree("java", roles);
-    }
-
-    private SourceDirectorySet tree(String kind, String... roles) {
-        var target = NodeTarget.forVersion("1.21.1", Loader.NEOFORGE);
-        var files = ProjectBuilder.builder().build().getObjects().sourceDirectorySet("java", "sources");
-        var roots = roles.length == 0 ? List.of(src.toFile())
-                : List.of(roles).stream().map(role -> file("role/" + role)).toList();
-        new Overlay(roots, target, List.of("before/1.21.2", "before/1.22", "before/26.4.1")).apply(files, kind);
-        return files;
-    }
-
-    private File file(String name) {
-        return src.resolve(name).toFile();
+    private void source(String file) throws IOException {
+        Path path = root.resolve(file);
+        Files.createDirectories(path.getParent());
+        Files.createFile(path);
     }
 
     @Test
-    void moreSpecificLayersWinAtTheSamePath() throws IOException {
-        var files = sources();
-        for (String layer : List.of("main", "loader/neoforge", "before/26.4.1",
-                "before/26.4.1/loader/neoforge", "before/1.22", "before/1.22/loader/neoforge",
-                "before/1.21.2", "before/1.21.2/loader/neoforge")) {
-            String path = layer + "/java/example/A.java";
-            write(path, layer);
-            assertEquals(Set.of(file(path)), files.getFiles(), layer);
-        }
+    void rejectsAmbiguousRolesAndMissingMethodTargets() throws IOException {
+        source("a/main/java/mod/v1_21_1/XMethods.java");
+        var roles = List.of(root.resolve("a"), root.resolve("b"));
+        var modules = List.of("v1_21_1");
+        assertThrows(GradleException.class, () -> new Overlay(roles, modules, Set.of()));
+        source("a/main/java/mod/X.java");
+        source("b/main/java/mod/X.java");
+        assertThrows(GradleException.class, () -> new Overlay(roles, modules, Set.of()));
     }
 
     @Test
-    void higherFileShadowsMethodsButEqualPriorityIsAmbiguous() throws IOException {
-        write("main/java/A.java", "base");
-        write("before/26.4.1/methods/A.java", "partial");
-        var methods = tree("methods");
-        assertEquals(file("before/26.4.1/methods/A.java"), methods.getSingleFile());
-        write("before/1.22/methods/A.java", "more specific");
-        assertEquals(file("before/1.22/methods/A.java"), methods.getSingleFile());
-        write("before/1.21.2/java/A.java", "full");
-        assertTrue(methods.isEmpty());
-        write("before/1.21.2/methods/A.java", "conflict");
-        assertThrows(GradleException.class, methods::getFiles);
-    }
-
-    @Test
-    void forgeResourcesPreferForgeWithinEachLayerAndFallBackToNeoForge() throws IOException {
-        var files = ProjectBuilder.builder().build().getObjects().sourceDirectorySet("resources", "resources");
-        var target = NodeTarget.forVersion("1.19.2", Loader.FORGE);
-        new Overlay(List.of(src.toFile()), target, List.of("before/26.4.1")).apply(files, "resources");
-        for (String layer : List.of("loader/neoforge", "loader/forge", "before/26.4.1",
-                "before/26.4.1/loader/neoforge", "before/26.4.1/loader/forge")) {
-            String path = layer + "/resources/META-INF/mods.toml";
-            write(path, layer);
-            assertEquals(file(path), files.getSingleFile());
-        }
-    }
-
-    @Test
-    void methodsCannotModifyAnotherRole() throws IOException {
-        write("role/shared/main/java/A.java", "base");
-        write("role/client/before/1.21.2/methods/A.java", "wrong role");
-        assertThrows(GradleException.class, () -> tree("methods", "shared", "client").getFiles());
-    }
-
-    @Test
-    void roleCollisionsFailEvenAcrossDifferentLayers() throws IOException {
-        write("role/shared/main/java/example/A.java", "common");
-        write("role/client/before/26.4.1/java/example/A.java", "client");
-        var files = sources("client", "shared");
-        var failure = assertThrows(GradleException.class, files::getFiles);
-        assertTrue(failure.getMessage().contains("Conflicting role files"));
-    }
-
-    @Test
-    void replacingOneFilePreservesItsSiblings() throws IOException {
-        write("main/java/example/A.java", "a");
-        write("main/java/example/B.java", "b");
-        write("before/1.21.2/java/example/A.java", "new");
-        assertEquals(Set.of(file("main/java/example/B.java"), file("before/1.21.2/java/example/A.java")),
-                sources().getFiles());
-    }
-
-    @Test
-    void otherNodesAreIsolated() throws IOException {
-        write("since/26.4.1/loader/neoforge/java/Other.java", "unrelated");
-        assertTrue(sources().isEmpty());
-    }
-
-    @Test
-    void removingAnOverrideRevealsTheLowerLayer() throws IOException {
-        var files = sources();
-        String path = "before/1.21.2/loader/neoforge/java/A.java";
-        write("main/java/A.java", "fallback");
-        write(path, "override");
-        assertEquals(file(path), files.getSingleFile());
-        delete(src.resolve(path));
-        assertEquals(file("main/java/A.java"), files.getSingleFile());
+    void onlyBoundImplementationSurvivesEvenWhenBothModulesSupplyOtherFiles() throws IOException {
+        source("main/java/mod/v1_21_1/XImpl.java");
+        source("main/java/mod/v1_20_1/XImpl.java");
+        source("main/java/mod/v1_20_1/XImplMethods.java");
+        var modules = List.of("v1_20_1", "v1_21_1");
+        var selection = new Overlay(List.of(root), modules, Set.of("mod.v1_21_1.XImpl"));
+        assertEquals(Set.of("java/mod/v1_21_1/XImpl.java"), selection.files().keySet());
+        assertEquals(2, selection.files().values().iterator().next().size());
+        assertThrows(GradleException.class, () -> new Overlay(List.of(root), modules, Set.of("mod.v1_21_1.YImpl")));
     }
 }

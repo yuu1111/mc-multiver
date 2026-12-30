@@ -51,7 +51,7 @@ class NodesTest {
         assertEquals(generated.registration("26.4.1-neoforge").target(),
                 nodes.registration("26.4.1-neoforge").target());
         assertThrows(GradleException.class, () -> nodes.node("1.21.1", FABRIC, List.of(":server")));
-        nodes.node("1.21.1", FABRIC, "custom", ":legacy");
+        nodes.node("1.21.1", FABRIC, "custom", ":forge");
         assertEquals("custom", nodes.registration("1.21.1-fabric").target().dependency());
     }
 
@@ -66,10 +66,9 @@ class NodesTest {
         nodes.node("1.21.1", FABRIC);
         nodes.node("26.4.1", FABRIC);
         nodes.node("1.19.2", FABRIC);
-        assertEquals(List.of(new Nodes.Boundary("before/1.20.1", "1.19.2"),
-                new Nodes.Boundary("before/1.21.1", "1.20.1")), nodes.boundaries("1.19.2"));
-        assertEquals(List.of(new Nodes.Boundary("since/26.4.1", "26.4.1"),
-                new Nodes.Boundary("since/1.21.1", "1.21.1")), nodes.boundaries("26.4.1"));
+        nodes.modules("1.19.2", FABRIC, List.of("v1_19_2", "v1_21_1"));
+        assertEquals(List.of("v1_19_2", "v1_21_1"), nodes.modules(nodes.registration("1.19.2-fabric").target()));
+        assertThrows(GradleException.class, () -> nodes.modules("1.19.2", FABRIC, List.of("v1_19_2")));
     }
 
     @Test
@@ -89,21 +88,21 @@ class NodesTest {
         for (String path : List.of(" ", "/absolute", "C:\\outside", "src/../../escape", "..\\escape")) {
             assertThrows(GradleException.class, () -> nodes.roleSource("client", path), path);
         }
-        nodes.roleSource("client", "client");
-        assertThrows(GradleException.class, () -> nodes.roleSource("client", "other"));
+        nodes.roleSource("client", "client/src");
+        assertThrows(GradleException.class, () -> nodes.roleSource("client", "other/src"));
     }
 
     @Test
     void explicitSourcesRequireAnAssignedRoleAndExistingDirectory(@TempDir Path root) throws IOException {
         var nodes = new Nodes();
         nodes.setBaseVersion("1.21.1");
-        nodes.roleSource("server", "server");
-        java.nio.file.Files.createDirectory(root.resolve("server"));
+        nodes.roleSource("server", "server/src");
+        java.nio.file.Files.createDirectories(root.resolve("server/src"));
         nodes.node("1.21.1", FABRIC, Map.of(":client", List.of("client")));
         assertThrows(GradleException.class, () -> nodes.validateRoleSources(root));
         nodes.node("26.4.1", FABRIC, Map.of(":server", List.of("server")));
         nodes.validateRoleSources(root);
-        nodes.roleSource("client", "missing");
+        nodes.roleSource("client", "missing/src");
         assertThrows(GradleException.class, () -> nodes.validateRoleSources(root));
     }
 
@@ -157,19 +156,19 @@ class NodesTest {
         nodes.node("1.21.1", NEOFORGE);
         nodes.node("26.4.1", NEOFORGE);
         nodes.compat("mod.Api", api -> {
-            api.bind("1.21.1", NEOFORGE, "mod.Legacy");
-            api.bind("26.4.1", NEOFORGE, "mod.Modern");
+            api.bind("1.21.1", NEOFORGE, "mod.v1_21_1.ApiImpl");
+            api.bind("26.4.1", NEOFORGE, "mod.v26_4_1.ApiImpl");
         });
         nodes.compat("mod.Common", api -> {
-            api.bind("1.21.1", NEOFORGE, "mod.Shared");
-            api.bind("26.4.1", NEOFORGE, "mod.Shared");
+            api.bind("1.21.1", NEOFORGE, "mod.v1_21_1.CommonImpl");
+            api.bind("26.4.1", NEOFORGE, "mod.v1_21_1.CommonImpl");
         });
         var target = nodes.registration("1.21.1-neoforge").target();
-        assertEquals(Set.of("mod.Modern"), nodes.foreignImplementations(target));
+        assertEquals(Set.of("mod.v26_4_1.ApiImpl"), nodes.foreignImplementations(target));
     }
 
     @Test
-    void legacyNeoForgeUsesTheNeoForgedDistributionAndJava17() {
+    void neoForge120UsesTheNeoForgedDistributionAndJava17() {
         var nodes = new Nodes();
         nodes.node("1.20.1", NEOFORGE);
         nodes.node("1.20.1", FABRIC, List.of(":fabric"));

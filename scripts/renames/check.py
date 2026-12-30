@@ -51,7 +51,7 @@ def fabric_api(release):
 def minecraft(version, catalog):
     loader = catalog[f"{version}.forgeLoader"]
     _, module, build = catalog[f"{version}.forgeModule"].split(":")
-    directory = ROOT / f"packages/sample/.multiver/nodes/{version}-{loader}/build/moddev/artifacts"
+    directory = ROOT / f"packages/sample/build/{version}-{loader}/moddev/artifacts"
     patched = directory / f"minecraft-patched-{build}.jar"
     return patched if patched.is_file() else directory / f"{module}-{build}.jar"
 

@@ -11,9 +11,15 @@ class BindingTest {
     @Test
     void selectsTheDeclaredLoaderAndScreenForThisNode() {
         String node = System.getProperty("node");
-        assertEquals(node.endsWith("-fabric") ? "FabricInfo" : "NeoForgeInfo",
-                LoaderInfoBinding.create().getClass().getSimpleName());
-        assertEquals(node.startsWith("1.") ? "LegacyGreetingScreen" : "ClientGreetingScreen",
-                GreetingScreenBinding.create().getClass().getSimpleName());
+        String loader = node.endsWith("-fabric") ? "fabric" : "forge";
+        String screen = switch (node.split("-")[0]) {
+            case "26.4.1" -> "v26_4_1";
+            case "1.21.1", "1.20.1" -> "v1_21_1";
+            default -> "v1_19_2";
+        };
+        assertEquals("example.platform.v26_4_1_" + loader + ".LoaderInfoImpl",
+                LoaderInfoBinding.create().getClass().getName());
+        assertEquals("example.client.screen." + screen + ".GreetingScreenImpl",
+                GreetingScreenBinding.create().getClass().getName());
     }
 }

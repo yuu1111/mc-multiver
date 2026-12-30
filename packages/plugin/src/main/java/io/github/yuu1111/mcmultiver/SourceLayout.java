@@ -1,146 +1,113 @@
 package io.github.yuu1111.mcmultiver;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.util.Arrays;
-import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.gradle.api.GradleException;
 
 public final class SourceLayout {
-    private final Set<String> versions;
-    private final ReleaseVersion first;
+    private static final Pattern MODULE = Pattern.compile("v([0-9]+(?:_[0-9]+){1,2})(?:_[a-z][a-z0-9]*)?");
+    private static final Pattern PACKAGE = Pattern.compile("(?m)^\\s*package\\s+([\\w.]+)\\s*;");
 
-    private SourceLayout(Set<String> versions) {
-        this.versions = versions;
-        first = versions.stream().map(ReleaseVersion::parse).min(ReleaseVersion::compareTo).orElse(null);
+    private static final Pattern DIRECT = Pattern.compile("\\bv[0-9]+(?:_[0-9]+)+(?:_[a-z][a-z0-9]*)?\\s*\\.\\s*(?:\\w+Impl\\b|\\*)");
+
+    private SourceLayout() {}
+
+    public static String version(String module) {
+        Matcher matcher = MODULE.matcher(module);
+        if (!matcher.matches() || forbidden(module)) {
+            throw new GradleException("Invalid implementation module: " + module);
+        }
+        return matcher.group(1).replace('_', '.');
     }
 
-    static void validate(Path root, Set<String> versions) throws IOException {
+    private static boolean forbidden(String name) {
+        return name.matches("(?i)(?:.*_)?(?:legacy.*|early.*|before.*|since.*|.*[0-9]to[0-9]+.*|to[0-9]+.*|bridge)");
+    }
+
+    public static boolean module(String name) {
+        return MODULE.matcher(name).matches();
+    }
+
+    public static String implementation(String api, String type) {
+        int split = api.lastIndexOf('.') + 1;
+        String pkg = api.substring(0, split);
+        String suffix = "." + api.substring(split) + "Impl";
+        if (!type.startsWith(pkg) || !type.endsWith(suffix) || type.length() <= pkg.length() + suffix.length()) {
+            throw new GradleException("Expected " + pkg + "v<version>" + suffix + ", got " + type);
+        }
+        String module = type.substring(pkg.length(), type.length() - suffix.length());
+        version(module);
+        return module;
+    }
+
+    static void validate(Path root, Set<String> modules, Set<String> implementations) throws IOException {
         if (Files.notExists(root)) {
             return;
         }
-        new SourceLayout(versions).validateRoot(root, root.endsWith("src"));
-    }
-
-    private void validateRoot(Path root, boolean project) throws IOException {
-        for (Path child : directories(root)) {
-            String name = child.getFileName().toString();
-            switch (name) {
-                case "main" -> validateLayer(child, Set.of("java", "resources", "access"));
-                case "loader" -> validateLoaders(child, false);
-                case "before", "since" -> {
-                    for (Path layer : directories(child)) {
-                        String version = layer.getFileName().toString();
-                        if (!versions.contains(version)) {
-                            throw new GradleException("Unregistered Minecraft version: " + layer);
-                        }
-                        if (name.equals("before") && ReleaseVersion.parse(version).equals(first)) {
-                            throw new GradleException("No registered version before the earliest release: " + layer);
-                        }
-                        validateLayer(layer, Set.of("java", "resources", "methods", "remove.txt", "loader"));
-                    }
+        try (java.util.stream.Stream<Path> entries = Files.walk(root)) {
+            for (Path file : entries.toList()) {
+                if (file.equals(root)) {
+                    continue;
                 }
-                case "test" -> {
-                    if (!project) {
-                        throw unexpected(child);
-                    }
-                    validateLayer(child, Set.of("java", "resources"));
+                Path path = root.relativize(file);
+                String name = file.getFileName().toString();
+                String set = path.getName(0).toString();
+                if (Files.isSymbolicLink(file) || !(set.equals("main") || set.equals("test"))) {
+                    throw unexpected(file);
                 }
-                case "role" -> {
-                    if (!project) {
-                        throw unexpected(child);
-                    }
-                    for (Path role : directories(child)) {
-                        if (!role.getFileName().toString().matches("[a-zA-Z0-9_-][a-zA-Z0-9_.-]*")) {
-                            throw unexpected(role);
-                        }
-                        validateRoot(role, false);
-                    }
+                if (path.getNameCount() == 1) {
+                    continue;
                 }
-                default -> throw unexpected(child);
+                String kind = path.getName(1).toString();
+                if (!Set.of("java", "resources", "templates", "access").contains(kind)) {
+                    throw unexpected(file);
+                }
+                if (!set.equals("main") || path.getNameCount() == 2) {
+                    continue;
+                }
+                if (forbidden(name) || name.matches("v[0-9].*") && !modules.contains(name)) {
+                    throw unexpected(file);
+                }
+                if (kind.equals("resources") && module(name) && path.getNameCount() != 3) {
+                    throw unexpected(file);
+                }
+                if (kind.equals("java")) {
+                    validateJava(file, path.subpath(2, path.getNameCount()), implementations);
+                }
             }
         }
     }
 
-    private static void validateLoaders(Path root, boolean versioned) throws IOException {
-        for (Path loader : directories(root)) {
-            if (Arrays.stream(Loader.values()).noneMatch(value -> value.id().equals(loader.getFileName().toString()))) {
-                throw unexpected(loader);
+    private static void validateJava(Path file, Path path, Set<String> implementations) throws IOException {
+        if (Files.isDirectory(file)) {
+            if (path.getNameCount() > 1 && module(path.getParent().getFileName().toString())) {
+                throw unexpected(file);
             }
-            validateLayer(loader, versioned ? Set.of("java", "resources", "methods", "remove.txt") : Set.of("java", "resources"));
+            return;
         }
-    }
-
-    private static void validateLayer(Path layer, Set<String> allowed) throws IOException {
-        for (Path entry : children(layer)) {
-            String name = entry.getFileName().toString();
-            if (!allowed.contains(name)) {
-                throw unexpected(entry);
-            }
-            if (name.equals("remove.txt")) {
-                removals(layer.toFile());
-            } else if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
-                throw unexpected(entry);
-            } else if (name.equals("loader")) {
-                validateLoaders(entry, true);
-            }
+        String name = file.getFileName().toString();
+        boolean variant = path.getParent() != null && module(path.getParent().getFileName().toString());
+        if (!name.endsWith(".java") || name.endsWith("Methods.java") && !variant) {
+            throw unexpected(file);
         }
-    }
-
-    private static List<Path> directories(Path root) throws IOException {
-        List<Path> paths = children(root);
-        for (Path path : paths) {
-            if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
-                throw unexpected(path);
-            }
-        }
-        return paths;
-    }
-
-    private static List<Path> children(Path root) throws IOException {
-        try (java.util.stream.Stream<Path> paths = Files.list(root)) {
-            return paths.sorted().toList();
+        String text = Files.readString(file);
+        Matcher matcher = PACKAGE.matcher(text);
+        String pkg = path.getParent() == null ? "" : path.getParent().toString().replace(java.io.File.separatorChar, '.');
+        String type = name.substring(0, name.length() - 5);
+        if (!variant && DIRECT.matcher(text).find()
+                || !pkg.equals(matcher.find() ? matcher.group(1) : "")
+                || variant && !Pattern.compile("\\b(?:class|record|interface|enum)\\s+" + Pattern.quote(type) + "\\b").matcher(text).find()
+                || type.endsWith("Impl") && !implementations.contains(pkg + "." + type)) {
+            throw unexpected(file);
         }
     }
 
     private static GradleException unexpected(Path path) {
         return new GradleException("Unexpected source layout entry: " + path);
-    }
-
-    public static Set<String> removals(File layer) {
-        Path file = layer.toPath().resolve("remove.txt");
-        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
-            return Set.of();
-        }
-        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-            throw unexpected(file);
-        }
-        Set<String> removals = new LinkedHashSet<>();
-        try {
-            int number = 0;
-            for (String line : Files.readAllLines(file)) {
-                number++;
-                if (line.isBlank()) {
-                    continue;
-                }
-                String[] parts = line.split("/", -1);
-                if (parts.length < 2 || !Set.of("java", "resources", "methods").contains(parts[0])
-                        || (!parts[0].equals("resources") && !line.endsWith(".java"))
-                        || line.contains("\\") || line.contains(":") || !line.equals(line.strip())
-                        || Arrays.stream(parts).anyMatch(part -> part.isBlank() || part.equals(".") || part.equals(".."))) {
-                    throw new GradleException(file + ":" + number + ": Invalid removal path: " + line);
-                }
-                removals.add(line);
-            }
-        } catch (IOException exception) {
-            throw new GradleException("Cannot read " + file, exception);
-        }
-        return Set.copyOf(removals);
     }
 }

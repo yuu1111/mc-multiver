@@ -50,7 +50,7 @@ nodes {
 }
 ```
 
-共通コードは `src/main/java` に、共通リソースは `src/main/resources` に置きます。ローダー別の起動クラスと Mod 情報は [Fabric](packages/sample/src/loader/fabric) と [NeoForge](packages/sample/src/loader/neoforge) の例を参照してください。
+共通コードは `src/main/java` に、共通リソースは `src/main/resources` に置きます。ローダー別の起動クラスと Mod 情報は [起動クラス](packages/sample/src/main/java/example) と [Mod 情報](packages/sample/src/main/resources) の例を参照してください。
 
 名前だけが違う API は `renames` で指定できます。引数や処理が異なる場合は、[サンプルの設定](packages/sample/settings.gradle.kts)の `compat` と `bind` のように共通のインターフェースにノードごとの実装を割り当てます。
 
@@ -58,45 +58,45 @@ nodes {
 
 Mod 側で `./gradlew verifyAll` を実行すると、各ノードのビルド、テスト、編集用スタブの混入などの検査を行います。配布用 JAR の出力先は `build/libs/<プロジェクト名>-<ノード ID>.jar` です。
 
-### 基準版と境界を選ぶ
+### 基準版と実装を選ぶ
 
-`baseVersion` は登録した版から必ず選びます。`main` と `loader/<id>` の Java はこの版の API で書きます。サンプルは 26.4.1 の画面とデータ生成を基準にしているので、新しい版を追加しても基準は自動では動きません。`active` は編集用ノードの指定です。
+`baseVersion` は登録済みの版から選びます。共通コードはこの版の API で書きます。サンプルの基準は、画面とデータ生成に新しい API を使う 26.4.1 です。`active` は編集用ノードの指定で、基準版は変えません。
 
-まず名前の差をリネーム表で吸収します。基準版より古い対象には新名から旧名へ、新しい対象には旧名から新名へ変換します。動作の違いは `compat` で実装を選びます。それでも残る処理・宣言・リソースの差だけを次の境界に置きます。
+1. 名前だけが違うときはリネーム表を使います。基準より古い版と新しい版のどちらにも変換できます。
+2. 動作が違うときは共通インターフェースと版別の実装に分けます。たとえば `example.client.screen.GreetingScreen` の隣に `v1_21_1/GreetingScreenImpl.java` を置きます。実装は `public` とし、共通コードは `GreetingScreenBinding.create()` が返すインターフェースだけを使います。
+3. Mixin の宣言など、インターフェースで分離できない部分だけをメソッド単位で置き換えます。
+4. 起動クラスや継承元ごと変わる場合に限り、型全体を置き換えます。
 
-- `before/V` は V 未満に適用します。V は基準版以下です。Java の起点は V の直前の登録版です。
-- `since/V` は V 以上に適用します。V は基準版以上です。Java の起点は V です。
-- 境界は登録版を数値順にたどり、対象に近いファイルを優先します。たとえば基準が 26.4.1 で対象が 1.20.1 なら `before/1.21.1`、`before/26.4.1`、共通層の順です。
-- 各境界では `loader/<id>` を直下より優先します。共通層は `loader/<id>`、`main` の順です。Forge は `loader/forge`、`loader/neoforge` の順に探します。
+`modules` はノードごとに、先に選ぶモジュールから順に列挙します。省略時はその版のモジュールだけです。たとえば `modules("1.20.1", Loader.FABRIC, listOf("v1_20_1_fabric", "v1_21_1"))` は、この二つを共通コードに重ねます。版の大小から適用先を推測しません。版の後にはローダーや用途を表す小文字英数字の名前を一つ付けられます。
 
-### 旧設定から移行する
+Java のモジュール名はパッケージの末尾に、リソースでは `src/main/resources/` の直下に置きます。実装クラスは版付きの完全修飾名を保ち、選んだものだけをコンパイルします。通常の型とリソースではモジュール名を取り除きます。リネームの起点は、型全体を書いたモジュールの版です。成果物の出力先はルートの `build/<プロジェクトパス>/` です。たとえばサンプルの Fabric ノードは `packages/sample/build/26.4.1-fabric/` に出力します。
 
-旧 DSL との互換性はありません。`versionGroup`、`versionSubgroup`、`referenceGroup` を削除し、共通コードが参照する版を `baseVersion` に指定します。`bindGroup` は `bindBefore` と `bindSince`、単一版は `bindVersion` に置き換えます。
+### 旧方式から移行する
 
-`version-group` や `version` は該当する境界へ、`node` はその下の `loader/<id>` へ移します。例えば 1.20.1 までの実装は `before/1.21.1/java` に置きます。1.20.1 だけに限定する場合は `before/1.20.1/remove.txt` に `java/example/View.java` のように継承を止める相対パスを 1 行ずつ書きます。`resources/` と `methods/` も同じ形式です。旧配置、未登録版、不正なローダー名はビルドエラーになります。
+旧 DSL との互換性はありません。`before`・`since`・`loader`・`src/role` のソースツリーは通常の `src/main` に移し、`bindBefore`・`bindSince` を `bind` または `bindVersion` に置き換えます。`remove.txt` で除外していたファイルは、必要なノードだけが選ぶモジュールに分けます。リネーム表の `since` はそのまま使えます。未登録の版、パッケージと配置の不一致、実装名の誤り、選択漏れはビルドエラーです。
 
 ### メソッドだけを置き換える
 
-たとえば `src/main/java/example/View.java` の一部だけが異なる場合は、`src/before/1.21.1/methods/example/View.java` に同じパッケージ・型名のクラスまたはインターフェースを書きます。`methods` には差分のメソッドと追加の import だけを置きます。ロール別でも同様です。
+`src/main/java/example/View.java` の差分を `src/main/java/example/v1_20_1/ViewMethods.java` に書きます。差分にはメソッドと追加する import だけを置きます。
 
 ```java
-package example;
+package example.v1_20_1;
 
-class View {
+class ViewMethods {
     int width(Window window) {
         return window.getWidth();
     }
 }
 ```
 
-`composeSources` はリネームの前に、同名のメソッドをアノテーション・引数ごと置き換え、存在しないメソッドは追加します。名前が衝突するオーバーロードやフィールド、コンストラクターは指定できません。合成後に参照のない型の明示的な import は取り除きます。static import とワイルドカード import は残します。`methods` は共通側から対象に近い順に合成します。途中に同じ型の `java` がある場合、それより共通側の差分は引き継ぎません。同じ層で同じ型に `java` と `methods` は併用できません。
+`composeSources` はリネームの前に、同名のメソッドをアノテーション・引数ごと置き換え、存在しないメソッドは追加します。名前が衝突するオーバーロードやフィールド、コンストラクターは指定できません。合成後に参照のない型の明示的な import は取り除きます。static import とワイルドカード import は残します。共通側から優先順位の高い順へ合成します。途中で型全体を置き換えると、それ以前の差分は引き継ぎません。同じモジュールで同じ型の全文とメソッド差分を併用することはできません。
 
 
-`methods` の型にアノテーションを書くと、合成先の型アノテーション一式を置換します。省略時は維持します。イベント購読先や対象環境だけが異なる場合に使えます。クラスで本体のない `;` 終端のメソッドを指定すると、既存の本体を残して宣言だけを差し替えます。宣言には修飾子・引数・メソッドのアノテーションも含めます。引数名は本体から参照できる名前にしてください。インターフェースの抽象メソッドは従来どおり宣言全体を置換します。
+差分の型にアノテーションを書くと、合成先の型アノテーション一式を置換します。省略時は維持します。イベント購読先や対象環境だけが異なる場合に使えます。クラスで本体のない `;` 終端のメソッドを指定すると、既存の本体を残して宣言だけを差し替えます。宣言には修飾子・引数・メソッドのアノテーションも含めます。引数名は本体から参照できる名前にしてください。インターフェースの抽象メソッドは従来どおり宣言全体を置換します。
 
 ```java
 @Subscribe(bus = Bus.CLIENT)
-class Hooks {
+class HooksMethods {
     @OnEvent
     public static void setup(ClientEvent event);
 }
@@ -117,15 +117,15 @@ nodes {
 }
 ```
 
-両方の JAR に入れるコードは `src/role/shared/main/java` に、サーバー専用のリソースは `src/role/server/main/resources` に置きます。各ロールの起点から同じ優先順を適用し、ロール間の相対パス衝突はエラーにします。
+両方の JAR に入れるコードは `shared/src/main/java` に、サーバー専用のリソースは `server/src/main/resources` に置きます。各ロールの起点から同じ優先順を適用し、ロール間の相対パス衝突はエラーにします。
 
 ロールごとにソースを別の場所に置くには、同じ `nodes` ブロックに次の指定を追加します。
 
 ```groovy
-roleSource("client", "packages/agents/agent-client/src/multiver")
+roleSource("client", "packages/agents/agent-client/src")
 ```
 
-この例では、すべてのノードで `client` の起点が `src/role/client` から `packages/agents/agent-client/src/multiver` に変わります。共通の Java ファイルは新しい起点の `main/java` に置きます。`resources` と `methods` にも同じ起点と優先順を使います。`shared` と `server` の起点は変わりません。
+この例では、すべてのノードで `client` の起点が `client/src` から `packages/agents/agent-client/src` に変わります。共通の Java ファイルは新しい起点の `main/java` に置きます。リソースとメソッド差分 にも同じ起点と優先順を使います。`shared` と `server` の起点は変わりません。
 
 `roleSource` には `node` で割り当てるロール名と、ルートプロジェクトからの相対パスを指定します。指定先はルート内の既存ディレクトリに限ります。同じロールに複数の起点は指定できません。
 
@@ -135,12 +135,12 @@ roleSource("client", "packages/agents/agent-client/src/multiver")
 
 `nodes` 内の `forgeLoader(version)` はカタログの配布元に応じて `Loader.FORGE` または `Loader.NEOFORGE` を返します。既存プロジェクトには `nodeMinecraft`、`nodeLoader`（小文字の ID）、`nodeDependency`、Forge 系にはさらに `nodeLoaderMajor`（文字列）を公開します。
 
-対象ノードを先に宣言し、`compat` で版の範囲ごとに実装を割り当てます。単一版の全ローダーには `bindVersion`、ローダー別には `bind` を使います。対象なし、未割り当て、二重登録はエラーです。
+対象ノードを先に宣言し、`compat` でノードごとに実装を割り当てます。単一版の全ローダーには `bindVersion`、ローダー別には `bind` を使います。対象なし、未割り当て、二重登録はエラーです。
 
 ```kotlin
 compat("example.client.screen.GreetingScreen") {
-    bindBefore("26.4.1", "example.client.screen.LegacyGreetingScreen")
-    bindSince("26.4.1", "example.client.screen.ClientGreetingScreen")
+    bind("1.21.1", Loader.NEOFORGE, "example.client.screen.v1_21_1.GreetingScreenImpl")
+    bind("26.4.1", Loader.FABRIC, "example.client.screen.v26_4_1.GreetingScreenImpl")
 }
 ```
 

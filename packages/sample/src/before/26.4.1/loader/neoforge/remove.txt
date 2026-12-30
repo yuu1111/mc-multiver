@@ -1,2 +1,0 @@
-java/example/datagen/ServerRecipes.java
-java/example/datagen/lang/ClientTranslations.java

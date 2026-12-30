@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class AccessRulesTest {
     private static final String HEADER = "accessWidener v2 named\n";
     private static final List<String> ROWS = List.of(
-            "26.1\ttype\tapi.Modern\t-\t-\tapi.Legacy",
+            "26.1\ttype\tapi.Modern\t-\t-\tapi.Original",
             "26.1\tmethod\tapi.Modern\tget\t([Lapi/Modern;)Lapi/Modern;\tread",
             "26.1\tfield\tapi.Modern\tid\tLapi/Modern;\tkey");
 
@@ -26,9 +26,9 @@ class AccessRulesTest {
     void sameAwFormatKeepsTransitivityAndOnlyRenamesTheMatchingOverload() {
         assertEquals("""
                 accessWidener v2 named
-                transitive-accessible method api/Legacy read ([Lapi/Legacy;)Lapi/Legacy; # get
-                accessible method api/Legacy get (I)Lapi/Legacy;
-                mutable field api/Legacy key Lapi/Legacy;
+                transitive-accessible method api/Original read ([Lapi/Original;)Lapi/Original; # get
+                accessible method api/Original get (I)Lapi/Original;
+                mutable field api/Original key Lapi/Original;
                 """, AccessRules.convert("""
                 accessWidener v2 named
                 transitive-accessible method api/Modern get ([Lapi/Modern;)Lapi/Modern; # get
@@ -40,10 +40,10 @@ class AccessRulesTest {
     @Test
     void sameAtFormatKeepsWildcardsAndModifiersWhileRemappingNames() {
         assertEquals("""
-                private+f api.Legacy *
-                protected api.Legacy *()
-                default-f api.Legacy key # id
-                public api.Legacy read([Lapi/Legacy;)Lapi/Legacy;
+                private+f api.Original *
+                protected api.Original *()
+                default-f api.Original key # id
+                public api.Original read([Lapi/Original;)Lapi/Original;
                 """, AccessRules.convert("""
                 private+f api.Modern *
                 protected api.Modern *()
@@ -55,10 +55,10 @@ class AccessRulesTest {
     @Test
     void combinesFieldAndMethodActionsWithoutWideningProtectedMethodsToPublic() {
         assertEquals("""
-                public-f api.Legacy
-                protected-f api.Legacy hook()V
-                public-f api.Legacy key # descriptor=Lapi/Legacy;
-                public-f api.Legacy read([Lapi/Legacy;)Lapi/Legacy;
+                public-f api.Original
+                protected-f api.Original hook()V
+                public-f api.Original key # descriptor=Lapi/Original;
+                public-f api.Original read([Lapi/Original;)Lapi/Original;
                 """, AccessRules.convert("""
                 accessWidener v1 named
                 extendable class api/Modern
@@ -74,13 +74,13 @@ class AccessRulesTest {
     void reverseConversionRecoversFieldTypesFromHintsAndUniqueRules() {
         assertEquals("""
                 accessWidener v2 named
-                extendable class api/Legacy
-                accessible field api/Legacy key Lapi/Legacy;
-                accessible field api/Legacy cache [Lapi/Legacy;
-                mutable field api/Legacy cache [Lapi/Legacy;
-                accessible method api/Legacy read ([Lapi/Legacy;)Lapi/Legacy;
-                extendable method api/Legacy read ([Lapi/Legacy;)Lapi/Legacy;
-                extendable method api/Legacy hook ()V
+                extendable class api/Original
+                accessible field api/Original key Lapi/Original;
+                accessible field api/Original cache [Lapi/Original;
+                mutable field api/Original cache [Lapi/Original;
+                accessible method api/Original read ([Lapi/Original;)Lapi/Original;
+                extendable method api/Original read ([Lapi/Original;)Lapi/Original;
+                extendable method api/Original hook ()V
                 """, AccessRules.convert("""
                 public-f api.Modern
                 public api.Modern id

@@ -58,8 +58,8 @@ public final class Artifacts {
             throw new org.gradle.api.GradleException("Expected an additional source set and registered role: " + role);
         }
         SourceSet set = project.getExtensions().getByType(JavaPluginExtension.class).getSourceSets().getByName(sourceSet);
-        SourcePipeline.attach(project, set, target, nodes.sourceRoots(List.of(role)),
-                nodes.boundaries(target.minecraft()).stream().map(Nodes.Boundary::path).toList());
+        SourcePipeline.attach(project, set, nodes.sourceRoots(List.of(role)),
+                nodes.modules(target));
     }
 
     public void verify(String archive, String sourceSet) {

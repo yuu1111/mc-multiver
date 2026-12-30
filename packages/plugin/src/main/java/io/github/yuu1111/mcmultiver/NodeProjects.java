@@ -40,13 +40,19 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
             }
             properties.set("nodeLoaderMajor", version.split("[.-]", 2)[0]);
         }
-        if (target.legacyForge()) {
-            properties.set("nodeLegacyForge", legacySettings(target));
+        if (target.usesForgeToolchain()) {
+            properties.set("nodeForgeToolchain", forgeSettings(target));
         }
         properties.set("nodeKnot", Knot.class);
         project.getPluginManager().withPlugin("java", ignored -> {
             JavaPluginExtension java = configureToolchain(project, target);
-            Artifacts.register(project, target, nodes, java.getSourceSets().getByName("main"), "jar");
+            org.gradle.api.tasks.SourceSet main = java.getSourceSets().getByName("main");
+            if (nodes.sourceRoots(node.roles().getOrDefault(project.getPath(), List.of())).stream()
+                    .map(project.getRootDir().toPath()::resolve).anyMatch(project.file("src").toPath()::equals)) {
+                main.getJava().setSrcDirs(List.of());
+                main.getResources().setSrcDirs(List.of());
+            }
+            Artifacts.register(project, target, nodes, main, "jar");
             project.getPluginManager().withPlugin("net.fabricmc.fabric-loom-remap", plugin ->
                     Artifacts.remapped(project, "remapJar"));
         });
@@ -55,7 +61,7 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
             if (!evaluated.getPluginManager().hasPlugin("java")) {
                 throw new GradleException("Node project requires Java: " + path);
             }
-            if (target.legacyForge() && evaluated.getPlugins().hasPlugin("net.neoforged.moddev.legacyforge")) {
+            if (target.usesForgeToolchain() && evaluated.getPlugins().hasPlugin("net.neoforged.moddev.legacyforge")) {
                 Artifacts.remapped(evaluated, "reobfJar");
             }
             if (path.equals(node.sourceProject()) || node.roles().containsKey(path)) {
@@ -64,7 +70,7 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
         });
     }
 
-    static Action<LegacyForgeModdingSettings> legacySettings(NodeTarget target) {
+    static Action<LegacyForgeModdingSettings> forgeSettings(NodeTarget target) {
         return settings -> {
             if (target.loader() == Loader.FORGE) {
                 settings.setForgeVersion(target.dependency());
@@ -127,12 +133,12 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
         NodeTarget target = node.target();
         List<String> roles = node.roles().getOrDefault(path, List.of());
         Nodes.Registration reference = nodes.reference(target);
-        List<SourcePipeline.Boundary> boundaries = nodes.boundaries(target.minecraft()).stream()
-                .map(layer -> new SourcePipeline.Boundary(layer.path(),
-                        nodes.reference(target, layer.origin()).referenceProject(roles),
-                        renames.rows(target.minecraft(), layer.origin()))).toList();
+        List<SourcePipeline.Module> modules = nodes.modules(target).stream()
+                .map(name -> new SourcePipeline.Module(name,
+                        nodes.reference(target, SourceLayout.version(name)).referenceProject(roles),
+                        renames.rows(target.minecraft(), SourceLayout.version(name)))).toList();
         Map<String, String> bindings = path.equals(node.sourceProject()) ? nodes.bindings(target.id()) : Map.of();
         return new SourcePipeline(target, target.id().equals(selected), bindings, reference.referenceProject(roles),
-                renames.rows(target.minecraft(), nodes.getBaseVersion()), boundaries, nodes.sourceRoots(roles));
+                renames.rows(target.minecraft(), nodes.getBaseVersion()), modules, nodes.sourceRoots(roles));
     }
 }

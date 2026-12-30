@@ -27,7 +27,14 @@ public final class MultiverPlugin implements Plugin<Settings> {
         String selected = includeNodes(settings, nodes, local, state, request);
         Gradle gradle = settings.getGradle();
         NodeProjects projects = new NodeProjects(nodes, renames, selected);
-        gradle.projectsLoaded(build -> projects.configureExisting(build.getRootProject()));
+        gradle.projectsLoaded(build -> {
+            Project root = build.getRootProject();
+            for (Project project : root.getSubprojects()) {
+                String path = project.getPath().substring(1).replace(':', '/');
+                project.getLayout().getBuildDirectory().set(root.getLayout().getBuildDirectory().dir(path));
+            }
+            projects.configureExisting(root);
+        });
         gradle.beforeProject(project -> {
             if (project.getPath().equals(":")) {
                 Artifacts.registerAll(project, nodes);

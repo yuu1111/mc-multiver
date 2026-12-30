@@ -36,14 +36,14 @@ class SymbolRewriterTest {
     }
 
     @Test void inferredTypeHasNoSourceToken() throws IOException {
-        rules.since("26.1", b -> b.type("api.Legacy", "api.Modern"));
+        rules.since("26.1", b -> b.type("api.Original", "api.Modern"));
         String input = "class Use { void test(api.Modern a) { var value = a.next(); } }";
-        assertEquals(input.replace("api.Modern", "api.Legacy"), rewrite(input));
+        assertEquals(input.replace("api.Modern", "api.Original"), rewrite(input));
     }
 
     @Test void symbolsNotSpellingDetermineEdits() throws IOException {
         rules.since("26.1", b -> {
-            b.type("api.Legacy", "api.Modern");
+            b.type("api.Original", "api.Modern");
             b.field("api.Modern#size", "count", "I");
             b.method("api.Modern#read", "value", "(I)I");
         });
@@ -62,8 +62,8 @@ class SymbolRewriterTest {
                 class Use {
                     // api.Modern.value(1) and count
                     String text = "api.Modern.value(1)";
-                    int test(api.Legacy a, Modern b, int count) {
-                        return a.size + b.count + count + b.value(1) + api.Legacy.read(1) + api.Legacy.value(text);
+                    int test(api.Original a, Modern b, int count) {
+                        return a.size + b.count + count + b.value(1) + api.Original.read(1) + api.Original.value(text);
                     }
                 }
                 """, rewrite(input));
@@ -71,15 +71,15 @@ class SymbolRewriterTest {
 
     @Test void movedTypesUseThePreviousPackageAndNameOnlyForResolvedReferences() throws IOException {
         rules.since("26.1", b -> {
-            b.type("previous.game.Legacy", "api.Modern");
+            b.type("previous.game.Original", "api.Modern");
             b.field("api.Modern#previousFlag", "flag", "I");
         });
         assertEquals("""
-                import previous.game.Legacy;
-                import static previous.game.Legacy.previousFlag;
+                import previous.game.Original;
+                import static previous.game.Original.previousFlag;
                 class Use {
-                    Legacy x = new previous.game.Legacy();
-                    int value = Legacy.previousFlag + previousFlag;
+                    Original x = new previous.game.Original();
+                    int value = Original.previousFlag + previousFlag;
                     String text = "api.Modern";
                 }
                 """, rewrite("""
@@ -151,7 +151,7 @@ class SymbolRewriterTest {
     }
 
     @Test void unresolvedNamesAreNotGuessed() throws IOException {
-        rules.since("26.1", b -> b.type("api.Legacy", "api.Modern"));
+        rules.since("26.1", b -> b.type("api.Original", "api.Modern"));
         String code = "class Use { missing.Modern value; }";
         assertEquals(code, rewrite(code));
     }

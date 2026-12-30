@@ -69,26 +69,18 @@ public final class Nodes {
                 .sorted(Comparator.comparing(ReleaseVersion::parse)).toList();
     }
 
-    record Boundary(String path, String origin) {}
+    private final Map<String, List<String>> selections = new LinkedHashMap<>();
 
-    List<Boundary> boundaries(String version) {
-        List<String> versions = versions();
-        int base = versions.indexOf(baseVersion);
-        int target = versions.indexOf(version);
-        if (base < 0 || target < 0) {
-            throw new GradleException("Expected registered baseVersion and target: " + baseVersion + ", " + version);
+    public void modules(String version, Loader loader, List<String> names) {
+        String id = NodeTarget.id(version, loader);
+        if (names.isEmpty() || new HashSet<>(names).size() != names.size()
+                || selections.putIfAbsent(id, List.copyOf(names)) != null) {
+            throw new GradleException("Expected one ordered list of distinct modules: " + id);
         }
-        List<Boundary> result = new ArrayList<>();
-        if (target < base) {
-            for (int i = target + 1; i <= base; i++) {
-                result.add(new Boundary("before/" + versions.get(i), versions.get(i - 1)));
-            }
-        } else {
-            for (int i = target; i >= base; i--) {
-                result.add(new Boundary("since/" + versions.get(i), versions.get(i)));
-            }
-        }
-        return result;
+    }
+
+    List<String> modules(NodeTarget target) {
+        return selections.getOrDefault(target.id(), List.of("v" + target.minecraft().replace('.', '_')));
     }
 
     private static void validateName(String name) {
@@ -108,7 +100,7 @@ public final class Nodes {
         } catch (InvalidPathException ex) {
             throw new GradleException("Invalid source path for " + role + ": " + path, ex);
         }
-        if (source.getRoot() != null || source.startsWith("..")) {
+        if (!source.endsWith("src") || source.getRoot() != null || source.startsWith("..")) {
             throw new GradleException("Expected a root-relative source path for " + role + ": " + path);
         }
         if (roleSources.putIfAbsent(role, source) != null) {
@@ -128,20 +120,33 @@ public final class Nodes {
             }
             node.roles().values().forEach(roles -> trees.addAll(sourceRoots(roles)));
         }
-        for (Path tree : trees) {
-            Path directory = root.resolve(tree);
-            SourceLayout.validate(directory, new java.util.LinkedHashSet<>(versions));
-            for (String version : versions) {
-                String wrong = versions.indexOf(version) > versions.indexOf(baseVersion) ? "before" : "since";
-                if (!version.equals(baseVersion) && Files.exists(directory.resolve(wrong).resolve(version))) {
-                    throw new GradleException("Boundary points toward baseVersion: " + wrong + "/" + version);
+        if (!registrations.keySet().containsAll(selections.keySet())) {
+            throw new GradleException("Module selection for unknown node: " + selections.keySet());
+        }
+        Set<String> names = new HashSet<>();
+        Set<String> implementations = new HashSet<>();
+        for (Registration node : registrations.values()) {
+            List<String> selected = modules(node.target());
+            for (String name : selected) {
+                if (!versions.contains(SourceLayout.version(name))) {
+                    throw new GradleException("Unregistered module version: " + name);
                 }
+                names.add(name);
             }
+            bindings(node.target().id()).forEach((api, type) -> {
+                if (!selected.contains(SourceLayout.implementation(api, type))) {
+                    throw new GradleException("Implementation outside selected modules: " + type);
+                }
+                implementations.add(type);
+            });
+        }
+        for (Path tree : trees) {
+            SourceLayout.validate(root.resolve(tree), names, implementations);
         }
         for (Map.Entry<String, Path> entry : roleSources.entrySet()) {
             String role = entry.getKey();
             if (registrations.values().stream().flatMap(node -> node.roles().values().stream())
-                    .noneMatch(names -> names.contains(role))) {
+                    .noneMatch(assigned -> assigned.contains(role))) {
                 throw new GradleException("Unassigned source role: " + role);
             }
             Path source = root.resolve(entry.getValue());
@@ -157,7 +162,7 @@ public final class Nodes {
 
     List<Path> sourceRoots(List<String> roles) {
         return roles.isEmpty() ? List.of(Path.of("src"))
-                : roles.stream().map(role -> roleSources.getOrDefault(role, Path.of("src", "role", role))).toList();
+                : roles.stream().map(role -> roleSources.getOrDefault(role, Path.of(role, "src"))).toList();
     }
 
     public Loader forgeLoader(String version) {

@@ -37,9 +37,8 @@ public abstract class RenameSources extends DefaultTask {
     public abstract ConfigurableFileCollection getSources();
 
     public interface Scope {
-        @InputFiles
-        @PathSensitive(PathSensitivity.RELATIVE)
-        ConfigurableFileCollection getSources();
+        @Input
+        ListProperty<String> getSources();
 
         @Classpath
         ConfigurableFileCollection getClasspath();
@@ -55,9 +54,9 @@ public abstract class RenameSources extends DefaultTask {
         return scopes;
     }
 
-    void addScope(FileCollection sources, FileCollection libraries, List<String> rows) {
+    void addScope(List<String> sources, FileCollection libraries, List<String> rows) {
         Scope scope = getProject().getObjects().newInstance(Scope.class);
-        scope.getSources().from(sources);
+        scope.getSources().set(sources);
         scope.getClasspath().from(libraries);
         scope.getRows().set(rows);
         scopes.add(scope);
@@ -95,12 +94,7 @@ public abstract class RenameSources extends DefaultTask {
         }
 
         for (Scope scope : scopes) {
-            Set<String> paths = new HashSet<>();
-            scope.getSources().getAsFileTree().visit(entry -> {
-                if (!entry.isDirectory()) {
-                    paths.add(entry.getPath());
-                }
-            });
+            Set<String> paths = new HashSet<>(scope.getSources().get());
             Map<Path, Path> scoped = new LinkedHashMap<>();
             destinations.forEach((source, destination) -> {
                 if (paths.contains(output.relativize(destination).toString().replace(File.separatorChar, '/'))) {

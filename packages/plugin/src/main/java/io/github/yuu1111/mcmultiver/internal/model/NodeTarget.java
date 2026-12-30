@@ -20,8 +20,8 @@ public record NodeTarget(MinecraftProfile profile, Loader loader, String depende
         return profile.javaVersion();
     }
 
-    public boolean legacyForge() {
-        return loader != Loader.FABRIC && profile.legacyForge();
+    public boolean usesForgeToolchain() {
+        return loader != Loader.FABRIC && profile.usesForgeToolchain();
     }
 
     public boolean remapped() {

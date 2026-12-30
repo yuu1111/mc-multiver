@@ -13,7 +13,7 @@ import java.util.Properties;
 import org.gradle.api.GradleException;
 
 public record MinecraftProfile(String version, int javaVersion, String forgeVersion, String fabricApiVersion,
-                               boolean legacyForge, boolean fabricRemap, DatagenMode neoForgeDatagen) {
+                               boolean usesForgeToolchain, boolean fabricRemap, DatagenMode neoForgeDatagen) {
     private static final int CLASS_MAJOR_OFFSET = 44;
     private static final Properties DEFAULTS = loadDefaults();
 

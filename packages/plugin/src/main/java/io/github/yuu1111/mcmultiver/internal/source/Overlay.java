@@ -1,124 +1,120 @@
 package io.github.yuu1111.mcmultiver.internal.source;
 
-import io.github.yuu1111.mcmultiver.Loader;
 import io.github.yuu1111.mcmultiver.SourceLayout;
-import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
-import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashMap;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 import org.gradle.api.GradleException;
-import org.gradle.api.file.FileTreeElement;
-import org.gradle.api.file.SourceDirectorySet;
 
 final class Overlay {
-    private final List<List<File>> layers;
-    private final Map<File, Set<String>> removals = new HashMap<>();
-    private final int width;
-    private final int count;
-
-    Overlay(List<File> trees, NodeTarget target, List<String> boundaries) {
-        List<String> paths = new ArrayList<>();
-        List<Loader> loaders = target.loader() == Loader.FORGE
-                ? List.of(Loader.FORGE, Loader.NEOFORGE) : List.of(target.loader());
-        for (String root : boundaries) {
-            loaders.forEach(loader -> paths.add(root + "/loader/" + loader.id()));
-            paths.add(root);
+    record Entry(String module, String path, Path file, boolean methods) {
+        Entry {
+            path = path.replace('\\', '/');
         }
-        width = loaders.size() + 1;
-        count = paths.size();
-        loaders.forEach(loader -> paths.add("loader/" + loader.id()));
-        paths.add("main");
-        layers = trees.stream().map(tree -> paths.stream().map(path -> new File(tree, path)).toList()).toList();
-        layers.stream().flatMap(Collection::stream).forEach(layer -> removals.put(layer, SourceLayout.removals(layer)));
     }
 
-    boolean hasMethods() {
-        return layers.stream().flatMap(Collection::stream).anyMatch(layer -> new File(layer, "methods").isDirectory());
-    }
+    private final Map<String, List<Entry>> files = new TreeMap<>();
 
-    boolean hasJava(int depth) {
-        return layers.stream().anyMatch(tree -> tree.subList(depth * width, (depth + 1) * width).stream()
-                .anyMatch(layer -> new File(layer, "java").isDirectory()));
-    }
-
-    void scopedSources(SourceDirectorySet sources, int depth) {
-        select(sources, "java", depth * width, (depth + 1) * width, false);
-        sources.include("**/*.java");
-    }
-
-    void inheritedMethods(SourceDirectorySet sources, int depth) {
-        select(sources, "methods", depth, depth + 1, true);
-    }
-
-    int layerCount() {
-        return count;
-    }
-
-    void apply(SourceDirectorySet sources, String kind) {
-        select(sources, kind, 0, count + width, false);
-    }
-
-    private void select(SourceDirectorySet sources, String kind, int start, int end, boolean inherited) {
-        sources.setSrcDirs(layers.stream().flatMap(tree -> tree.subList(start, end).stream())
-                .map(layer -> new File(layer, kind)).toList());
-        sources.exclude(entry -> !entry.isDirectory() && !matches(entry, kind, inherited));
-    }
-
-    private boolean matches(FileTreeElement entry, String kind, boolean inherited) {
-        String path = entry.getPath();
-        String relative = kind + "/" + path;
-        boolean methods = kind.equals("methods");
-        File winner = null;
-        boolean match = false;
-        boolean managed = false;
-        for (List<File> tree : layers) {
-            managed |= tree.stream().anyMatch(layer -> new File(layer, relative).equals(entry.getFile()));
-            File selected = null;
-            for (File layer : tree) {
-                Set<String> removed = removals.get(layer);
-                File candidate = new File(layer, relative);
-                boolean present = candidate.isFile();
-                if (methods && new File(layer, "java/" + path).isFile()) {
-                    if (present) {
-                        throw new GradleException("Method and full overlay at the same layer: " + candidate);
-                    }
-                    break;
-                }
-                if (methods && removed.contains("java/" + path)) {
-                    if (selected != null) {
-                        throw new GradleException("Removed base source for " + selected);
-                    }
-                    break;
-                }
-                if (present) {
-                    if (selected == null) {
-                        if (winner != null) {
-                            throw new GradleException("Conflicting role files: " + winner + " and " + candidate);
-                        }
-                        winner = candidate;
-                    }
-                    if (candidate.equals(entry.getFile()) && inherited == (selected != null)) {
-                        match = true;
-                    }
-                    selected = candidate;
-                    if (!methods) {
-                        break;
-                    }
-                }
-                if (removed.contains(relative)) {
-                    break;
+    Overlay(List<Path> roots, List<String> modules, Set<String> bindings) {
+        for (Path root : roots) {
+            for (String kind : List.of("java", "resources")) {
+                Path dir = root.resolve("main").resolve(kind);
+                if (Files.isDirectory(dir)) {
+                    collect(dir, kind, modules, bindings);
                 }
             }
-            if (methods && selected != null && tree.stream().noneMatch(layer -> new File(layer, "java/" + path).isFile())) {
-                throw new GradleException("Missing base source in the same role: " + selected);
+        }
+        for (String binding : bindings) {
+            if (!files.containsKey("java/" + binding.replace('.', '/') + ".java")) {
+                throw new GradleException("Missing selected implementation: " + binding);
             }
         }
-        return !managed || match;
+    }
+
+    private void collect(Path dir, String kind, List<String> modules, Set<String> bindings) {
+        Map<String, List<Entry>> candidates = new LinkedHashMap<>();
+        try (java.util.stream.Stream<Path> stream = Files.walk(dir)) {
+            stream.filter(Files::isRegularFile).forEach(file -> {
+                Entry entry = resolve(dir.relativize(file), kind, file, bindings);
+                if (entry != null && (entry.module().isEmpty() || modules.contains(entry.module()))) {
+                    candidates.computeIfAbsent(kind + "/" + entry.path(), ignored -> new ArrayList<>()).add(entry);
+                }
+            });
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        candidates.forEach((path, options) -> {
+            options.sort(Comparator.comparingInt(e -> e.module().isEmpty() ? modules.size() : modules.indexOf(e.module())));
+            List<Entry> selected = new ArrayList<>();
+            String last = null;
+            for (Entry entry : options) {
+                if (entry.module().equals(last)) {
+                    throw new GradleException("Conflicting module entries: " + options);
+                }
+                if (!selected.isEmpty() && !selected.getLast().methods()) {
+                    break;
+                }
+                last = entry.module();
+                selected.add(entry);
+            }
+            if (selected.getLast().methods()) {
+                throw new GradleException("Missing base for " + selected.getLast().file());
+            }
+            if (files.putIfAbsent(path, List.copyOf(selected.reversed())) != null) {
+                throw new GradleException("Conflicting roles for " + path);
+            }
+        });
+    }
+
+    private static Entry resolve(Path relative, String kind, Path file, Set<String> bindings) {
+        boolean isJava = kind.equals("java");
+        Path parent = relative.getParent();
+        String module = parent == null ? "" : (isJava ? parent.getFileName() : relative.getName(0)).toString();
+        if (!SourceLayout.module(module)) {
+            return new Entry("", relative.toString(), file, false);
+        }
+        if (!isJava) {
+            return new Entry(module, relative.subpath(1, relative.getNameCount()).toString(), file, false);
+        }
+        String name = relative.getFileName().toString();
+        boolean patch = name.endsWith("Methods.java");
+        if (patch) {
+            name = name.substring(0, name.length() - "Methods.java".length()) + ".java";
+        }
+        Path path = parent.resolveSibling(name);
+        if (name.endsWith("Impl.java")) {
+            String logical = path.toString().replace(java.io.File.separatorChar, '.');
+            String prefix = logical.substring(0, logical.length() - name.length());
+            for (String binding : bindings) {
+                int dot = binding.lastIndexOf('.');
+                if (binding.substring(0, binding.lastIndexOf('.', dot - 1) + 1).equals(prefix)
+                        && (patch || binding.substring(0, dot).equals(prefix + module))
+                        && (binding.substring(dot + 1) + ".java").equals(name)) {
+                    return new Entry(module, binding.replace('.', '/') + ".java", file, patch);
+                }
+            }
+            return null;
+        }
+        return new Entry(module, path.toString(), file, patch);
+    }
+
+    Map<String, List<Entry>> files() {
+        return files;
+    }
+
+    List<String> sources(String module) {
+        return files.entrySet().stream().filter(e -> e.getKey().startsWith("java/")
+                && e.getValue().getFirst().module().equals(module))
+                .map(e -> e.getKey().substring(5).replace('\\', '/')).toList();
     }
 }

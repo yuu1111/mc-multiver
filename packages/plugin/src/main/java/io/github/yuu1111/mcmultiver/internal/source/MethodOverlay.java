@@ -45,7 +45,8 @@ final class MethodOverlay {
             SourcePositions positions = Trees.instance(task).getSourcePositions();
             Unit base = new Unit(units.next(), positions);
             Unit patch = new Unit(units.next(), positions);
-            if (!base.name().equals(patch.name()) || base.type.getKind() != patch.type.getKind()) {
+            boolean fragment = (base.type.getSimpleName() + "Methods").equals(patch.type.getSimpleName().toString());
+            if ((!fragment && !base.name().equals(patch.name())) || base.type.getKind() != patch.type.getKind()) {
                 throw new IOException("Incompatible overlay: " + overlay + " for " + source);
             }
             String merged = base.apply(patch);

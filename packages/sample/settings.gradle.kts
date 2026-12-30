@@ -21,27 +21,57 @@ rootProject.name = "hello-multiver"
 nodes {
     modId = "hello_multiver"
     baseVersion = "26.4.1"
+    val fabric = listOf("v26_4_1_fabric")
+    val fabric120 = listOf("v1_20_1_fabric") + fabric
+    val fabric119 = listOf("v1_19_2_fabric") + fabric120
+    val fabric118 = listOf("v1_18_2_fabric") + fabric119
+    val forge = listOf("v26_4_1_forge")
+    val forge119 = listOf("v1_19_2_forge", "v1_20_1_entry") + forge
+    val forge118 = listOf("v1_18_2_forge") + forge119
     val versions = listOf("1.17.1", "1.18.2", "1.19.2", "1.20.1", "1.21.1", "26.4.1")
     for (version in versions) {
         node(version, forgeLoader(version))
         node(version, Loader.FABRIC)
     }
+    modules("1.17.1", Loader.FABRIC, listOf("v1_17_1_fabric") + fabric118 + "v1_19_2")
+    modules("1.18.2", Loader.FABRIC, fabric118 + "v1_19_2")
+    modules("1.19.2", Loader.FABRIC, fabric119 + "v1_19_2")
+    modules("1.20.1", Loader.FABRIC, fabric120 + "v1_21_1")
+    modules("1.21.1", Loader.FABRIC, fabric + "v1_21_1")
+    modules("26.4.1", Loader.FABRIC, fabric + "v26_4_1")
+    modules("1.17.1", Loader.FORGE, listOf("v1_17_1_forge") + forge118 + "v1_19_2")
+    modules("1.18.2", Loader.FORGE, forge118 + "v1_19_2")
+    modules("1.19.2", Loader.FORGE, forge119 + "v1_19_2")
+    modules("1.20.1", Loader.NEOFORGE, listOf("v1_20_1_neoforge", "v1_20_1_entry", "v1_21_1") + forge)
+    modules("1.21.1", Loader.NEOFORGE, listOf("v1_21_1_neoforge", "v26_4_1_entry", "v1_21_1") + forge)
+    modules("26.4.1", Loader.NEOFORGE, listOf("v26_4_1_neoforge", "v26_4_1_entry", "v26_4_1") + forge)
     active = "26.4.1-neoforge"
     compat("example.platform.LoaderInfo") {
         for (version in versions) {
-            bind(version, forgeLoader(version), "example.platform.NeoForgeInfo")
-            bind(version, Loader.FABRIC, "example.platform.FabricInfo")
+            bind(version, forgeLoader(version), "example.platform.v26_4_1_forge.LoaderInfoImpl")
+            bind(version, Loader.FABRIC, "example.platform.v26_4_1_fabric.LoaderInfoImpl")
         }
     }
     compat("example.client.screen.GreetingScreen") {
-        bindBefore("26.4.1", "example.client.screen.LegacyGreetingScreen")
-        bindSince("26.4.1", "example.client.screen.ClientGreetingScreen")
+        for (version in versions) {
+            val screen = when (version) {
+                "26.4.1" -> "v26_4_1"
+                "1.21.1", "1.20.1" -> "v1_21_1"
+                else -> "v1_19_2"
+            }
+            bindVersion(version, "example.client.screen.$screen.GreetingScreenImpl")
+        }
     }
     compat("example.datagen.lang.Translations") {
         for (version in versions) {
-            val translations = if (version == "26.4.1") "ClientTranslations" else "LegacyTranslations"
-            bind(version, forgeLoader(version), "example.datagen.lang.$translations")
-            bind(version, Loader.FABRIC, "example.datagen.lang.FabricTranslations")
+            val translations = when (version) {
+                "26.4.1" -> "v26_4_1_neoforge"
+                "1.21.1" -> "v1_21_1_neoforge"
+                "1.20.1" -> "v1_20_1_neoforge"
+                else -> "v1_19_2_forge"
+            }
+            bind(version, forgeLoader(version), "example.datagen.lang.$translations.TranslationsImpl")
+            bind(version, Loader.FABRIC, "example.datagen.lang.v26_4_1_fabric.TranslationsImpl")
         }
     }
 }

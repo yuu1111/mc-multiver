@@ -5,7 +5,6 @@ import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.function.Predicate;
 
 import org.gradle.api.GradleException;
 
@@ -21,43 +20,25 @@ public final class Compat {
         this.nodes = nodes;
     }
 
-    public void bindBefore(String version, String implementation) {
-        bindBoundary(version, false, implementation);
-    }
-
-    public void bindSince(String version, String implementation) {
-        bindBoundary(version, true, implementation);
-    }
-
-    private void bindBoundary(String version, boolean since, String implementation) {
-        if (nodes.registrations().stream().noneMatch(node -> node.target().minecraft().equals(version))) {
-            throw new GradleException("Unknown compatibility boundary: " + version);
-        }
-        ReleaseVersion pivot = ReleaseVersion.parse(version);
-        bindMatching(value -> (ReleaseVersion.parse(value).compareTo(pivot) >= 0) == since,
-                (since ? "since " : "before ") + version, implementation);
-    }
-
     public void bindVersion(String version, String implementation) {
-        bindMatching(version::equals, "version " + version, implementation);
-    }
-
-    private void bindMatching(Predicate<String> matches, String selector, String implementation) {
         boolean found = false;
         for (Nodes.Registration registration : nodes.registrations()) {
             NodeTarget target = registration.target();
-            if (matches.test(target.minecraft())) {
+            if (version.equals(target.minecraft())) {
                 bind(target.minecraft(), target.loader(), implementation);
                 found = true;
             }
         }
         if (!found) {
-            throw new GradleException("No registered nodes for " + selector);
+            throw new GradleException("No registered nodes for " + version);
         }
     }
 
     public void bind(String minecraft, Loader loader, String implementation) {
         String nodeId = NodeTarget.id(minecraft, loader);
+        if (!nodes.registrations().isEmpty() && nodes.registration(nodeId) == null) {
+            throw new GradleException("Unknown implementation target: " + nodeId);
+        }
         String qualifiedName = JavaTypes.qualifiedName(implementation);
         String previous = implementationsByNode.putIfAbsent(nodeId, qualifiedName);
         if (previous != null) {

@@ -20,7 +20,7 @@ class CompatTest {
     Path root;
 
     @Test
-    void boundaryAndVersionCoverOnlyTheirRegisteredLoaders() {
+    void nodeAndVersionCoverOnlyTheirRegisteredLoaders() {
         var nodes = new Nodes();
         nodes.node("1.18.2", Loader.FORGE);
         nodes.node("1.19.2", Loader.FABRIC);
@@ -28,14 +28,13 @@ class CompatTest {
         nodes.node("1.20.1", Loader.FABRIC);
         nodes.node("1.21.1", Loader.FABRIC);
         nodes.compat("mod.Port", api -> {
-            api.bindBefore("1.20.1", "mod.Early");
+            api.bindVersion("1.18.2", "mod.v1_19_2.PortImpl");
+            api.bindVersion("1.19.2", "mod.v1_19_2.PortImpl");
             api.bindVersion("1.20.1", "mod.Middle");
             api.bind("1.21.1", Loader.FABRIC, "mod.Recent");
         });
-        nodes.compat("mod.Engine", api -> api.bindSince("1.18.2", "mod.Shared"));
-        assertEquals("mod.Shared", nodes.bindings("1.18.2-forge").get("mod.Engine"));
-        assertEquals("mod.Early", nodes.bindings("1.18.2-forge").get("mod.Port"));
-        assertEquals("mod.Early", nodes.bindings("1.19.2-fabric").get("mod.Port"));
+        assertEquals("mod.v1_19_2.PortImpl", nodes.bindings("1.18.2-forge").get("mod.Port"));
+        assertEquals("mod.v1_19_2.PortImpl", nodes.bindings("1.19.2-fabric").get("mod.Port"));
         assertEquals("mod.Middle", nodes.bindings("1.20.1-neoforge").get("mod.Port"));
         assertEquals("mod.Middle", nodes.bindings("1.20.1-fabric").get("mod.Port"));
         assertEquals("mod.Recent", nodes.bindings("1.21.1-fabric").get("mod.Port"));
@@ -46,17 +45,15 @@ class CompatTest {
     void unmatchedAndOverlappingSelectorsFail() {
         var nodes = new Nodes();
         nodes.node("1.21.1", NEOFORGE);
-        assertThrows(GradleException.class, () -> nodes.compat("mod.Unknown",
-                api -> api.bindBefore("1.20.1", "mod.Old")));
         assertThrows(GradleException.class, () -> nodes.compat("mod.Absent",
                 api -> api.bindVersion("1.20.1", "mod.Old")));
         assertThrows(GradleException.class, () -> nodes.compat("mod.Overlap", api -> {
-            api.bindSince("1.21.1", "mod.Old");
+            api.bindVersion("1.21.1", "mod.Old");
             api.bindVersion("1.21.1", "mod.New");
         }));
         assertThrows(GradleException.class, () -> nodes.compat("mod.Mixed", api -> {
             api.bind("1.21.1", NEOFORGE, "mod.Old");
-            api.bindSince("1.21.1", "mod.New");
+            api.bindVersion("1.21.1", "mod.New");
         }));
     }
 
@@ -64,7 +61,7 @@ class CompatTest {
     void factoriesCompileAgainstOnlyTheSelectedImplementation() throws IOException {
         var nodes = new Nodes();
         nodes.compat("mod.Port", api -> {
-            api.bind("1.21.1", NEOFORGE, "mod.Legacy");
+            api.bind("1.21.1", NEOFORGE, "mod.v1_21_1.PortImpl");
             api.bind("26.4.1", NEOFORGE, "mod.Modern");
         });
         nodes.setActive("26.4.1-neoforge");
@@ -72,12 +69,14 @@ class CompatTest {
         GenerateCompat.write(files, nodes.bindings("1.21.1-neoforge"));
         var source = Files.writeString(root.resolve("Use.java"), """
                 package mod;
-                interface Port {}
-                final class Legacy implements Port {}
+                class UseApi {}
                 class Use { Port instance = PortBinding.create(); }
                 """);
+        Files.writeString(root.resolve("Port.java"), "package mod; public interface Port {}");
+        Files.writeString(root.resolve("PortImpl.java"), "package mod.v1_21_1; public class PortImpl implements mod.Port {}");
         assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
-                "-d", root.toString(), source.toString(), files.resolve("mod/PortBinding.java").toString()));
+                "-d", root.toString(), source.toString(), root.resolve("Port.java").toString(),
+                root.resolve("PortImpl.java").toString(), files.resolve("mod/PortBinding.java").toString()));
     }
 
     @Test
