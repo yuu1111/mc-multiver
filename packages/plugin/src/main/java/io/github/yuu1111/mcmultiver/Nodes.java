@@ -2,6 +2,7 @@ package io.github.yuu1111.mcmultiver;
 
 import groovy.lang.Closure;
 import io.github.yuu1111.mcmultiver.internal.model.JavaTypes;
+import io.github.yuu1111.mcmultiver.internal.model.MinecraftProfile;
 import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
 import java.io.IOException;
@@ -140,6 +141,10 @@ public final class Nodes {
                 : roles.stream().map(role -> roleSources.getOrDefault(role, Path.of("src", "role", role))).toList();
     }
 
+    public Loader forgeLoader(String version) {
+        return MinecraftProfile.forgeLoader(version);
+    }
+
     public void node(String minecraft, Loader loader) {
         register(NodeTarget.forVersion(minecraft, loader), List.of(), Map.of());
     }
@@ -184,7 +189,7 @@ public final class Nodes {
     }
 
     public void compat(String api, Action<Compat> configure) {
-        Compat binding = new Compat();
+        Compat binding = new Compat(this);
         if (apis.putIfAbsent(JavaTypes.qualifiedName(api), binding) != null) {
             throw new GradleException("Duplicate compatibility API: " + api);
         }

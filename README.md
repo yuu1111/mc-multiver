@@ -2,6 +2,8 @@
 
 1 つの Java ソースツリーから、Minecraft の版とローダーの組み合わせごとに Mod JAR を作る Gradle Settings プラグインです。名前の違いはリネーム表、処理の違いは Mod 側の互換 API、ファイルごとの差はオーバーレイで扱います。
 
+`packages/plugin` はビルド本体、`packages/e2e` は任意の実ゲーム検証用プラグイン、`packages/sample` は両者を使う独立したサンプルです。
+
 ## サンプルを試す
 
 JDK 17・21・25 をインストールし、`JAVA_HOME` と IDE の Gradle JVM を JDK 25 に設定します。初回は依存関係と Minecraft の取得にネットワークが必要です。リポジトリのルートで次を実行してください。
@@ -144,6 +146,18 @@ roleSource("client", "packages/agent-client/src/multiver")
 
 ロールを使わずに `node("1.21.1", Loader.FABRIC, [":client", ":server"])` または `node("1.21.1", Loader.FABRIC, "0.116.19+1.21.1", ":client", ":server")` と書くと、先頭のプロジェクトだけがルートの通常の `src` からオーバーレイを取り込みます。
 
+`nodes` 内の `forgeLoader(version)` はカタログの配布元に応じて `Loader.FORGE` または `Loader.NEOFORGE` を返します。既存プロジェクトには `nodeMinecraft`、`nodeLoader`（小文字の ID）、`nodeDependency`、Forge 系にはさらに `nodeLoaderMajor`（文字列）を公開します。
+
+同じ実装を複数のローダーで使うときは、対象のノードとグループを先に宣言し、`compat` でまとめて指定します。`bindGroup` は子グループも含み、`bindVersion` はその版の全ローダーを対象にします。対象なしと二重登録はエラーです。ローダーごとに異なる実装には `bind` を使います。
+
+```kotlin
+compat("example.client.screen.GreetingScreen") {
+    bindGroup("legacy", "example.client.screen.LegacyGreetingScreen")
+    bindVersion("1.21.1", "example.client.screen.LegacyGreetingScreen")
+    bindVersion("26.4.1", "example.client.screen.ClientGreetingScreen")
+}
+```
+
 ## CI と同じ検証をローカルで実行する
 
 Ubuntu 24.04 で Python 3 と上記の JDK を用意し、`PATH` の `java` と `javap` に JDK 25 を使います。Gradle が JDK 17・21 を検出できない場合は `JAVA_HOME_17_X64` と `JAVA_HOME_21_X64` を設定してください。
@@ -162,6 +176,8 @@ git -C build/mc-e2e checkout --detach 2d55426e09f85bce71ff5272489fa3374d590c22
 | `python3 scripts/ci.py verify` | 両プラグインとサンプルのビルド、テスト、10 個の配布 JAR の検査 |
 | `python3 scripts/ci.py renames` | `verify` で取得した Minecraft と Fabric API の JAR を使い、リネーム表を照合 |
 | `python3 scripts/ci.py e2e` | `mc-e2e` をビルドし、ソフトウェア Vulkan と Xvfb で Fabric 26.4.1 のタイトル画面を検証 |
+
+リネーム候補のヒントは `scripts/renames/` の `minecraft.txt` と `fabric.txt` に追記します。`since` を境にカタログの前後の版を選び、実 JAR から再生成した行と内蔵表を比較します。
 
 ## ライセンス
 

@@ -18,6 +18,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class NodesTest {
     @Test
+    void forgeLoaderUsesTheCatalogRatherThanTheArtifactName() {
+        var nodes = new Nodes();
+        assertEquals(FORGE, nodes.forgeLoader("1.18.2"));
+        assertEquals(FORGE, nodes.forgeLoader("1.19.2"));
+        assertEquals(NEOFORGE, nodes.forgeLoader("1.20.1"));
+        assertEquals(NEOFORGE, nodes.forgeLoader("26.4.1"));
+        assertThrows(GradleException.class, () -> nodes.forgeLoader("unknown"));
+    }
+
+    @Test
     void selectionFallsBackToFirstAndRespectsOverride() {
         var nodes = new Nodes();
         assertThrows(GradleException.class, () -> nodes.select(null));

@@ -5,11 +5,43 @@ import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Predicate;
 
 import org.gradle.api.GradleException;
 
 public final class Compat {
+    private final Nodes nodes;
     private final Map<String, String> implementationsByNode = new LinkedHashMap<>();
+
+    public Compat() {
+        this(new Nodes());
+    }
+
+    Compat(Nodes nodes) {
+        this.nodes = nodes;
+    }
+
+    public void bindGroup(String group, String implementation) {
+        bindMatching(version -> nodes.overlayGroupsFor(version).contains(group), "group " + group, implementation);
+    }
+
+    public void bindVersion(String version, String implementation) {
+        bindMatching(version::equals, "version " + version, implementation);
+    }
+
+    private void bindMatching(Predicate<String> matches, String selector, String implementation) {
+        boolean found = false;
+        for (Nodes.Registration registration : nodes.registrations()) {
+            NodeTarget target = registration.target();
+            if (matches.test(target.minecraft())) {
+                bind(target.minecraft(), target.loader(), implementation);
+                found = true;
+            }
+        }
+        if (!found) {
+            throw new GradleException("No registered nodes for " + selector);
+        }
+    }
 
     public void bind(String minecraft, Loader loader, String implementation) {
         String nodeId = NodeTarget.id(minecraft, loader);

@@ -20,46 +20,40 @@ dependencyResolutionManagement {
 rootProject.name = "hello-multiver"
 nodes {
     modId = "hello_multiver"
-    val forgeLoaders = mapOf(
-        "1.18.2" to Loader.FORGE,
-        "1.19.2" to Loader.FORGE,
-        "1.20.1" to Loader.NEOFORGE,
-        "1.21.1" to Loader.NEOFORGE,
-        "26.4.1" to Loader.NEOFORGE,
-    )
-    versionGroup("legacy", listOf("1.18.2", "1.19.2", "1.20.1"))
-    versionSubgroup("poseStack", "legacy", listOf("1.18.2", "1.19.2"))
+    val poseStack = listOf("1.18.2", "1.19.2")
+    val legacy = poseStack + "1.20.1"
+    val versions = legacy + listOf("1.21.1", "26.4.1")
+    versionGroup("legacy", legacy)
+    versionSubgroup("poseStack", "legacy", poseStack)
     referenceGroup("legacy")
-    for ((version, forge) in forgeLoaders) {
-        node(version, forge)
+    for (version in versions) {
+        node(version, forgeLoader(version))
         node(version, Loader.FABRIC)
     }
     active = "26.4.1-neoforge"
     compat("example.platform.LoaderInfo") {
-        for ((version, forge) in forgeLoaders) {
-            bind(version, forge, "example.platform.NeoForgeInfo")
+        for (version in versions) {
+            bind(version, forgeLoader(version), "example.platform.NeoForgeInfo")
             bind(version, Loader.FABRIC, "example.platform.FabricInfo")
         }
     }
     compat("example.client.screen.GreetingScreen") {
-        for ((version, forge) in forgeLoaders) {
-            val screen = if (version == "26.4.1") "ClientGreetingScreen" else "LegacyGreetingScreen"
-            bind(version, forge, "example.client.screen.$screen")
-            bind(version, Loader.FABRIC, "example.client.screen.$screen")
-        }
+        bindGroup("legacy", "example.client.screen.LegacyGreetingScreen")
+        bindVersion("1.21.1", "example.client.screen.LegacyGreetingScreen")
+        bindVersion("26.4.1", "example.client.screen.ClientGreetingScreen")
     }
     compat("example.datagen.lang.Translations") {
-        for ((version, forge) in forgeLoaders) {
+        for (version in versions) {
             val translations = if (version == "26.4.1") "ClientTranslations" else "LegacyTranslations"
-            bind(version, forge, "example.datagen.lang.$translations")
+            bind(version, forgeLoader(version), "example.datagen.lang.$translations")
             bind(version, Loader.FABRIC, "example.datagen.lang.FabricTranslations")
         }
     }
 }
 
 renames {
-    since("1.21.11") {
-        method("net.minecraft.resources.ResourceKey#location", "identifier",
-            "()Lnet/minecraft/resources/Identifier;")
+    since("1.21.1") {
+        type("net.minecraftforge.fml.ModList", "net.neoforged.fml.ModList")
+        type("net.minecraftforge.eventbus.api.IEventBus", "net.neoforged.bus.api.IEventBus")
     }
 }

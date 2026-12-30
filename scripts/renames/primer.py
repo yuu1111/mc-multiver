@@ -4,7 +4,10 @@ from html.parser import HTMLParser
 from pathlib import Path
 import re
 
-from rename_candidates import classes
+if __package__:
+    from .candidates import classes
+else:
+    from candidates import classes
 
 
 class ListItems(HTMLParser):

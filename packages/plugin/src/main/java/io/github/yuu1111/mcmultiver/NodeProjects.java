@@ -28,6 +28,15 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
         ExtraPropertiesExtension properties = project.getExtensions().getExtraProperties();
         properties.set("nodeMinecraft", target.minecraft());
         properties.set("nodeDependency", target.dependency());
+        properties.set("nodeLoader", target.loader().id());
+        if (target.loader() != Loader.FABRIC) {
+            String version = target.dependency();
+            String prefix = target.minecraft() + "-";
+            if (version.startsWith(prefix)) {
+                version = version.substring(prefix.length());
+            }
+            properties.set("nodeLoaderMajor", version.split("[.-]", 2)[0]);
+        }
         if (target.legacyForge()) {
             properties.set("nodeLegacyForge", legacySettings(target));
         }

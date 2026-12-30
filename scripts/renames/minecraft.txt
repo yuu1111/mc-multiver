@@ -1,0 +1,34 @@
+# since oldFQCN[#member] newFQCN-or-member [method|field]
+1.19.2 net.minecraft.commands.Commands#performCommand performPrefixedCommand method
+1.19.2 net.minecraft.world.level.levelgen.WorldGenSettings#generateFeatures generateStructures method
+1.19.2 net.minecraftforge.forge.event.lifecycle.GatherDataEvent net.minecraftforge.data.event.GatherDataEvent
+1.20.1 net.minecraft.client.renderer.texture.AtlasSet net.minecraft.client.resources.model.AtlasSet
+1.20.1 net.minecraft.client.ClientTelemetryManager net.minecraft.client.telemetry.ClientTelemetryManager
+1.20.1 net.minecraft.world.entity.Entity#getLevel level
+1.20.1 net.minecraft.server.level.ServerPlayer#getLevel serverLevel
+1.20.1 net.minecraft.world.entity.Entity#isOnGround onGround method
+1.20.1 net.minecraft.server.packs.PackResources#getName packId method
+1.21.1 net.minecraft.client.renderer.chunk.ChunkRenderDispatcher net.minecraft.client.renderer.chunk.SectionRenderDispatcher
+1.21.1 net.minecraft.client.renderer.LevelRenderer#getChunkRenderDispatcher getSectionRenderDispatcher
+1.21.1 net.minecraft.client.renderer.LevelRenderer#isChunkCompiled isSectionCompiled
+1.21.1 net.minecraft.client.gui.screens.OptionsScreen net.minecraft.client.gui.screens.options.OptionsScreen
+1.21.1 net.minecraft.world.level.storage.WorldData#getAllowCommands isAllowCommands method
+1.21.1 net.minecraft.gametest.framework.TestFunction#getTestName testName method
+# https://docs.neoforged.net/primer/docs/1.21.11/
+1.21.11 net.minecraft.resources.ResourceLocation net.minecraft.resources.Identifier
+1.21.11 net.minecraft.resources.ResourceKey#location identifier method
+1.21.11 net.minecraft.resources.ResourceKey#location identifier field
+1.21.11 net.minecraft.client.resources.sounds.SoundInstance#getLocation getIdentifier
+1.21.11 net.minecraft.client.resources.sounds.AbstractSoundInstance#getLocation getIdentifier
+1.21.11 net.minecraft.client.resources.sounds.AbstractSoundInstance#location identifier
+1.21.11 net.minecraft.client.gui.screens.inventory.JigsawBlockEditScreen#isValidResourceLocation isValidIdentifier
+1.21.11 net.minecraft.client.multiplayer.MultiPlayerGameMode#isAlwaysFlying isSpectator
+1.21.11 net.minecraft.world.entity.Entity#hasImpulse needsSync
+# https://docs.neoforged.net/primer/docs/26.1/
+26.1 net.minecraft.client.gui.GuiGraphics net.minecraft.client.gui.GuiGraphicsExtractor
+26.1 net.minecraft.client.particle.Particle#getLightColor getLightCoords
+26.1 net.minecraft.util.RandomSource#createNewThreadLocalInstance createThreadLocalInstance
+# https://docs.neoforged.net/primer/docs/26.2/
+26.2 net.minecraft.client.gui.screens.Overlay#isPauseScreen isPausing
+26.2 net.minecraft.world.level.chunk.ChunkAccess#markPosForPostprocessing markPosForPostProcessing
+26.4.1 net.minecraft.client.renderer.LevelRenderer#getSectionRenderDispatcher sectionRenderDispatcher method

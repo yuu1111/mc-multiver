@@ -1,3 +1,0 @@
-1.21.1 net.minecraft.client.renderer.chunk.ChunkRenderDispatcher net.minecraft.client.renderer.chunk.SectionRenderDispatcher
-1.21.1 net.minecraft.client.renderer.LevelRenderer#getChunkRenderDispatcher getSectionRenderDispatcher
-1.21.1 net.minecraft.client.renderer.LevelRenderer#isChunkCompiled isSectionCompiled

@@ -22,6 +22,28 @@ class NodePipelineTest {
     }
 
     @Test
+    void existingProjectsExposeLoaderAndMajorFromTheEffectiveDependency() throws IOException {
+        write("settings.gradle", """
+                import io.github.yuu1111.mcmultiver.Loader
+                plugins { id 'io.github.yuu1111.mcmultiver' }
+                include 'forge', 'legacy', 'current', 'fabric'
+                nodes {
+                    node('1.18.2', forgeLoader('1.18.2'), [':forge'])
+                    node('1.20.1', forgeLoader('1.20.1'), [':legacy'])
+                    node('26.4.1', forgeLoader('26.4.1'), '26.4.1.7-beta', ':current')
+                    node('1.18.2', Loader.FABRIC, [':fabric'])
+                }
+                """);
+        write("build.gradle", "subprojects { apply plugin: 'java' }");
+        write("forge/build.gradle", "assert nodeLoader == 'forge' && nodeLoaderMajor == '40'");
+        write("legacy/build.gradle", "assert nodeLoader == 'neoforge' && nodeLoaderMajor == '47'");
+        write("current/build.gradle", "assert nodeLoader == 'neoforge' && nodeLoaderMajor == '26'");
+        write("fabric/build.gradle", "assert nodeLoader == 'fabric' && !hasProperty('nodeLoaderMajor')");
+        GradleRunner.create().withProjectDir(root.toFile()).withPluginClasspath()
+                .withArguments("help", "--offline").build();
+    }
+
+    @Test
     void referenceIndexFollowsClasspathOrderAcrossBuilds() throws IOException {
         write("settings.gradle", """
                 import io.github.yuu1111.mcmultiver.Loader

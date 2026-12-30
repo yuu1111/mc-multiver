@@ -5,6 +5,7 @@ import io.github.yuu1111.mcmultiver.Loader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Properties;
 
@@ -33,9 +34,16 @@ public record MinecraftProfile(String version, int javaVersion, String forgeVers
         return javaVersion + CLASS_MAJOR_OFFSET;
     }
 
-    static MinecraftProfile forVersion(String version, Loader loader) {
+    public static Loader forgeLoader(String version) {
         String forgeLoader = DEFAULTS.getProperty(version + ".forgeLoader");
-        if (forgeLoader == null || (loader != Loader.FABRIC && !loader.id().equals(forgeLoader))) {
+        if (forgeLoader == null) {
+            throw new GradleException("No toolchain profile for " + version);
+        }
+        return Loader.valueOf(forgeLoader.toUpperCase(Locale.ROOT));
+    }
+
+    static MinecraftProfile forVersion(String version, Loader loader) {
+        if (forgeLoader(version) != loader && loader != Loader.FABRIC) {
             throw new GradleException("No toolchain profile for " + version + " / " + loader);
         }
         String[] module = DEFAULTS.getProperty(version + ".forgeModule").split(":");

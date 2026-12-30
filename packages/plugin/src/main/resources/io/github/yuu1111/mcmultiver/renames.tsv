@@ -11,6 +11,9 @@
 1.21.1	type	net.minecraft.client.renderer.chunk.SectionRenderDispatcher	-	-	net.minecraft.client.renderer.chunk.ChunkRenderDispatcher
 1.21.1	method	net.minecraft.client.renderer.LevelRenderer	getSectionRenderDispatcher	()Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher;	getChunkRenderDispatcher
 1.21.1	method	net.minecraft.client.renderer.LevelRenderer	isSectionCompiled	(Lnet/minecraft/core/BlockPos;)Z	isChunkCompiled
+1.21.1	type	net.minecraft.client.gui.screens.options.OptionsScreen	-	-	net.minecraft.client.gui.screens.OptionsScreen
+1.21.1	method	net.minecraft.world.level.storage.WorldData	isAllowCommands	()Z	getAllowCommands
+1.21.1	method	net.minecraft.gametest.framework.TestFunction	testName	()Ljava/lang/String;	getTestName
 1.21.11	type	net.minecraft.resources.Identifier	-	-	net.minecraft.resources.ResourceLocation
 1.21.11	method	net.minecraft.resources.ResourceKey	identifier	()Lnet/minecraft/resources/Identifier;	location
 1.21.11	field	net.minecraft.resources.ResourceKey	identifier	Lnet/minecraft/resources/Identifier;	location
@@ -25,6 +28,7 @@
 26.1	method	net.minecraft.util.RandomSource	createThreadLocalInstance	()Lnet/minecraft/util/RandomSource;	createNewThreadLocalInstance
 26.2	method	net.minecraft.client.gui.screens.Overlay	isPausing	()Z	isPauseScreen
 26.2	method	net.minecraft.world.level.chunk.ChunkAccess	markPosForPostProcessing	(Lnet/minecraft/core/BlockPos;)V	markPosForPostprocessing
+26.4.1	method	net.minecraft.client.renderer.LevelRenderer	sectionRenderDispatcher	()Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher;	getSectionRenderDispatcher
 26.1	method	net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry	clientboundPlay	()Lnet/fabricmc/fabric/api/networking/v1/PayloadTypeRegistry;	playS2C
 26.1	method	net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry	serverboundPlay	()Lnet/fabricmc/fabric/api/networking/v1/PayloadTypeRegistry;	playC2S
 26.1	method	net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry	clientboundConfiguration	()Lnet/fabricmc/fabric/api/networking/v1/PayloadTypeRegistry;	configurationS2C
