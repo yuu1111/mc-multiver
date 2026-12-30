@@ -135,10 +135,10 @@ nodes {
 ロールごとにソースを別の場所に置くには、同じ `nodes` ブロックに次の指定を追加します。
 
 ```groovy
-roleSource("client", "packages/agent-client/src/multiver")
+roleSource("client", "packages/agents/agent-client/src/multiver")
 ```
 
-この例では、すべてのノードで `client` の起点が `src/role/client` から `packages/agent-client/src/multiver` に変わります。共通の Java ファイルは新しい起点の `main/java` に置きます。`resources` と `methods` にも同じ起点と優先順を使います。`shared` と `server` の起点は変わりません。
+この例では、すべてのノードで `client` の起点が `src/role/client` から `packages/agents/agent-client/src/multiver` に変わります。共通の Java ファイルは新しい起点の `main/java` に置きます。`resources` と `methods` にも同じ起点と優先順を使います。`shared` と `server` の起点は変わりません。
 
 `roleSource` には `node` で割り当てるロール名と、ルートプロジェクトからの相対パスを指定します。指定先はルート内の既存ディレクトリに限ります。同じロールに複数の起点は指定できません。
 
@@ -166,7 +166,7 @@ Ubuntu 24.04 で Python 3 と上記の JDK を用意し、`PATH` の `java` と 
 
 ```sh
 git clone --no-checkout https://github.com/yuu1111/mc-e2e.git build/mc-e2e
-git -C build/mc-e2e checkout --detach 2d55426e09f85bce71ff5272489fa3374d590c22
+git -C build/mc-e2e checkout --detach 055c919098b81096bb4a5efba845c7d9ea72ad11
 ```
 
 `python3 scripts/ci.py` は次の検証を順に実行し、失敗した時点で停止します。`e2e` では `sudo apt-get` で Mesa、Xvfb、xauth をインストールします。ゲームを起動しない場合は最初の 2 つだけを順に実行してください。
