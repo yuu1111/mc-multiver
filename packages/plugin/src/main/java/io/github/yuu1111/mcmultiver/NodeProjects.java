@@ -90,16 +90,21 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
     static JavaPluginExtension configureToolchain(Project project, NodeTarget target) {
         JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
         java.getToolchain().getLanguageVersion().set(JavaLanguageVersion.of(target.javaVersion()));
-        if (target.legacyForge()) {
-            // A single configuration would evict the older tool still required by mergeMappings.
+        if (target.loader() != Loader.FABRIC) {
+            registerTool(project, target.profile().binaryPatcher());
             for (String version : target.profile().installerTools()) {
-                Dependency tool = project.getDependencies().create("net.minecraftforge:installertools:" + version + ":fatjar@jar");
-                Configuration files = project.getConfigurations().detachedConfiguration(tool);
-                files.setTransitive(false);
-                project.getTasks().withType(CreateMinecraftArtifacts.class).configureEach(task -> task.addArtifactsToManifest(files));
+                registerTool(project, "net.minecraftforge:installertools:" + version);
             }
         }
         return java;
+    }
+
+    private static void registerTool(Project project, String module) {
+        // A single configuration would evict the older tool still required by mergeMappings.
+        Dependency tool = project.getDependencies().create(module + ":fatjar@jar");
+        Configuration files = project.getConfigurations().detachedConfiguration(tool);
+        files.setTransitive(false);
+        project.getTasks().withType(CreateMinecraftArtifacts.class).configureEach(task -> task.addArtifactsToManifest(files));
     }
 
     private void aggregateProjects(Project project, List<String> projects) {

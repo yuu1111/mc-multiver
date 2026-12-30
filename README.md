@@ -6,13 +6,13 @@
 
 ## サンプルを試す
 
-JDK 17・21・25 をインストールし、`JAVA_HOME` と IDE の Gradle JVM を JDK 25 に設定します。初回は依存関係と Minecraft の取得にネットワークが必要です。リポジトリのルートで次を実行してください。
+JDK 16・17・21・25 をインストールし、`JAVA_HOME` と IDE の Gradle JVM を JDK 25 に設定します。1.17.1 のゲームは Java 16、JUnit 6 のテストは Java 17 で動きます。初回は依存関係と Minecraft の取得にネットワークが必要です。リポジトリのルートで次を実行してください。
 
 ```sh
 ./gradlew -p packages/sample verifyAll
 ```
 
-Windows では `./gradlew.bat` を使います。10 ノードのテストと JAR 検査が通ると、配布物が `packages/sample/build/libs/` にそろいます。編集対象を変えるには次を実行し、IDE で Gradle プロジェクトを再読込してください。
+Windows では `./gradlew.bat` を使います。12 ノードのテストと JAR 検査が通ると、配布物が `packages/sample/build/libs/` にそろいます。編集対象を変えるには次を実行し、IDE で Gradle プロジェクトを再読込してください。
 
 ```sh
 ./gradlew -p packages/sample switchNode '-Pmultiver.active=1.21.1-neoforge'
@@ -22,7 +22,7 @@ Windows では `./gradlew.bat` を使います。10 ノードのテストと JAR
 
 ## 自分の Mod に導入する
 
-ビルドする Minecraft の版とローダーの組み合わせを `nodes` に登録します。各組み合わせをノードと呼びます。Fabric は 1.18.2・1.19.2・1.20.1・1.21.1・26.4.1 に対応します。Forge 系は 1.18.2・1.19.2 では MinecraftForge（`Loader.FORGE`）、1.20.1 では NeoForged の旧版配布、1.21.1・26.4.1 では NeoForge（いずれも `Loader.NEOFORGE`）を使います。既定の依存版と Java の版は [minecraft.properties](packages/plugin/src/main/resources/io/github/yuu1111/mcmultiver/minecraft.properties) にあります。
+ビルドする Minecraft の版とローダーの組み合わせを `nodes` に登録します。各組み合わせをノードと呼びます。Fabric は 1.17.1・1.18.2・1.19.2・1.20.1・1.21.1・26.4.1 に対応します。Forge 系は 1.17.1・1.18.2・1.19.2 では MinecraftForge（`Loader.FORGE`）、1.20.1 では NeoForged の旧版配布、1.21.1・26.4.1 では NeoForge（いずれも `Loader.NEOFORGE`）を使います。既定の依存版と Java の版は [minecraft.properties](packages/plugin/src/main/resources/io/github/yuu1111/mcmultiver/minecraft.properties) にあります。
 
 Gradle 9.9.4 を使い、Mod プロジェクトと `mc-multiver` を同じディレクトリの下に置きます。Mod 側の `settings.gradle.kts` に次のように記述します。
 
@@ -67,14 +67,14 @@ Mod 側で `./gradlew verifyAll` を実行すると、各ノードのビルド�
 
 ```groovy
 nodes {
-    versionGroup("mc1182To1211", ["1.18.2", "1.19.2", "1.20.1", "1.21.1"])
-    versionSubgroup("mc1182To1201", "mc1182To1211", ["1.18.2", "1.19.2", "1.20.1"])
-    versionSubgroup("mc1182To1192", "mc1182To1201", ["1.18.2", "1.19.2"])
-    referenceGroup("mc1182To1211")
+    versionGroup("mc1171To1211", ["1.17.1", "1.18.2", "1.19.2", "1.20.1", "1.21.1"])
+    versionSubgroup("mc1171To1201", "mc1171To1211", ["1.17.1", "1.18.2", "1.19.2", "1.20.1"])
+    versionSubgroup("mc1171To1192", "mc1171To1201", ["1.17.1", "1.18.2", "1.19.2"])
+    referenceGroup("mc1171To1211")
 }
 ```
 
-`src/version-group/mc1182To1201` と `src/version-group/mc1182To1192` に置いたソースは最上位の `mc1182To1211` の参照版を引き継ぎます。
+`src/version-group/mc1171To1201` と `src/version-group/mc1171To1192` に置いたソースは最上位の `mc1171To1211` の参照版を引き継ぎます。
 
 `java` または `resources` 以下の相対パスが同じ場合、次の順で最初に見つかったファイルを使います。
 
@@ -85,7 +85,7 @@ nodes {
 5. `src/loader/<ローダー名>`
 6. `src/main`
 
-各グループでは、直下よりも `loader/<ローダー名>` 以下を優先します。Forge は `loader/forge`、`loader/neoforge` の順に探します。たとえばサンプルの [1.18.2～1.20.1 の起動クラス](packages/sample/src/version-group/mc1182To1201/loader/neoforge/java/example/HelloMultiver.java) は MinecraftForge 1.18.2・1.19.2 と NeoForged 1.20.1 で共有します。
+各グループでは、直下よりも `loader/<ローダー名>` 以下を優先します。Forge は `loader/forge`、`loader/neoforge` の順に探します。たとえばサンプルの [1.17.1～1.20.1 の起動クラス](packages/sample/src/version-group/mc1171To1201/loader/neoforge/java/example/HelloMultiver.java) は MinecraftForge 1.17.1・1.18.2・1.19.2 と NeoForged 1.20.1 で共有します。
 
 ### メソッドだけを置き換える
 
@@ -103,7 +103,7 @@ class View {
 
 `composeSources` はリネームの前に、同名のメソッドをアノテーション・引数ごと置き換え、存在しないメソッドは追加します。名前が衝突するオーバーロードやフィールド、コンストラクターは指定できません。合成後に参照のない型の明示的な import は取り除きます。static import とワイルドカード import は残します。通常は上記の優先順で最初の `methods` ファイルだけが適用され、より優先度の高い `java` ファイルがあればそちらが全体を置き換えます。同じ階層の同じ型に両方は指定できません。
 
-`version/<版>/methods` またはサブグループの `methods` が選ばれた場合は、親側のサブグループの差分から順に合成します。上の例では `mc1182To1201`、`mc1182To1192`、個別版の順です。途中に同じ型の `java` があれば、それより親側の差分は使いません。
+`version/<版>/methods` またはサブグループの `methods` が選ばれた場合は、親側のサブグループの差分から順に合成します。上の例では `mc1171To1201`、`mc1171To1192`、個別版の順です。途中に同じ型の `java` があれば、それより親側の差分は使いません。
 
 `methods` の型にアノテーションを書くと、合成先の型アノテーション一式を置換します。省略時は維持します。イベント購読先や対象環境だけが異なる場合に使えます。クラスで本体のない `;` 終端のメソッドを指定すると、既存の本体を残して宣言だけを差し替えます。宣言には修飾子・引数・メソッドのアノテーションも含めます。引数名は本体から参照できる名前にしてください。インターフェースの抽象メソッドは従来どおり宣言全体を置換します。
 
@@ -152,7 +152,7 @@ roleSource("client", "packages/agents/agent-client/src/multiver")
 
 ```kotlin
 compat("example.client.screen.GreetingScreen") {
-    bindGroup("mc1182To1201", "example.client.screen.LegacyGreetingScreen")
+    bindGroup("mc1171To1201", "example.client.screen.LegacyGreetingScreen")
     bindVersion("1.21.1", "example.client.screen.LegacyGreetingScreen")
     bindVersion("26.4.1", "example.client.screen.ClientGreetingScreen")
 }
@@ -160,7 +160,7 @@ compat("example.client.screen.GreetingScreen") {
 
 ## CI と同じ検証をローカルで実行する
 
-Ubuntu 24.04 で Python 3 と上記の JDK を用意し、`PATH` の `java` と `javap` に JDK 25 を使います。Gradle が JDK 17・21 を検出できない場合は `JAVA_HOME_17_X64` と `JAVA_HOME_21_X64` を設定してください。
+Ubuntu 24.04 で Python 3 と上記の JDK を用意し、`PATH` の `java` と `javap` に JDK 25 を使います。Gradle が JDK 16・17・21 を検出できない場合は `JAVA_HOME_16_X64`、`JAVA_HOME_17_X64` と `JAVA_HOME_21_X64` を設定してください。
 
 次のコマンドは、このリポジトリのルートで初回に実行します。`build/mc-e2e` には [CI](.github/workflows/ci.yml) と同じコミットを取得します。
 
@@ -169,11 +169,11 @@ git clone --no-checkout https://github.com/yuu1111/mc-e2e.git build/mc-e2e
 git -C build/mc-e2e checkout --detach 055c919098b81096bb4a5efba845c7d9ea72ad11
 ```
 
-通常の CI では 10 ノードのビルド・検査とリネーム表の照合を行い、実ゲームは代表の 26.4.1 Fabric だけを起動します。`python3 scripts/ci.py` は次の検証を順に実行し、失敗した時点で停止します。`e2e` では `sudo apt-get` で Mesa、Xvfb、xauth をインストールします。APT は再試行せず、通信のタイムアウトは 30 秒、更新・インストールはそれぞれ 180 秒で打ち切ります。ゲームを起動しない場合は最初の 2 つだけを順に実行してください。
+通常の CI では 12 ノードのビルド・検査とリネーム表の照合を行い、実ゲームは代表の 26.4.1 Fabric だけを起動します。`python3 scripts/ci.py` は次の検証を順に実行し、失敗した時点で停止します。`e2e` では `sudo apt-get` で Mesa、Xvfb、xauth をインストールします。APT は再試行せず、通信のタイムアウトは 30 秒、更新・インストールはそれぞれ 180 秒で打ち切ります。ゲームを起動しない場合は最初の 2 つだけを順に実行してください。
 
 | コマンド | 検証内容 |
 | --- | --- |
-| `python3 scripts/ci.py verify` | 両プラグインとサンプルのビルド、テスト、10 個の配布 JAR の検査 |
+| `python3 scripts/ci.py verify` | 両プラグインとサンプルのビルド、テスト、12 個の配布 JAR の検査 |
 | `python3 scripts/ci.py renames` | `verify` で取得した Minecraft と Fabric API の JAR を使い、リネーム表を照合 |
 | `python3 scripts/ci.py e2e` | `mc-e2e` をビルドし、ソフトウェア Vulkan と Xvfb で Fabric 26.4.1 のタイトル画面を検証 |
 

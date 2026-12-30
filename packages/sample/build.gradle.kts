@@ -1,6 +1,7 @@
 import groovy.json.JsonSlurper
 import io.github.yuu1111.mcmultiver.internal.bytecode.VerifyArtifacts
 import java.util.Properties
+import org.gradle.api.attributes.java.TargetJvmVersion
 import java.util.jar.JarFile
 import net.neoforged.nfrtgradle.CreateMinecraftArtifacts
 import net.neoforged.moddevgradle.legacyforge.dsl.MixinExtension
@@ -62,30 +63,43 @@ fun JarFile.verifyResourceKey(fabric: Boolean) {
 }
 
 subprojects {
-    if (name.substringBefore('-') in setOf("1.18.2", "1.19.2", "1.20.1")) {
+    if (name.substringBefore('-') in setOf("1.17.1", "1.18.2", "1.19.2", "1.20.1")) {
         val fabric = name.endsWith("-fabric")
         tasks.withType<VerifyArtifacts>().configureEach {
             doLast { JarFile(archive.get().asFile).use { it.verifyResourceKey(fabric) } }
         }
     }
-    pluginManager.withPlugin("net.neoforged.moddev.legacyforge") {
-        val extractVersion = when (project.name.substringBefore('-')) {
-            "1.18.2" -> "1.2.10"
-            "1.19.2" -> "1.3.0"
-            "1.20.1" -> "1.3.2"
-            else -> error("Unknown MCP tools for ${project.name}")
+    if (!name.endsWith("-fabric")) {
+        val mc = name.substringBefore('-')
+        val tools = when (mc) {
+            "1.17.1" -> listOf("1.2.0")
+            "1.18.2" -> listOf("1.2.0", "1.2.10")
+            "1.19.2" -> listOf("1.2.0", "1.3.0")
+            "1.20.1" -> listOf("1.2.0", "1.3.2")
+            else -> emptyList()
         }
+        val patcher = when (mc) {
+            "1.17.1", "1.18.2" -> "net.minecraftforge:binarypatcher:1.0.12"
+            "1.19.2", "1.20.1" -> "net.minecraftforge:binarypatcher:1.1.1"
+            "1.21.1" -> "net.neoforged.installertools:binarypatcher:2.1.2"
+            "26.4.1" -> "net.neoforged.installertools:binarypatcher:4.0.17"
+            else -> error("Unknown patcher for $mc")
+        }
+        val modules = tools.map { "net.minecraftforge:installertools:$it" } + patcher
         tasks.withType<CreateMinecraftArtifacts>().configureEach {
             doLast {
                 val manifest = Properties()
                 temporaryDir.resolve("nfrt_artifact_manifest.properties").inputStream().use { manifest.load(it) }
-                for (version in listOf("1.2.0", extractVersion)) {
-                    val key = "net.minecraftforge:installertools:$version:fatjar"
+                for (module in modules) {
+                    val key = "$module:fatjar"
                     val jar = File(checkNotNull(manifest.getProperty(key)) { "$path: missing $key" })
-                    check(jar.isFile && jar.name == "installertools-$version-fatjar.jar") { "$path: invalid $key: $jar" }
+                    val (_, artifact, version) = module.split(':')
+                    check(jar.isFile && jar.name == "$artifact-$version-fatjar.jar") { "$path: invalid $key: $jar" }
                 }
             }
         }
+    }
+    pluginManager.withPlugin("net.neoforged.moddev.legacyforge") {
         val config = "hello_multiver.mixins.json"
         val mixin = extensions.getByType<MixinExtension>()
         mixin.config(config)
@@ -94,14 +108,33 @@ subprojects {
         tasks.named<Jar>("jar") { manifest.attributes("MixinConfigs" to config) }
     }
     pluginManager.withPlugin("java") {
+        val javaVersion = extensions.getByType<JavaPluginExtension>().toolchain.languageVersion
+        tasks.named<ProcessResources>("processResources") {
+            inputs.property("mixinJava", javaVersion.map { it.asInt() })
+            filesMatching("hello_multiver.mixins.json") {
+                expand("mixinJava" to javaVersion.get().asInt())
+            }
+        }
+        val tools = extensions.getByType<JavaToolchainService>()
+        val testVersion = javaVersion.map { JavaLanguageVersion.of(maxOf(17, it.asInt())) }
+        tasks.named<JavaCompile>("compileTestJava") {
+            javaCompiler.set(tools.compilerFor { languageVersion.set(testVersion) })
+        }
+        tasks.named<Test>("test") {
+            javaLauncher.set(tools.launcherFor { languageVersion.set(testVersion) })
+            useJUnitPlatform()
+            systemProperty("node", project.name)
+        }
+        for (name in listOf("testCompileClasspath", "testRuntimeClasspath")) {
+            configurations.named(name) {
+                attributes.attributeProvider(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, testVersion.map { it.asInt() })
+            }
+        }
         dependencies {
             add("testImplementation", junit.jupiter)
             add("testRuntimeOnly", junit.launcher)
         }
-        tasks.named<Test>("test") {
-            useJUnitPlatform()
-            systemProperty("node", project.name)
-        }
+
     }
 }
 

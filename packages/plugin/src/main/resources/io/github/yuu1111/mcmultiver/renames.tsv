@@ -1,4 +1,6 @@
 # since	kind	owner-or-new-type	new-name	new-descriptor	old-name-or-type
+1.18.2	type	net.minecraftforge.event.server.ServerStartedEvent	-	-	net.minecraftforge.fmlserverevents.FMLServerStartedEvent
+1.18.2	type	net.minecraftforge.event.server.ServerStoppingEvent	-	-	net.minecraftforge.fmlserverevents.FMLServerStoppingEvent
 1.19.2	method	net.minecraft.commands.Commands	performPrefixedCommand	(Lnet/minecraft/commands/CommandSourceStack;Ljava/lang/String;)I	performCommand
 1.19.2	method	net.minecraft.world.level.levelgen.WorldGenSettings	generateStructures	()Z	generateFeatures
 1.19.2	type	net.minecraftforge.data.event.GatherDataEvent	-	-	net.minecraftforge.forge.event.lifecycle.GatherDataEvent

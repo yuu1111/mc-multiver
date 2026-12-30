@@ -20,12 +20,15 @@ dependencyResolutionManagement {
 rootProject.name = "hello-multiver"
 nodes {
     modId = "hello_multiver"
-    val mc1182To1192 = listOf("1.18.2", "1.19.2")
-    val mc1182To1201 = mc1182To1192 + "1.20.1"
-    val versions = mc1182To1201 + listOf("1.21.1", "26.4.1")
-    versionGroup("mc1182To1201", mc1182To1201)
-    versionSubgroup("mc1182To1192", "mc1182To1201", mc1182To1192)
-    referenceGroup("mc1182To1201")
+    val mc1171To1182 = listOf("1.17.1", "1.18.2")
+    val mc1171To1192 = mc1171To1182 + "1.19.2"
+    val mc1171To1201 = mc1171To1192 + "1.20.1"
+    val versions = mc1171To1201 + listOf("1.21.1", "26.4.1")
+    versionGroup("mc1171To1201", mc1171To1201)
+    versionSubgroup("mc1171To1192", "mc1171To1201", mc1171To1192)
+    versionSubgroup("mc1171To1182", "mc1171To1192", mc1171To1182)
+    versionSubgroup("mc1171", "mc1171To1182", listOf("1.17.1"))
+    referenceGroup("mc1171To1201")
     for (version in versions) {
         node(version, forgeLoader(version))
         node(version, Loader.FABRIC)
@@ -38,7 +41,7 @@ nodes {
         }
     }
     compat("example.client.screen.GreetingScreen") {
-        bindGroup("mc1182To1201", "example.client.screen.LegacyGreetingScreen")
+        bindGroup("mc1171To1201", "example.client.screen.LegacyGreetingScreen")
         bindVersion("1.21.1", "example.client.screen.LegacyGreetingScreen")
         bindVersion("26.4.1", "example.client.screen.ClientGreetingScreen")
     }

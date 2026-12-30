@@ -31,6 +31,10 @@ public record MinecraftProfile(String version, int javaVersion, String forgeVers
         return DEFAULTS.getProperty("fabric.loader");
     }
 
+    public String binaryPatcher() {
+        return Objects.requireNonNull(DEFAULTS.getProperty(version + ".binaryPatcher"), "Missing binaryPatcher for " + version);
+    }
+
     public List<String> installerTools() {
         String tools = DEFAULTS.getProperty(version + ".installerTools");
         return tools == null ? List.of() : List.of(tools.split(","));

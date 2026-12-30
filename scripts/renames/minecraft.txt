@@ -1,4 +1,6 @@
 # since oldFQCN[#member] newFQCN-or-member [method|field]
+1.18.2 net.minecraftforge.fmlserverevents.FMLServerStartedEvent net.minecraftforge.event.server.ServerStartedEvent
+1.18.2 net.minecraftforge.fmlserverevents.FMLServerStoppingEvent net.minecraftforge.event.server.ServerStoppingEvent
 1.19.2 net.minecraft.commands.Commands#performCommand performPrefixedCommand method
 1.19.2 net.minecraft.world.level.levelgen.WorldGenSettings#generateFeatures generateStructures method
 1.19.2 net.minecraftforge.forge.event.lifecycle.GatherDataEvent net.minecraftforge.data.event.GatherDataEvent
