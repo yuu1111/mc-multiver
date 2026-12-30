@@ -5,6 +5,7 @@ import io.github.yuu1111.mcmultiver.Loader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Properties;
@@ -28,6 +29,11 @@ public record MinecraftProfile(String version, int javaVersion, String forgeVers
 
     public static String fabricLoaderVersion() {
         return DEFAULTS.getProperty("fabric.loader");
+    }
+
+    public List<String> installerTools() {
+        String tools = DEFAULTS.getProperty(version + ".installerTools");
+        return tools == null ? List.of() : List.of(tools.split(","));
     }
 
     public int classMajor() {

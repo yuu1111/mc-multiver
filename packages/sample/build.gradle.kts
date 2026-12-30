@@ -1,6 +1,8 @@
 import groovy.json.JsonSlurper
 import io.github.yuu1111.mcmultiver.internal.bytecode.VerifyArtifacts
+import java.util.Properties
 import java.util.jar.JarFile
+import net.neoforged.nfrtgradle.CreateMinecraftArtifacts
 import net.neoforged.moddevgradle.legacyforge.dsl.MixinExtension
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.tree.AnnotationNode
@@ -67,6 +69,23 @@ subprojects {
         }
     }
     pluginManager.withPlugin("net.neoforged.moddev.legacyforge") {
+        val extractVersion = when (project.name.substringBefore('-')) {
+            "1.18.2" -> "1.2.10"
+            "1.19.2" -> "1.3.0"
+            "1.20.1" -> "1.3.2"
+            else -> error("Unknown MCP tools for ${project.name}")
+        }
+        tasks.withType<CreateMinecraftArtifacts>().configureEach {
+            doLast {
+                val manifest = Properties()
+                temporaryDir.resolve("nfrt_artifact_manifest.properties").inputStream().use { manifest.load(it) }
+                for (version in listOf("1.2.0", extractVersion)) {
+                    val key = "net.minecraftforge:installertools:$version:fatjar"
+                    val jar = File(checkNotNull(manifest.getProperty(key)) { "$path: missing $key" })
+                    check(jar.isFile && jar.name == "installertools-$version-fatjar.jar") { "$path: invalid $key: $jar" }
+                }
+            }
+        }
         val config = "hello_multiver.mixins.json"
         val mixin = extensions.getByType<MixinExtension>()
         mixin.config(config)

@@ -7,9 +7,12 @@ import java.util.List;
 import java.util.Map;
 
 import net.neoforged.moddevgradle.legacyforge.dsl.LegacyForgeModdingSettings;
+import net.neoforged.nfrtgradle.CreateMinecraftArtifacts;
 import org.gradle.api.Action;
 import org.gradle.api.GradleException;
 import org.gradle.api.Project;
+import org.gradle.api.artifacts.Configuration;
+import org.gradle.api.artifacts.Dependency;
 import org.gradle.api.plugins.ExtraPropertiesExtension;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.jvm.toolchain.JavaLanguageVersion;
@@ -87,6 +90,15 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
     static JavaPluginExtension configureToolchain(Project project, NodeTarget target) {
         JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
         java.getToolchain().getLanguageVersion().set(JavaLanguageVersion.of(target.javaVersion()));
+        if (target.legacyForge()) {
+            // A single configuration would evict the older tool still required by mergeMappings.
+            for (String version : target.profile().installerTools()) {
+                Dependency tool = project.getDependencies().create("net.minecraftforge:installertools:" + version + ":fatjar@jar");
+                Configuration files = project.getConfigurations().detachedConfiguration(tool);
+                files.setTransitive(false);
+                project.getTasks().withType(CreateMinecraftArtifacts.class).configureEach(task -> task.addArtifactsToManifest(files));
+            }
+        }
         return java;
     }
 
