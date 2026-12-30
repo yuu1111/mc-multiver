@@ -16,6 +16,7 @@ class BindingTest {
             case "26.4.1" -> "v26_4_1";
             case "1.21.1", "1.20.1" -> "v1_21_1";
             case "1.19.2", "1.18.2", "1.17.1", "1.16.5" -> "v1_19_2";
+            case "1.15.2" -> "v1_15_2";
             default -> throw new AssertionError("Unexpected node: " + node);
         };
         assertEquals("example.platform.v26_4_1_" + loader + ".LoaderInfoImpl",

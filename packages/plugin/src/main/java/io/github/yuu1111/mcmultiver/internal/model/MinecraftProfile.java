@@ -35,6 +35,10 @@ public record MinecraftProfile(String version, int javaVersion, String forgeVers
         return DEFAULTS.getProperty(version + ".forgeGradle");
     }
 
+    public String mcpSnapshot() {
+        return DEFAULTS.getProperty(version + ".mcpSnapshot");
+    }
+
     public String binaryPatcher() {
         return Objects.requireNonNull(DEFAULTS.getProperty(version + ".binaryPatcher"), "Missing binaryPatcher for " + version);
     }

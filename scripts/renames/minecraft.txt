@@ -1,4 +1,11 @@
 # since oldFQCN[#member] newFQCN-or-member [method|field]
+1.16.5 net.minecraft.world.item.BlockPlaceContext net.minecraft.world.item.context.BlockPlaceContext
+1.16.5 net.minecraft.world.item.UseOnContext net.minecraft.world.item.context.UseOnContext
+1.16.5 net.minecraft.server.packs.Pack net.minecraft.server.packs.PackResources
+1.16.5 net.minecraft.server.packs.repository.PackRepository#getSelected getSelectedPacks method
+1.16.5 net.minecraft.client.Options#keySwapHands keySwapOffhand field
+1.16.5 net.minecraft.world.entity.LivingEntity#onLadder onClimbable method
+1.16.5 net.minecraft.server.MinecraftServer#setDefaultGameMode setDefaultGameType method
 1.17.1 net.minecraftforge.fml.event.server.FMLServerStartedEvent net.minecraftforge.fmlserverevents.FMLServerStartedEvent
 1.17.1 net.minecraftforge.fml.event.server.FMLServerStoppingEvent net.minecraftforge.fmlserverevents.FMLServerStoppingEvent
 1.17.1 net.minecraftforge.fml.event.lifecycle.GatherDataEvent net.minecraftforge.forge.event.lifecycle.GatherDataEvent

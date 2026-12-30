@@ -36,6 +36,10 @@ public abstract class RenameSources extends DefaultTask {
     @PathSensitive(PathSensitivity.RELATIVE)
     public abstract ConfigurableFileCollection getSources();
 
+    @InputFiles
+    @PathSensitive(PathSensitivity.NAME_ONLY)
+    public abstract ConfigurableFileCollection getSnapshot();
+
     public interface Scope {
         @Input
         ListProperty<String> getSources();
@@ -104,7 +108,9 @@ public abstract class RenameSources extends DefaultTask {
             destinations.keySet().removeAll(scoped.keySet());
             transform(scoped, scope.getClasspath(), scope.getRows().get());
         }
-        transform(destinations, getReferenceClasspath(), getRows().get());
+        List<String> rows = getSnapshot().isEmpty() ? getRows().get()
+                : ForgeNames.members(getSnapshot().iterator().next().toPath().getParent());
+        transform(destinations, getReferenceClasspath(), rows);
     }
 
     private static void transform(Map<Path, Path> destinations, ConfigurableFileCollection classpath,

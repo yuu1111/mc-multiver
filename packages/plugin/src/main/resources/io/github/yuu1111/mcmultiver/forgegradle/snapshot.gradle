@@ -1,0 +1,71 @@
+import net.minecraftforge.gradle.userdev.tasks.RenameJar
+import net.minecraftforge.gradle.common.util.MavenArtifactDownloader
+
+buildscript {
+    repositories {
+        maven { url = "https://maven.minecraftforge.net" }
+        mavenCentral()
+    }
+    dependencies { classpath "net.minecraftforge.gradle:ForgeGradle:${fgVersion}" }
+}
+
+apply plugin: "net.minecraftforge.gradle"
+sourceCompatibility = targetCompatibility = "1.8"
+minecraft {
+    mappings channel: "snapshot", version: mcpSnapshot
+    if (project.hasProperty("accessFile")) accessTransformer = file(project.accessFile)
+}
+repositories { mavenCentral() }
+configurations { processorTools { transitive = false } }
+dependencies {
+    minecraft "net.minecraftforge:forge:${forgeVersion}"
+    processorTools "net.minecraftforge:installertools:${installerVersion}:fatjar@jar"
+    processorTools "${patcher}:fatjar@jar"
+}
+
+def exported = file(project.hasProperty("accessFile") ? "../forge-access" : "../forgegradle")
+def named = tasks.createMcpToSrg
+named.format = "SRG"
+def obfuscated = tasks.extractSrg
+tasks.register("exportClasspath") {
+    dependsOn named, obfuscated
+    inputs.files(configurations.processorTools, configurations.compileClasspath)
+    doLast {
+        def files = configurations.compileClasspath.files
+        def game = files.findAll { it.name == "${it.parentFile.parentFile.name}-${it.parentFile.name}.jar" &&
+                it.name.startsWith("forge-${forgeVersion}_mapped_snapshot_${mcpSnapshot}") }
+        if (game.size() != 1) throw new GradleException("Expected one mapped MinecraftForge JAR, got $game")
+        def snapshot = MavenArtifactDownloader.download(project, "de.oceanlabs.mcp:mcp_snapshot:${mcpSnapshot}@zip", false)
+        copy {
+            from(game) { rename { "minecraft.jar" } }
+            from(obfuscated.output) { rename { "joined.tsrg" } }
+            from(named.output) { rename { "named.srg" } }
+            from(zipTree(snapshot)) { include "fields.csv", "methods.csv" }
+            ["client", "server"].each { side ->
+                def mappings = MavenArtifactDownloader.generate(project, "net.minecraft:${side}:${mcVersion}:mappings@txt", false)
+                if (!mappings) throw new GradleException("No official mappings for $side $mcVersion")
+                from(mappings) { rename { "${side}_mappings.txt" } }
+            }
+            into exported
+        }
+        if (!project.hasProperty("accessFile")) {
+            project.sync {
+                from(files - game)
+                into new File(exported, "libraries")
+                duplicatesStrategy = DuplicatesStrategy.FAIL
+            }
+        }
+    }
+}
+
+if (hasProperty("inputMod")) {
+    tasks.register("reobfuscate", RenameJar) {
+        dependsOn named
+        input = file(inputMod)
+        output = file(outputMod)
+        mappings = named.output
+        args = getArgs().toList() + ["--live"]
+        classpath = configurations.compileClasspath
+        if (project.hasProperty("mixinSrg")) extraMapping(file(mixinSrg))
+    }
+}

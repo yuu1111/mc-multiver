@@ -5,9 +5,11 @@ import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
 import io.github.yuu1111.mcmultiver.internal.source.SourcePipeline;
 
+import java.io.File;
 import java.util.List;
 
 import org.gradle.api.Project;
+import org.gradle.api.file.Directory;
 import org.gradle.api.file.RegularFile;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.provider.Provider;
@@ -51,6 +53,13 @@ public final class Artifacts {
             task.getArchive().set(archive);
             task.getRemapped().set(true);
         });
+    }
+
+    public List<File> forgeDevelopment(Directory output, List<String> mixins) {
+        if (!target.usesForgeGradle() || !target.minecraft().equals("1.16.5")) {
+            throw new org.gradle.api.GradleException("Unsupported ForgeGradle development node: " + target.id());
+        }
+        return ForgeDevelopment.direct(project, target, output, mixins);
     }
 
     public void forgeMixin(String refmap) {

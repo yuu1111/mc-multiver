@@ -1,5 +1,6 @@
 """Compare the bundled rename table with declarations in adjacent Minecraft and Fabric API JARs."""
 import argparse
+import csv
 import difflib
 import os
 import re
@@ -10,14 +11,18 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 if __package__:
-    from .candidates import candidates, read_hints
+    from .candidates import candidates, previous_descriptor, read_hints
 else:
-    from candidates import candidates, read_hints
+    from candidates import candidates, previous_descriptor, read_hints
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULTS = ROOT / "packages/plugin/src/main/resources/io/github/yuu1111/mcmultiver"
 TABLE = DEFAULTS / "renames.tsv"
+PRIMITIVES = {
+    "void": "V", "boolean": "Z", "byte": "B", "char": "C", "short": "S",
+    "int": "I", "long": "J", "float": "F", "double": "D",
+}
 
 
 def release(text):
@@ -69,27 +74,70 @@ def networking(bundle, dest):
     return dest
 
 
-def forge_names(directory):
+def forge_names(directory, snapshot):
     mcp = {}
+    srg = {}
     for line in (directory / "joined.tsrg").read_text(encoding="utf-8").splitlines():
         if line and not line[0].isspace():
-            obfuscated, name = line.split()
-            mcp[obfuscated] = name.replace("/", ".")
+            owner, name = line.split()
+            mcp[owner] = name.replace("/", ".")
+        elif snapshot and line.strip():
+            name, *signature, symbol = line.split()
+            srg[owner, name, "".join(signature)] = symbol
     names = {}
+    classes = {}
+    members = set()
     for side in ("client", "server"):
         with (directory / f"{side}_mappings.txt").open(encoding="utf-8") as stream:
             for line in stream:
                 if line.rstrip().endswith(":"):
-                    official, obfuscated = line.rstrip()[:-1].split(" -> ")
-                    if obfuscated in mcp:
-                        names[official] = mcp[obfuscated]
-    return names
+                    official, owner = line.rstrip()[:-1].split(" -> ")
+                    owner = owner.replace(".", "/")
+                    classes[official] = owner
+                    if owner in mcp:
+                        names[mcp[owner]] = official
+                elif snapshot and line.startswith("    "):
+                    declaration, name = line.strip().split(" -> ")
+                    members.add((owner, name, declaration))
+    symbols = {}
+    if snapshot:
+        csv_names = {}
+        for filename in ("methods.csv", "fields.csv"):
+            with (directory / filename).open(encoding="utf-8", newline="") as stream:
+                csv_names.update((row["searge"], row["name"]) for row in csv.DictReader(stream))
+        for owner, name, declaration in members:
+            result, member = declaration.split()
+            result = result.split(":")[-1]
+            method, sep, params = member.partition("(")
+            if sep:
+                params = params.partition(")")[0]
+                args = "".join(jvm_type(p, classes) for p in params.split(",") if p)
+                signature = f"({args})"
+            else:
+                signature = ""
+            descriptor = signature + jvm_type(result, classes)
+            symbol = srg.get((owner, name, descriptor if sep else ""))
+            if symbol:
+                key = mcp[owner], csv_names.get(symbol, symbol), previous_descriptor(descriptor, mcp)
+                symbols[key] = method
+    return names, symbols
 
 
-def checked_rows(pairs, jars, forge_gradle=()):
+def jvm_type(name, classes):
+    base = name.removesuffix("[]")
+    if base != name:
+        return "[" + jvm_type(base, classes)
+    return PRIMITIVES.get(name) or "L" + classes.get(name, name).replace(".", "/") + ";"
+
+
+def checked_rows(pairs, jars, catalog=None):
+    def mappings(version):
+        if catalog and f"{version}.forgeGradle" in catalog:
+            return forge_names(jars[version].parent, f"{version}.mcpSnapshot" in catalog)
+        return None
+
     for (old, new), hints in pairs.items():
-        names = forge_names(jars[old].parent) if old in forge_gradle else None
-        rows, errors = candidates(jars[old], jars[new], hints, old_names=names)
+        rows, errors = candidates(jars[old], jars[new], hints, old_names=mappings(old), new_names=mappings(new))
         if errors:
             raise ValueError(f"{old} -> {new}: " + "\n".join(errors))
         yield from rows
@@ -115,8 +163,7 @@ def regenerate(paths, minecraft_jars=None):
         else:
             games = {v: minecraft(v, catalog) for v in versions}
         bundles = {v: fabric_api(catalog[f"{v}.fabricApi"]) for v in apis}
-    forge_gradle = {v for v in versions if f"{v}.forgeGradle" in catalog}
-    rows = list(checked_rows(game, games, forge_gradle))
+    rows = list(checked_rows(game, games, catalog))
     with TemporaryDirectory() as tmp:
         jars = {v: networking(bundle, Path(tmp) / f"{v}.jar") for v, bundle in bundles.items()}
         rows.extend(checked_rows(fabric, jars))

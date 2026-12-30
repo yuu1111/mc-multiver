@@ -51,7 +51,24 @@ final class MixinTargets {
         if (!(symbol instanceof TypeElement type) || type.asType().getKind() != TypeKind.DECLARED) {
             return;
         }
-        String attribute = targetAttribute(type.getQualifiedName().toString());
+        String qualified = type.getQualifiedName().toString();
+        if (qualified.equals("org.spongepowered.asm.mixin.gen.Accessor")
+                || qualified.equals("org.spongepowered.asm.mixin.gen.Invoker")) {
+            for (ExpressionTree argument : annotation.getArguments()) {
+                if (argument instanceof AssignmentTree pair && pair.getVariable().toString().equals("value")
+                        && pair.getExpression() instanceof LiteralTree literal && literal.getValue() instanceof String name) {
+                    Set<String> owners = mixinOwners(path);
+                    String target = qualified.endsWith(".Accessor") ? fieldName(owners, name)
+                            : resolveMember(new Selector(null, name, signature.apply((ExecutableElement)
+                                    trees.getElement(path.getParentPath().getParentPath())), false), owners, name);
+                    if (!name.equals(target)) {
+                        edit.accept(literal, target);
+                    }
+                }
+            }
+            return;
+        }
+        String attribute = targetAttribute(qualified);
         if (attribute == null) {
             return;
         }
@@ -124,6 +141,10 @@ final class MixinTargets {
         if (path == null || !(trees.getElement(path) instanceof TypeElement enclosing)) {
             return Set.of();
         }
+        return ownersOf(enclosing);
+    }
+
+    private Set<String> ownersOf(TypeElement enclosing) {
         Set<String> owners = new LinkedHashSet<>();
         for (AnnotationMirror annotation : enclosing.getAnnotationMirrors()) {
             if (annotation.getAnnotationType().toString().equals(MIXIN)) {
@@ -148,12 +169,48 @@ final class MixinTargets {
         }
     }
 
+    String shadow(Element field) {
+        if (field == null || !field.getKind().isField() || field.getAnnotationMirrors().stream()
+                .noneMatch(a -> a.getAnnotationType().toString().equals("org.spongepowered.asm.mixin.Shadow"))) {
+            return null;
+        }
+        return fieldName(ownersOf((TypeElement) field.getEnclosingElement()), field.getSimpleName().toString());
+    }
+
+    private String fieldName(Set<String> owners, String field) {
+        Set<String> targets = new HashSet<>();
+        for (String owner : owners) {
+            targets.add(names.member(owner, field, null));
+        }
+        if (targets.size() > 1) {
+            throw new IllegalArgumentException("Conflicting Mixin field: " + field);
+        }
+        return targets.isEmpty() ? field : targets.iterator().next();
+    }
+
+    private String inheritedMethod(String owner, String name, String descriptor) {
+        String mapped = names.member(owner, name, descriptor);
+        if (!mapped.equals(name) || !descriptor.startsWith("(")) {
+            return mapped;
+        }
+        TypeElement type = task.getElements().getTypeElement(owner.replace('/', '.').replace('$', '.'));
+        if (type != null) {
+            for (ExecutableElement method : ElementFilter.methodsIn(task.getElements().getAllMembers(type))) {
+                if (method.getSimpleName().contentEquals(name) && signature.apply(method).equals(descriptor)) {
+                    TypeElement declaring = (TypeElement) method.getEnclosingElement();
+                    return names.member(task.getElements().getBinaryName(declaring).toString(), name, descriptor);
+                }
+            }
+        }
+        return name;
+    }
+
     private String resolveMember(Selector selector, Set<String> owners, String text) {
         Set<String> targets = new HashSet<>();
         for (String owner : owners) {
             String mapped = selector.descriptor() == null
                     ? bareMethod(owner, selector.member())
-                    : names.member(owner, selector.member(), selector.descriptor());
+                    : inheritedMethod(owner, selector.member(), selector.descriptor());
             targets.add(mapped);
         }
         if (targets.size() != 1) {

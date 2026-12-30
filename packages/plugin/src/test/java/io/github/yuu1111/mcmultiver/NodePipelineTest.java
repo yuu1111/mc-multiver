@@ -26,9 +26,11 @@ class NodePipelineTest {
         write("settings.gradle", """
                 import io.github.yuu1111.mcmultiver.Loader
                 plugins { id 'io.github.yuu1111.mcmultiver' }
-                include 'classic', 'forge', 'neo', 'current', 'fabric'
+                include 'snapshot', 'snapshotFabric', 'classic', 'forge', 'neo', 'current', 'fabric'
                 nodes {
                     baseVersion = '26.4.1'
+                    node('1.15.2', forgeLoader('1.15.2'), [':snapshot'])
+                    node('1.15.2', Loader.FABRIC, [':snapshotFabric'])
                     node('1.16.5', forgeLoader('1.16.5'), [':classic'])
                     node('1.18.2', forgeLoader('1.18.2'), [':forge'])
                     node('1.20.1', forgeLoader('1.20.1'), [':neo'])
@@ -37,8 +39,20 @@ class NodePipelineTest {
                 }
                 """);
         write("build.gradle", "subprojects { apply plugin: 'java' }");
+        write("snapshot/build.gradle", """
+                assert nodeLoader == 'forge' && nodeLoaderMajor == '31'
+                assert nodeDependency == '1.15.2-31.2.57'
+                assert nodeForgeGradle && !hasProperty('nodeForgeToolchain')
+                assert java.toolchain.languageVersion.get().asInt() == 8
+                assert tasks.forgeGradleWrapper.gradleVersion == '4.10.3'
+                """);
+        write("snapshotFabric/build.gradle", """
+                assert nodeLoader == 'fabric' && nodeDependency == '0.28.5+1.15'
+                assert !tasks.names.contains('forgeGradleWrapper')
+                """);
         write("classic/build.gradle", """
                 assert nodeLoader == 'forge' && nodeLoaderMajor == '36'
+                assert tasks.forgeGradleWrapper.gradleVersion == '7.3.3'
                 assert nodeDependency == '1.16.5-36.2.34'
                 assert nodeForgeGradle && !hasProperty('nodeForgeToolchain')
                 assert java.toolchain.languageVersion.get().asInt() == 8

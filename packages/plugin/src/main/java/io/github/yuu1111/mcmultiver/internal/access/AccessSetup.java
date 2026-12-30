@@ -28,8 +28,8 @@ public final class AccessSetup {
     private AccessSetup() {}
 
     public static void configureWidener(Project project, List<String> rows, boolean official,
-                                         RegularFileProperty loomInput) {
-        File source = accessFile(project.getRootProject());
+                                         RegularFileProperty loomInput, List<String> modules) {
+        File source = accessFile(project.getRootProject(), modules);
         if (source == null) {
             return;
         }
@@ -46,8 +46,9 @@ public final class AccessSetup {
         includeWidener(project, generation.flatMap(GenerateAccess::getWidener));
     }
 
-    public static void configureTransformer(Project project, ModDevExtension neoForge, List<String> rows) {
-        File source = accessFile(project.getRootProject());
+    public static void configureTransformer(Project project, ModDevExtension neoForge, List<String> rows,
+                                            List<String> modules) {
+        File source = accessFile(project.getRootProject(), modules);
         if (source == null) {
             return;
         }
@@ -58,8 +59,8 @@ public final class AccessSetup {
         }
     }
 
-    public static void configureForgeGradle(Project project, List<String> rows) {
-        File source = accessFile(project.getRootProject());
+    public static void configureForgeGradle(Project project, List<String> rows, List<String> modules) {
+        File source = accessFile(project.getRootProject(), modules);
         if (source == null) {
             return;
         }
@@ -142,9 +143,20 @@ public final class AccessSetup {
         Files.writeString(path, contents);
     }
 
-    private static File accessFile(Project root) {
-        File widener = root.file("src/main/access/mod.accesswidener");
-        File transformer = root.file("src/main/access/accesstransformer.cfg");
+    private static File accessFile(Project root, List<String> modules) {
+        File access = root.file("src/main/access");
+        for (String module : modules) {
+            File selected = accessFile(new File(access, module));
+            if (selected != null) {
+                return selected;
+            }
+        }
+        return accessFile(access);
+    }
+
+    private static File accessFile(File directory) {
+        File widener = new File(directory, "mod.accesswidener");
+        File transformer = new File(directory, "accesstransformer.cfg");
         if (widener.isFile() && transformer.isFile()) {
             throw new GradleException("Choose one access file: " + widener + " or " + transformer);
         }

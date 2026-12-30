@@ -18,7 +18,7 @@ import org.gradle.api.tasks.compile.JavaCompile;
 
 public record SourcePipeline(NodeTarget target, boolean active, Map<String, String> bindings,
                              String referencePath, List<String> rows, List<Module> modules,
-                             List<Path> sourceRoots) {
+                             List<Path> sourceRoots, String snapshotReference) {
     public record Module(String name, String reference, List<String> rows) {}
 
     private record Scope(List<String> inputs, FileCollection libraries, List<String> rows) {}
@@ -138,9 +138,23 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
         }
     }
 
-    private void compileJava8(Project project, Object inputs) {
-        TaskProvider<PrepareJava8> prepare = project.getTasks().register("prepareJava8", PrepareJava8.class, task -> {
+    private Object snapshotSources(Project project, Object inputs) {
+        FileCollection named = referenceClasspath(project, snapshotReference);
+        return project.getTasks().register("mapSnapshotMembers", RenameSources.class, task -> {
+            task.dependsOn("prepareForgeGradle");
             task.getSources().from(inputs);
+            task.getReferenceClasspath().from(named, project.getConfigurations().named("compileClasspath"));
+            task.getSnapshot().from(project.getLayout().getBuildDirectory().dir("forgegradle").map(dir ->
+                    dir.getAsFileTree().matching(spec -> spec.include("joined.tsrg", "*_mappings.txt", "*.csv"))));
+            task.getRows().empty();
+            task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/snapshot/java"));
+        }).flatMap(RenameSources::getOutput);
+    }
+
+    private void compileJava8(Project project, Object inputs) {
+        Object source = snapshotReference == null ? inputs : snapshotSources(project, inputs);
+        TaskProvider<PrepareJava8> prepare = project.getTasks().register("prepareJava8", PrepareJava8.class, task -> {
+            task.getSources().from(source);
             if (project.hasProperty("nodeJavaSources")) {
                 task.getSources().from(project.property("nodeJavaSources"));
             }

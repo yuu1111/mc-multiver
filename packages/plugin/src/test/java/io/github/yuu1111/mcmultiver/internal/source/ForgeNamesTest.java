@@ -1,0 +1,38 @@
+package io.github.yuu1111.mcmultiver.internal.source;
+
+import io.github.yuu1111.mcmultiver.internal.mapping.RenameMap;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class ForgeNamesTest {
+    @Test
+    void joinsSnapshotByOwnerAndObfuscatedSignature(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("client_mappings.txt"), """
+                game.Key -> a:
+                    java.lang.String path -> b
+                    java.lang.String getPath() -> a
+                    java.lang.String getPath(game.Key) -> a
+                """);
+        Files.writeString(root.resolve("server_mappings.txt"), """
+                game.Server -> b:
+                    game.Key key() -> a
+                """);
+        Files.writeString(root.resolve("joined.tsrg"), "a old/Key\n\tb field_1_b\n"
+                + "\ta ()Ljava/lang/String; func_2_a\n\ta (La;)Ljava/lang/String; func_3_a\n"
+                + "b old/Server\n\ta ()La; func_4_a\n");
+        Files.writeString(root.resolve("methods.csv"), "func_2_a,name,2,\nfunc_4_a,id,2,\n");
+        Files.writeString(root.resolve("fields.csv"), "field_1_b,value,2,\n");
+        RenameMap map = new RenameMap(ForgeNames.rows(root));
+        assertEquals("old/Key", map.type("game/Key"));
+        assertEquals("value", map.member("game/Key", "path", "Ljava/lang/String;"));
+        assertEquals("name", map.member("game/Key", "getPath", "()Ljava/lang/String;"));
+        assertEquals("func_3_a", map.member("game/Key", "getPath", "(Lgame/Key;)Ljava/lang/String;"));
+        assertEquals("id", map.member("game/Server", "key", "()Lgame/Key;"));
+    }
+}

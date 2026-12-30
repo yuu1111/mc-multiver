@@ -39,7 +39,7 @@ public final class FabricAdapter {
                 "minecraft", target.minecraft(),
                 "loader", LOADER_VERSION,
                 "api", target.dependency(),
-                "apiId", List.of("1.16.5", "1.17.1").contains(target.minecraft()) ? "fabric" : "fabric-api",
+                "apiId", List.of("1.15.2", "1.16.5", "1.17.1").contains(target.minecraft()) ? "fabric" : "fabric-api",
                 "modId", modId,
                 "java", target.javaVersion(),
                 "version", project.getRootProject().getVersion().toString());
@@ -49,8 +49,8 @@ public final class FabricAdapter {
         });
     }
 
-    public static void access(Project project, NodeTarget target, List<String> renameRows) {
-        AccessSetup.configureWidener(project, renameRows, !target.remapped(), loom(project).getAccessWidenerPath());
+    public static void access(Project project, NodeTarget target, List<String> renameRows, List<String> modules) {
+        AccessSetup.configureWidener(project, renameRows, !target.remapped(), loom(project).getAccessWidenerPath(), modules);
     }
 
     private static LoomGradleExtensionAPI loom(Project project) {

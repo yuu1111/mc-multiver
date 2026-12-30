@@ -1,0 +1,51 @@
+import java.util.regex.Pattern
+import groovy.json.JsonOutput
+
+def modRoots = files(project.modClasses.split(Pattern.quote(File.pathSeparator)))
+def outputDir = file(project.exportRuns)
+def datagen = project.hasProperty("dataOutput")
+minecraft.runs {
+    if (datagen) {
+        data {
+            workingDirectory file("../run/datagen")
+            args "--mod", project.dataMod, "--all", "--output", project.dataOutput
+        }
+    } else {
+        client { workingDirectory file("run") }
+        server { workingDirectory file("run") }
+    }
+}
+if (datagen) {
+    tasks.withType(JavaExec).matching { it.name == "runData" }.configureEach { run ->
+        run.doFirst {
+            run.classpath(modRoots)
+            run.environment "MOD_CLASSES", modRoots.files.collect { "${project.dataMod}%%$it" }.join(File.pathSeparator)
+            run.systemProperty "mixin.env.disableRefMap", "true"
+        }
+    }
+} else {
+    tasks.register("exportRuns") {
+        dependsOn "prepareRunClient", "prepareRunServer"
+        doLast {
+            outputDir.mkdirs()
+            for (def side : ["client", "server"]) {
+                def run = tasks.getByName("run" + side.capitalize())
+                def env = run.environment
+                def cp = modRoots + run.classpath.filter { it.isFile() }
+                def lines = ["-Dfile.encoding=UTF-8", "-Dmixin.env.disableRefMap=true",
+                             "-classpath",
+                             JsonOutput.toJson(cp.asPath), run.mainClass.get(),
+                             "--launchTarget", env.target, "--fml.mcVersion", env.MC_VERSION,
+                             "--fml.mcpVersion", env.MCP_VERSION, "--fml.forgeVersion", env.FORGE_VERSION,
+                             "--fml.forgeGroup", env.FORGE_GROUP]
+                if (side == "client") {
+                    lines.add(0, "-Djava.library.path=${env.nativesDirectory}")
+                    lines += ["--assetsDir", env.assetDirectory, "--assetIndex", env.assetIndex,
+                              "--username", "Mce2eDev", "--uuid", "00000000-0000-4000-8000-000000000009"]
+                }
+                project.mixinConfigs.split(",").each { lines += ["--mixin.config", it] }
+                new File(outputDir, side + ".args").setText(lines.join("\n") + "\n", "UTF-8")
+            }
+        }
+    }
+}

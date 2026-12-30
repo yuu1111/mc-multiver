@@ -25,9 +25,13 @@ fun JarFile.readClass(path: String) = ClassNode().also { node ->
 
 fun AnnotationNode.argument(key: String) = values.chunked(2).single { it.first() == key }.last()
 
-fun JarFile.verifyResourceKey(node: String) {
+fun JarFile.verifyResourceAccess(node: String) {
     val fabric = node.endsWith("-fabric")
+    val location = node.substringBefore('-') == "1.15.2"
     val (owner, id, field, method) = when {
+        node == "1.15.2-fabric" -> listOf("net/minecraft/class_2960", "Ljava/lang/String;", "field_13355", "method_12832")
+        node == "1.15.2-forge" -> listOf("net/minecraft/util/ResourceLocation", "Ljava/lang/String;",
+                "field_110625_b", "func_110623_a")
         fabric -> listOf("net/minecraft/class_5321", "Lnet/minecraft/class_2960;", "field_25138", "method_29177")
         node == "1.16.5-forge" -> listOf("net/minecraft/util/RegistryKey", "Lnet/minecraft/util/ResourceLocation;",
                 "field_240900_c_", "func_240901_a_")
@@ -39,10 +43,12 @@ fun JarFile.verifyResourceKey(node: String) {
     check(instructions.filterIsInstance<MethodInsnNode>().any {
         it.owner == owner && it.name == method && it.desc == "()$id"
     }) { "$name: missing $owner.$method()$id" }
-    if (fabric) {
+    if (fabric || location) {
         check(instructions.filterIsInstance<FieldInsnNode>().any {
             it.owner == owner && it.name == field && it.desc == id
         }) { "$name: missing $owner.$field" }
+    }
+    if (fabric) {
         val rules = text("mod.accesswidener").lines().map { it.split(Regex("\\s+")) }
         check(listOf("accessWidener", "v2", "intermediary") in rules)
         check(listOf("accessible", "field", owner, field, id) in rules)
@@ -62,19 +68,21 @@ fun JarFile.verifyResourceKey(node: String) {
         val refmap = (JsonSlurper().parseText(text(config)) as Map<*, *>)["refmap"] as String
         val mappings = (JsonSlurper().parseText(text(refmap)) as Map<*, *>)["mappings"] as Map<*, *>
         val mixin = mappings["example/mixin/ResourceKeyMixin"] as Map<*, *>
-        check(mixin["location()$id"] == "L$owner;$method()$id")
-        check(mixin["L$owner;location:$id"] == "L$owner;$field:$id")
+        val namedMethod = if (location) "getPath" else "location"
+        val namedField = if (location) "path" else "location"
+        check(mixin["$namedMethod()$id"] == "L$owner;$method()$id")
+        check(mixin["L$owner;$namedField:$id"] == "L$owner;$field:$id")
     }
 }
 
 subprojects {
-    if (name.substringBefore('-') in setOf("1.16.5", "1.17.1", "1.18.2", "1.19.2", "1.20.1")) {
+    if (name.substringBefore('-') in setOf("1.15.2", "1.16.5", "1.17.1", "1.18.2", "1.19.2", "1.20.1")) {
         val node = name
         tasks.withType<VerifyArtifacts>().configureEach {
-            doLast { JarFile(archive.get().asFile).use { it.verifyResourceKey(node) } }
+            doLast { JarFile(archive.get().asFile).use { it.verifyResourceAccess(node) } }
         }
     }
-    if (name == "1.16.5-forge") {
+    if (name in setOf("1.15.2-forge", "1.16.5-forge")) {
         afterEvaluate {
             extensions.getByType<Artifacts>().forgeMixin("hello_multiver.refmap.json")
             dependencies.add("annotationProcessor", "org.spongepowered:mixin:0.8.5:processor")

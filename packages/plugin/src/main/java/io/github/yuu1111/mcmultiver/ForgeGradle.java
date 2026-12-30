@@ -26,16 +26,18 @@ import org.gradle.jvm.toolchain.JavaToolchainService;
 final class ForgeGradle {
     private static final String PREPARE = "prepareForgeGradle";
     private static final String WRAPPER = "forgeGradleWrapper";
-    private static final String SHA = "b586e04868a22fd817c8971330fec37e298f3242eb85c374181b12d637f80302";
+    private static final String GRADLE_4_SHA = "8626cbf206b4e201ade7b87779090690447054bc93f052954c78480fa6ed186e";
+    private static final String GRADLE_7_SHA = "b586e04868a22fd817c8971330fec37e298f3242eb85c374181b12d637f80302";
 
     private ForgeGradle() {}
 
     static void configure(Project project, NodeTarget target) {
         Directory backend = project.getLayout().getBuildDirectory().dir("forge-backend").get();
         Directory export = project.getLayout().getBuildDirectory().dir("forgegradle").get();
+        boolean snapshot = target.usesSnapshotMappings();
         project.getTasks().register(WRAPPER, Wrapper.class, task -> {
-            task.setGradleVersion("7.3.3");
-            task.setDistributionSha256Sum(SHA);
+            task.setGradleVersion(snapshot ? "4.10.3" : "7.3.3");
+            task.setDistributionSha256Sum(snapshot ? GRADLE_4_SHA : GRADLE_7_SHA);
             task.getValidateDistributionUrl().set(false);
             task.setScriptFile(backend.file("gradlew").getAsFile());
             task.setJarFile(backend.file("gradle-wrapper.jar").getAsFile());
@@ -45,7 +47,7 @@ final class ForgeGradle {
             task.args("exportClasspath");
             task.getOutputs().dir(export);
             task.getOutputs().files(backend.file("build.gradle"), backend.file("settings.gradle"));
-            task.doFirst(ignored -> materialize(backend.getAsFile().toPath()));
+            task.doFirst(ignored -> materialize(backend.getAsFile().toPath(), snapshot));
         });
         org.gradle.api.file.ConfigurableFileCollection files = project.files(export.file("minecraft.jar"), export.dir("libraries").getAsFileTree());
         project.getDependencies().add("implementation", files.builtBy(prepare));
@@ -72,26 +74,29 @@ final class ForgeGradle {
         });
     }
 
-    private static String script() {
-        try (InputStream script = ForgeGradle.class.getResourceAsStream("forgegradle/build.gradle")) {
+    private static String script(boolean snapshot) {
+        String resource = snapshot ? "forgegradle/snapshot.gradle" : "forgegradle/build.gradle";
+        try (InputStream script = ForgeGradle.class.getResourceAsStream(resource)) {
             return new String(Objects.requireNonNull(script).readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException error) {
             throw new UncheckedIOException(error);
         }
     }
 
-    private static void materialize(Path backend) {
+    private static void materialize(Path backend, boolean snapshot) {
         try {
-            Files.writeString(backend.resolve("build.gradle"), script());
+            Files.writeString(backend.resolve("build.gradle"), script(snapshot));
             Files.writeString(backend.resolve("settings.gradle"), "rootProject.name = 'forge-backend'\n");
         } catch (IOException error) {
             throw new UncheckedIOException(error);
         }
     }
 
-    private static void launcher(Project project, NodeTarget target, JavaExec task) {
+    static void launcher(Project project, NodeTarget target, JavaExec task) {
         JavaToolchainService tools = project.getExtensions().getByType(JavaToolchainService.class);
-        task.getJavaLauncher().set(tools.launcherFor(spec -> spec.getLanguageVersion().set(JavaLanguageVersion.of(17))));
+        String snapshot = target.profile().mcpSnapshot();
+        JavaLanguageVersion runtime = JavaLanguageVersion.of(snapshot == null ? 17 : 8);
+        task.getJavaLauncher().set(tools.launcherFor(spec -> spec.getLanguageVersion().set(runtime)));
         Provider<String> javaHome = tools.launcherFor(spec -> spec.getLanguageVersion().set(JavaLanguageVersion.of(8)))
                 .map(java -> java.getMetadata().getInstallationPath().getAsFile().getAbsolutePath());
         Directory backend = project.getLayout().getBuildDirectory().dir("forge-backend").get();
@@ -99,7 +104,10 @@ final class ForgeGradle {
         task.setWorkingDir(backend);
         task.getMainClass().set("org.gradle.wrapper.GradleWrapperMain");
         task.classpath(backend.file("gradle-wrapper.jar"));
-        task.getInputs().property("forgeGradleBuild", script());
+        task.getInputs().property("forgeGradleBuild", script(snapshot != null));
+        if (snapshot != null) {
+            task.args("-PmcpSnapshot=" + snapshot);
+        }
         task.getInputs().file(backend.file("gradle-wrapper.properties"));
         task.args("--no-daemon", "--max-workers=2", "--console=plain",
                 "--gradle-user-home", project.getGradle().getGradleUserHomeDir(),

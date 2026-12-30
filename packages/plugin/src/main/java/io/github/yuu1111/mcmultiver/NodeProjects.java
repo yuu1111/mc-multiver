@@ -143,6 +143,20 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
                         renames.rows(target.minecraft(), SourceLayout.version(name)))).toList();
         Map<String, String> bindings = path.equals(node.sourceProject()) ? nodes.bindings(target.id()) : Map.of();
         return new SourcePipeline(target, target.id().equals(selected), bindings, reference.referenceProject(roles),
-                renames.rows(target.minecraft(), nodes.getBaseVersion()), modules, nodes.sourceRoots(roles));
+                renames.rows(target.minecraft(), nodes.getBaseVersion()), modules, nodes.sourceRoots(roles),
+                snapshotReference(target, roles));
+    }
+
+    private String snapshotReference(NodeTarget target, List<String> roles) {
+        if (!target.usesSnapshotMappings()) {
+            return null;
+        }
+        String named = NodeTarget.id(target.minecraft(), Loader.FABRIC);
+        Nodes.Registration reference = nodes.registration(named);
+        if (reference == null) {
+            throw new GradleException(target.id() + " requires " + named
+                    + " as the official-name reference for MCP snapshot mappings");
+        }
+        return reference.referenceProject(roles);
     }
 }

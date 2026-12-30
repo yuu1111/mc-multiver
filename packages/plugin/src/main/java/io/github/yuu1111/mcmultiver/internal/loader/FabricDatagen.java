@@ -35,7 +35,7 @@ public final class FabricDatagen {
             run.getRunDirectory().set(runDirectory);
             MapProperty<String, String> properties = run.getSystemProperties();
             Provider<String> destination = output.map(dir -> dir.getAsFile().getAbsolutePath());
-            if (target.minecraft().equals("1.16.5")) {
+            if (target.minecraft().equals("1.15.2") || target.minecraft().equals("1.16.5")) {
                 properties.put(modId + ".datagen", destination);
                 properties.put(modId + ".datagen.only", "true");
             } else {

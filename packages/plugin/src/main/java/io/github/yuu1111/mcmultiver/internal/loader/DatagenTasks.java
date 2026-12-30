@@ -13,10 +13,10 @@ import org.gradle.jvm.tasks.Jar;
 import org.gradle.jvm.toolchain.JavaLauncher;
 import org.gradle.jvm.toolchain.JavaToolchainService;
 
-final class DatagenTasks {
+public final class DatagenTasks {
     private DatagenTasks() {}
 
-    static TaskProvider<Task> register(Project project, NodeTarget target) {
+    public static TaskProvider<Task> register(Project project, NodeTarget target) {
         return project.getTasks().register("datagen", task -> {
             task.setGroup("mc-multiver");
             task.setDescription("Generate resources for " + target.id());
@@ -28,7 +28,7 @@ final class DatagenTasks {
         return project.getExtensions().getByType(JavaToolchainService.class).launcherFor(java.getToolchain());
     }
 
-    static void include(Project project, Provider<Directory> output, String runTask) {
+    public static void include(Project project, Provider<Directory> output, String runTask) {
         project.getTasks().named("jar", Jar.class, task -> {
             task.mustRunAfter(runTask);
             task.from(output, spec -> {

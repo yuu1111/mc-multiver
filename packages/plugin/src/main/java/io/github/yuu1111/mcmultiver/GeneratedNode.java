@@ -33,9 +33,9 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
         project.getRepositories().mavenCentral();
         JavaPluginExtension java = NodeProjects.configureToolchain(project, target);
         if (fabric) {
-            FabricAdapter.access(project, target, sources.rows());
+            FabricAdapter.access(project, target, sources.rows(), nodes.modules(target));
         } else if (target.usesForgeGradle()) {
-            AccessSetup.configureForgeGradle(project, sources.rows());
+            AccessSetup.configureForgeGradle(project, sources.rows(), nodes.modules(target));
             ForgeGradle.compileWithAccess(project, target);
         } else {
             ModDevExtension neo = neoForge();
@@ -44,7 +44,7 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
             } else {
                 ((NeoForgeExtension) neo).setVersion(target.dependency());
             }
-            AccessSetup.configureTransformer(project, neo, sources.rows());
+            AccessSetup.configureTransformer(project, neo, sources.rows(), nodes.modules(target));
         }
 
         SourceSet main = java.getSourceSets().getByName("main");
@@ -69,6 +69,8 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
         if (target.loader() == Loader.FABRIC) {
             FabricAdapter.metadata(project, target, modId);
             FabricDatagen.configure(project, target, modId);
+        } else if (target.usesForgeGradle() && target.minecraft().equals("1.16.5")) {
+            ForgeDevelopment.datagen(project, target, modId, main);
         } else if (!target.usesForgeGradle()) {
             ModDevExtension neo = neoForge();
             neo.getMods().create(modId, mod -> mod.sourceSet(main));

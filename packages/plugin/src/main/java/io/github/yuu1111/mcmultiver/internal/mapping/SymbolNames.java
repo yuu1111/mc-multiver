@@ -26,7 +26,36 @@ final class SymbolNames {
     }
 
     String replacement(Element symbol) {
+        if (symbol instanceof ExecutableElement method && names.snapshot()) {
+            String inherited = overridden(method);
+            if (inherited != null) {
+                return inherited;
+            }
+        }
         return symbol instanceof TypeElement type ? typeName(type) : member(symbol);
+    }
+
+    String overridden(ExecutableElement method) {
+        if (method.getKind() != ElementKind.METHOD || method.getAnnotation(Override.class) == null
+                || !(method.getEnclosingElement() instanceof TypeElement owner)) {
+            return null;
+        }
+        Set<String> targets = new HashSet<>();
+        for (TypeMirror parent : javac.getTypes().directSupertypes(owner.asType())) {
+            if (!(javac.getTypes().asElement(parent) instanceof TypeElement type)) {
+                continue;
+            }
+            for (Element candidate : javac.getElements().getAllMembers(type)) {
+                if (candidate instanceof ExecutableElement base && base.getSimpleName().equals(method.getSimpleName())
+                        && javac.getElements().overrides(method, base, owner)) {
+                    targets.add(member(base));
+                }
+            }
+        }
+        if (targets.size() > 1) {
+            throw new IllegalArgumentException("Incompatible mapped overrides: " + method);
+        }
+        return targets.isEmpty() ? null : targets.iterator().next();
     }
 
     String staticImport(TypeElement owner, MemberSelectTree select) {

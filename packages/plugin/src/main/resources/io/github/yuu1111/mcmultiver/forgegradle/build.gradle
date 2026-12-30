@@ -63,3 +63,5 @@ if (hasProperty("inputMod")) {
         if (project.hasProperty("mixinSrg")) extraMappings.from(file(mixinSrg))
     }
 }
+
+if (project.hasProperty("exportRuns")) apply from: "development.gradle"

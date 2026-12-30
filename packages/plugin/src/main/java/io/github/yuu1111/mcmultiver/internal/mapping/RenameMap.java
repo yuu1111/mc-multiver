@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 public final class RenameMap {
     private static final Pattern OBJECT_TYPE = Pattern.compile("L([^;]+);");
     private final List<Layer> layers;
+    private final boolean snapshot;
 
     public record Key(String kind, String owner, String name, String descriptor) {
         private boolean matchesField(String binaryOwner, String fieldName) {
@@ -19,6 +20,11 @@ public final class RenameMap {
 
     public RenameMap(List<String> rows) {
         layers = layers(rows).stream().map(Layer::new).toList();
+        snapshot = !rows.isEmpty() && rows.getFirst().startsWith("snapshot\t");
+    }
+
+    boolean snapshot() {
+        return snapshot;
     }
 
     public static List<Map<Key, String>> layers(List<String> rows) {

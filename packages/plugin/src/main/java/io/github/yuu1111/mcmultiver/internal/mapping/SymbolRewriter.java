@@ -7,7 +7,9 @@ import com.sun.source.tree.ImportTree;
 import com.sun.source.tree.LiteralTree;
 import com.sun.source.tree.MemberReferenceTree;
 import com.sun.source.tree.MemberSelectTree;
+import com.sun.source.tree.MethodTree;
 import com.sun.source.tree.Tree;
+import com.sun.source.tree.VariableTree;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.SourcePositions;
 import com.sun.source.util.TreePath;
@@ -30,6 +32,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import javax.lang.model.element.Element;
+import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Name;
 import javax.lang.model.element.TypeElement;
 import javax.tools.Diagnostic;
@@ -147,12 +150,42 @@ public final class SymbolRewriter extends TreePathScanner<Void, Void> {
         return super.visitImport(node, unused);
     }
 
+    @Override
+    public Void visitMethod(MethodTree node, Void unused) {
+        if (mappings.snapshot() && trees.getElement(getCurrentPath()) instanceof ExecutableElement method) {
+            String target = symbols.overridden(method);
+            if (target != null && !node.getName().contentEquals(target)) {
+                renameDeclaration(node, node.getReturnType(), node.getName(), target);
+            }
+        }
+        return super.visitMethod(node, unused);
+    }
+
+    private void renameDeclaration(Tree node, Tree type, Name name, String replacement) {
+        int start = (int) trees.getSourcePositions().getEndPosition(unit, type);
+        int index = source.indexOf(name.toString(), start);
+        if (index < start || index >= trees.getSourcePositions().getEndPosition(unit, node)) {
+            throw new IllegalArgumentException("Cannot locate mapped declaration: " + name);
+        }
+        edits.put(index, new Edit(index + name.length(), replacement));
+    }
+
+    @Override
+    public Void visitVariable(VariableTree node, Void unused) {
+        String shadow = mixinTargets.shadow(trees.getElement(getCurrentPath()));
+        if (shadow != null && !node.getName().contentEquals(shadow)) {
+            renameDeclaration(node, node.getType(), node.getName(), shadow);
+        }
+        return super.visitVariable(node, unused);
+    }
+
     private void reference(Tree node, Name token) {
         Element symbol = trees.getElement(getCurrentPath());
         if (symbol == null || !symbol.getSimpleName().contentEquals(token)) {
             return;
         }
-        String replacement = symbols.replacement(symbol);
+        String shadow = mixinTargets.shadow(symbol);
+        String replacement = shadow == null ? symbols.replacement(symbol) : shadow;
         if (symbol instanceof TypeElement type && replacement != null && replacement.contains(".")) {
             int split = replacement.lastIndexOf('.');
             if (node instanceof MemberSelectTree select) {
@@ -194,7 +227,8 @@ public final class SymbolRewriter extends TreePathScanner<Void, Void> {
         SourcePositions positions = trees.getSourcePositions();
         int start = (int) positions.getStartPosition(unit, literal);
         int end = (int) positions.getEndPosition(unit, literal);
-        if (start >= 0 && end > start && source.substring(start, end).equals("\"" + literal.getValue() + "\"")) {
+        if (start >= 0 && end > start && (source.substring(start, end).equals("\"" + literal.getValue() + "\"")
+                || mappings.snapshot() && source.charAt(start) == '"' && source.charAt(end - 1) == '"')) {
             edits.put(start + 1, new Edit(end - 1, text));
         }
     }

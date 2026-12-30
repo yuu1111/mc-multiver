@@ -66,23 +66,36 @@ def resolve_member(old_entries, new_entries, kind, types):
     return matches[0] if len(matches) == 1 else None
 
 
-def candidates(old_jar, new_jar, hints, javap="javap", *, old_names=None):
-    old, new = classes(old_jar), classes(new_jar)
-    old_names = old_names or {}
+def candidates(old_jar, new_jar, hints, javap="javap", *, old_names=None, new_names=None):
+    def normalized(jar, mappings):
+        names, symbols = mappings or ({}, {})
+        owners = {names.get(name, name): name for name in classes(jar)}
+
+        @lru_cache(maxsize=128)
+        def lookup(owner):
+            actual = owners[owner]
+            result = {}
+            for name, entries in declarations(javap, jar, actual).items():
+                for desc, static in entries:
+                    official = symbols.get((actual, name, desc), name)
+                    result.setdefault(official, []).append((previous_descriptor(desc, names), static))
+            return result
+
+        return owners.keys(), lookup
+
+    old, previous = normalized(old_jar, old_names)
+    new, current = normalized(new_jar, new_names)
     moved = resolve_types(hints, old, new)
-    types = {**old_names, **moved}
-    lookup = lru_cache(maxsize=128)(declarations)
     rows, errors = [], []
     for since, before, after, *options in hints:
         owner, sep, name = before.partition("#")
         if not sep and moved.get(after) == before:
             rows.append(f"{since}\ttype\t{after}\t-\t-\t{before}")
             continue
-        previous_owner = old_names.get(owner, owner)
-        if sep and previous_owner in old and owner in new:
-            old_entries = lookup(javap, old_jar, previous_owner).get(name, ())
-            new_entries = lookup(javap, new_jar, owner).get(after, ())
-            desc = resolve_member(old_entries, new_entries, options[0] if options else None, types)
+        if sep and owner in new and moved.get(owner, owner) in old:
+            old_entries = previous(moved.get(owner, owner)).get(name, ())
+            new_entries = current(owner).get(after, ())
+            desc = resolve_member(old_entries, new_entries, options[0] if options else None, moved)
             if desc is not None:
                 kind = "method" if desc.startswith("(") else "field"
                 rows.append(f"{since}\t{kind}\t{owner}\t{after}\t{desc}\t{name}")

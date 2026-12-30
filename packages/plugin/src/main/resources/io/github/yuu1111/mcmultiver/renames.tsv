@@ -1,4 +1,11 @@
 # since	kind	owner-or-new-type	new-name	new-descriptor	old-name-or-type
+1.16.5	type	net.minecraft.world.item.context.BlockPlaceContext	-	-	net.minecraft.world.item.BlockPlaceContext
+1.16.5	type	net.minecraft.world.item.context.UseOnContext	-	-	net.minecraft.world.item.UseOnContext
+1.16.5	type	net.minecraft.server.packs.PackResources	-	-	net.minecraft.server.packs.Pack
+1.16.5	method	net.minecraft.server.packs.repository.PackRepository	getSelectedPacks	()Ljava/util/Collection;	getSelected
+1.16.5	field	net.minecraft.client.Options	keySwapOffhand	Lnet/minecraft/client/KeyMapping;	keySwapHands
+1.16.5	method	net.minecraft.world.entity.LivingEntity	onClimbable	()Z	onLadder
+1.16.5	method	net.minecraft.server.MinecraftServer	setDefaultGameType	(Lnet/minecraft/world/level/GameType;)V	setDefaultGameMode
 1.17.1	type	net.minecraftforge.fmlserverevents.FMLServerStartedEvent	-	-	net.minecraftforge.fml.event.server.FMLServerStartedEvent
 1.17.1	type	net.minecraftforge.fmlserverevents.FMLServerStoppingEvent	-	-	net.minecraftforge.fml.event.server.FMLServerStoppingEvent
 1.17.1	type	net.minecraftforge.forge.event.lifecycle.GatherDataEvent	-	-	net.minecraftforge.fml.event.lifecycle.GatherDataEvent
