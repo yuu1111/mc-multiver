@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           repository: yuu1111/mc-e2e
-          ref: d53ea6476b6fc9cacd79d0940541c38de0bda27f
+          ref: 0ab715d092a9f156429c62d02b9e83005d75b9cf
           path: build/mc-e2e
           persist-credentials: false
       - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c
