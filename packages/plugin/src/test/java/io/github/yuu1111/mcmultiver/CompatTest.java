@@ -10,7 +10,6 @@ import javax.tools.ToolProvider;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 
 import static io.github.yuu1111.mcmultiver.Loader.NEOFORGE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -21,22 +20,19 @@ class CompatTest {
     Path root;
 
     @Test
-    void groupAndVersionCoverOnlyTheirRegisteredLoaders() {
+    void boundaryAndVersionCoverOnlyTheirRegisteredLoaders() {
         var nodes = new Nodes();
-        nodes.versionGroup("mc1182To1211", List.of("1.18.2", "1.19.2", "1.20.1", "1.21.1"));
-        nodes.versionSubgroup("mc1182To1201", "mc1182To1211", List.of("1.18.2", "1.19.2", "1.20.1"));
-        nodes.versionSubgroup("mc1182To1192", "mc1182To1201", List.of("1.18.2", "1.19.2"));
         nodes.node("1.18.2", Loader.FORGE);
         nodes.node("1.19.2", Loader.FABRIC);
         nodes.node("1.20.1", NEOFORGE);
         nodes.node("1.20.1", Loader.FABRIC);
         nodes.node("1.21.1", Loader.FABRIC);
         nodes.compat("mod.Port", api -> {
-            api.bindGroup("mc1182To1192", "mod.Early");
+            api.bindBefore("1.20.1", "mod.Early");
             api.bindVersion("1.20.1", "mod.Middle");
             api.bind("1.21.1", Loader.FABRIC, "mod.Recent");
         });
-        nodes.compat("mod.Engine", api -> api.bindGroup("mc1182To1211", "mod.Shared"));
+        nodes.compat("mod.Engine", api -> api.bindSince("1.18.2", "mod.Shared"));
         assertEquals("mod.Shared", nodes.bindings("1.18.2-forge").get("mod.Engine"));
         assertEquals("mod.Early", nodes.bindings("1.18.2-forge").get("mod.Port"));
         assertEquals("mod.Early", nodes.bindings("1.19.2-fabric").get("mod.Port"));
@@ -50,18 +46,17 @@ class CompatTest {
     void unmatchedAndOverlappingSelectorsFail() {
         var nodes = new Nodes();
         nodes.node("1.21.1", NEOFORGE);
-        nodes.versionGroup("mc1211", List.of("1.21.1"));
         assertThrows(GradleException.class, () -> nodes.compat("mod.Unknown",
-                api -> api.bindGroup("other", "mod.Old")));
+                api -> api.bindBefore("1.20.1", "mod.Old")));
         assertThrows(GradleException.class, () -> nodes.compat("mod.Absent",
                 api -> api.bindVersion("1.20.1", "mod.Old")));
         assertThrows(GradleException.class, () -> nodes.compat("mod.Overlap", api -> {
-            api.bindGroup("mc1211", "mod.Old");
+            api.bindSince("1.21.1", "mod.Old");
             api.bindVersion("1.21.1", "mod.New");
         }));
         assertThrows(GradleException.class, () -> nodes.compat("mod.Mixed", api -> {
             api.bind("1.21.1", NEOFORGE, "mod.Old");
-            api.bindGroup("mc1211", "mod.New");
+            api.bindSince("1.21.1", "mod.New");
         }));
     }
 

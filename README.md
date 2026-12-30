@@ -43,6 +43,7 @@ plugins { id("io.github.yuu1111.mcmultiver") }
 rootProject.name = "my-mod"
 nodes {
     modId = "my_mod"
+    baseVersion = "26.4.1"
     node("1.21.1", Loader.NEOFORGE)
     node("26.4.1", Loader.FABRIC)
     active = "26.4.1-fabric"
@@ -57,39 +58,26 @@ nodes {
 
 Mod 側で `./gradlew verifyAll` を実行すると、各ノードのビルド、テスト、編集用スタブの混入などの検査を行います。配布用 JAR の出力先は `build/libs/<プロジェクト名>-<ノード ID>.jar` です。
 
-### 複数の版で差分を共有する
+### 基準版と境界を選ぶ
 
-`nodes` に `versionGroup("mc1201To1211", listOf("1.20.1", "1.21.1"))` を追加すると、登録した両版のノードで `src/version-group/mc1201To1211/java` と `src/version-group/mc1201To1211/resources` を使えます。グループの宣言だけではノードを作りません。同じ版を複数の最上位グループに登録すると設定エラーになります。
+`baseVersion` は登録した版から必ず選びます。`main` と `loader/<id>` の Java はこの版の API で書きます。サンプルは 26.4.1 の画面とデータ生成を基準にしているので、新しい版を追加しても基準は自動では動きません。`active` は編集用ノードの指定です。
 
-既定では、リネームの参照先は全ノードの最新版です。`versionGroup` の宣言後に `nodes.referenceGroup("mc1201To1211")` を指定すると、`mc1201To1211` のノードでは `node`・`version`・`version-group` で選ばれた Java ファイルがグループ内の登録済み最新版を参照します。たとえば 1.20.1 と 1.21.1 のグループなら、前者には 1.20.1 より後から 1.21.1 までの規則だけを適用します。`main`・`loader` は全ノードの最新版を参照します。メソッド差分は合成先の Java ファイルと同じ参照版を使います。
+まず名前の差をリネーム表で吸収します。基準版より古い対象には新名から旧名へ、新しい対象には旧名から新名へ変換します。動作の違いは `compat` で実装を選びます。それでも残る処理・宣言・リソースの差だけを次の境界に置きます。
 
-サブグループはさらに入れ子にできます。親に含まれる版を選び、兄弟のサブグループ間では版が重ならないようにします。次は Groovy DSL の例です。
+- `before/V` は V 未満に適用します。V は基準版以下です。Java の起点は V の直前の登録版です。
+- `since/V` は V 以上に適用します。V は基準版以上です。Java の起点は V です。
+- 境界は登録版を数値順にたどり、対象に近いファイルを優先します。たとえば基準が 26.4.1 で対象が 1.20.1 なら `before/1.21.1`、`before/26.4.1`、共通層の順です。
+- 各境界では `loader/<id>` を直下より優先します。共通層は `loader/<id>`、`main` の順です。Forge は `loader/forge`、`loader/neoforge` の順に探します。
 
-```groovy
-nodes {
-    versionGroup("mc1171To1211", ["1.17.1", "1.18.2", "1.19.2", "1.20.1", "1.21.1"])
-    versionSubgroup("mc1171To1201", "mc1171To1211", ["1.17.1", "1.18.2", "1.19.2", "1.20.1"])
-    versionSubgroup("mc1171To1192", "mc1171To1201", ["1.17.1", "1.18.2", "1.19.2"])
-    referenceGroup("mc1171To1211")
-}
-```
+### 旧設定から移行する
 
-`src/version-group/mc1171To1201` と `src/version-group/mc1171To1192` に置いたソースは最上位の `mc1171To1211` の参照版を引き継ぎます。
+旧 DSL との互換性はありません。`versionGroup`、`versionSubgroup`、`referenceGroup` を削除し、共通コードが参照する版を `baseVersion` に指定します。`bindGroup` は `bindBefore` と `bindSince`、単一版は `bindVersion` に置き換えます。
 
-`java` または `resources` 以下の相対パスが同じ場合、次の順で最初に見つかったファイルを使います。
-
-1. `src/node/<ノード ID>`
-2. `src/version/<Minecraft 版>`
-3. `src/version-group/<サブグループ名>`（最も深いものから親へ）
-4. `src/version-group/<グループ名>`
-5. `src/loader/<ローダー名>`
-6. `src/main`
-
-各グループでは、直下よりも `loader/<ローダー名>` 以下を優先します。Forge は `loader/forge`、`loader/neoforge` の順に探します。たとえばサンプルの [1.17.1～1.20.1 の起動クラス](packages/sample/src/version-group/mc1171To1201/loader/neoforge/java/example/HelloMultiver.java) は MinecraftForge 1.17.1・1.18.2・1.19.2 と NeoForged 1.20.1 で共有します。
+`version-group` や `version` は該当する境界へ、`node` はその下の `loader/<id>` へ移します。例えば 1.20.1 までの実装は `before/1.21.1/java` に置きます。1.20.1 だけに限定する場合は `before/1.20.1/remove.txt` に `java/example/View.java` のように継承を止める相対パスを 1 行ずつ書きます。`resources/` と `methods/` も同じ形式です。旧配置、未登録版、不正なローダー名はビルドエラーになります。
 
 ### メソッドだけを置き換える
 
-たとえば `src/main/java/example/View.java` の一部だけが異なる場合は、`src/version/1.20.1/methods/example/View.java` に同じパッケージ・型名のクラスまたはインターフェースを書きます。`methods` には差分のメソッドと追加の import だけを置きます。ロール別でも同様です。
+たとえば `src/main/java/example/View.java` の一部だけが異なる場合は、`src/before/1.21.1/methods/example/View.java` に同じパッケージ・型名のクラスまたはインターフェースを書きます。`methods` には差分のメソッドと追加の import だけを置きます。ロール別でも同様です。
 
 ```java
 package example;
@@ -101,9 +89,8 @@ class View {
 }
 ```
 
-`composeSources` はリネームの前に、同名のメソッドをアノテーション・引数ごと置き換え、存在しないメソッドは追加します。名前が衝突するオーバーロードやフィールド、コンストラクターは指定できません。合成後に参照のない型の明示的な import は取り除きます。static import とワイルドカード import は残します。通常は上記の優先順で最初の `methods` ファイルだけが適用され、より優先度の高い `java` ファイルがあればそちらが全体を置き換えます。同じ階層の同じ型に両方は指定できません。
+`composeSources` はリネームの前に、同名のメソッドをアノテーション・引数ごと置き換え、存在しないメソッドは追加します。名前が衝突するオーバーロードやフィールド、コンストラクターは指定できません。合成後に参照のない型の明示的な import は取り除きます。static import とワイルドカード import は残します。`methods` は共通側から対象に近い順に合成します。途中に同じ型の `java` がある場合、それより共通側の差分は引き継ぎません。同じ層で同じ型に `java` と `methods` は併用できません。
 
-`version/<版>/methods` またはサブグループの `methods` が選ばれた場合は、親側のサブグループの差分から順に合成します。上の例では `mc1171To1201`、`mc1171To1192`、個別版の順です。途中に同じ型の `java` があれば、それより親側の差分は使いません。
 
 `methods` の型にアノテーションを書くと、合成先の型アノテーション一式を置換します。省略時は維持します。イベント購読先や対象環境だけが異なる場合に使えます。クラスで本体のない `;` 終端のメソッドを指定すると、既存の本体を残して宣言だけを差し替えます。宣言には修飾子・引数・メソッドのアノテーションも含めます。引数名は本体から参照できる名前にしてください。インターフェースの抽象メソッドは従来どおり宣言全体を置換します。
 
@@ -122,7 +109,7 @@ class Hooks {
 ```groovy
 include "client", "server"
 nodes {
-    versionGroup("mc1201To1211", ["1.20.1", "1.21.1"])
+    baseVersion = "1.21.1"
     node("1.21.1", Loader.FABRIC, [
         ":client": ["shared", "client"],
         ":server": ["shared", "server"]
@@ -130,7 +117,7 @@ nodes {
 }
 ```
 
-両方の JAR に入れるコードは `src/role/shared/main/java` に、1.20.1 と 1.21.1 のサーバーだけで使うリソースは `src/role/server/version-group/mc1201To1211/resources` に置きます。各ロールでは `src` を `src/role/<ロール名>` に読み替えて上記の優先順を適用します。別のロールと同じ相対パスのファイルを同じプロジェクトに割り当てるとビルドに失敗します。
+両方の JAR に入れるコードは `src/role/shared/main/java` に、サーバー専用のリソースは `src/role/server/main/resources` に置きます。各ロールの起点から同じ優先順を適用し、ロール間の相対パス衝突はエラーにします。
 
 ロールごとにソースを別の場所に置くには、同じ `nodes` ブロックに次の指定を追加します。
 
@@ -148,13 +135,12 @@ roleSource("client", "packages/agents/agent-client/src/multiver")
 
 `nodes` 内の `forgeLoader(version)` はカタログの配布元に応じて `Loader.FORGE` または `Loader.NEOFORGE` を返します。既存プロジェクトには `nodeMinecraft`、`nodeLoader`（小文字の ID）、`nodeDependency`、Forge 系にはさらに `nodeLoaderMajor`（文字列）を公開します。
 
-同じ実装を複数のローダーで使うときは、対象のノードとグループを先に宣言し、`compat` でまとめて指定します。`bindGroup` は子グループも含み、`bindVersion` はその版の全ローダーを対象にします。対象なしと二重登録はエラーです。ローダーごとに異なる実装には `bind` を使います。
+対象ノードを先に宣言し、`compat` で版の範囲ごとに実装を割り当てます。単一版の全ローダーには `bindVersion`、ローダー別には `bind` を使います。対象なし、未割り当て、二重登録はエラーです。
 
 ```kotlin
 compat("example.client.screen.GreetingScreen") {
-    bindGroup("mc1171To1201", "example.client.screen.LegacyGreetingScreen")
-    bindVersion("1.21.1", "example.client.screen.LegacyGreetingScreen")
-    bindVersion("26.4.1", "example.client.screen.ClientGreetingScreen")
+    bindBefore("26.4.1", "example.client.screen.LegacyGreetingScreen")
+    bindSince("26.4.1", "example.client.screen.ClientGreetingScreen")
 }
 ```
 

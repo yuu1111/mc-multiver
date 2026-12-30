@@ -3,6 +3,10 @@ package io.github.yuu1111.mcmultiver;
 import io.github.yuu1111.mcmultiver.internal.bytecode.VerifyArtifacts;
 import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
+import io.github.yuu1111.mcmultiver.internal.source.SourcePipeline;
+
+import java.util.List;
+
 import org.gradle.api.Project;
 import org.gradle.api.file.RegularFile;
 import org.gradle.api.plugins.JavaPluginExtension;
@@ -47,6 +51,15 @@ public final class Artifacts {
             task.getArchive().set(archive);
             task.getRemapped().set(true);
         });
+    }
+
+    public void sources(String sourceSet, String role) {
+        if ("main".equals(sourceSet) || !nodes.hasRole(role)) {
+            throw new org.gradle.api.GradleException("Expected an additional source set and registered role: " + role);
+        }
+        SourceSet set = project.getExtensions().getByType(JavaPluginExtension.class).getSourceSets().getByName(sourceSet);
+        SourcePipeline.attach(project, set, target, nodes.sourceRoots(List.of(role)),
+                nodes.boundaries(target.minecraft()).stream().map(Nodes.Boundary::path).toList());
     }
 
     public void verify(String archive, String sourceSet) {

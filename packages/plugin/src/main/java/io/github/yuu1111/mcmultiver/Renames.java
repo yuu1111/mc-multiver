@@ -46,10 +46,15 @@ public final class Renames {
         action.execute(boundary(version));
     }
 
-    public List<String> rows(String target, String latest) {
+    public List<String> rows(String target, String base) {
         ReleaseVersion targetVersion = ReleaseVersion.parse(target);
-        ReleaseVersion latestVersion = ReleaseVersion.parse(latest);
-        return rules.subMap(targetVersion, false, latestVersion, true)
+        ReleaseVersion baseVersion = ReleaseVersion.parse(base);
+        if (targetVersion.compareTo(baseVersion) > 0) {
+            return rules.subMap(baseVersion, false, targetVersion, true).values().stream()
+                    .flatMap(Boundary::inverseRows)
+                    .toList();
+        }
+        return rules.subMap(targetVersion, false, baseVersion, true)
                 .descendingMap()
                 .values().stream()
                 .flatMap(Boundary::rows)
@@ -109,6 +114,24 @@ public final class Renames {
         private Stream<String> rows() {
             return entries.entrySet().stream()
                     .map(entry -> new RenameRow(since, entry.getKey(), entry.getValue()).encode());
+        }
+
+        private Stream<String> inverseRows() {
+            RenameMap layer = new RenameMap(rows().toList());
+            Boundary inverse = new Boundary(since);
+            entries.forEach((key, oldName) -> {
+                boolean type = key.kind().equals("type");
+                RenameMap.Key oldKey = type ? new RenameMap.Key("type", oldName, "-", "-")
+                        : new RenameMap.Key(key.kind(), layer.type(key.owner()).replace('/', '.'), oldName,
+                                layer.descriptor(key.descriptor()));
+                String newName = type ? key.owner() : key.name();
+                String previous = inverse.entries.putIfAbsent(oldKey, newName);
+                if (previous != null) {
+                    throw new IllegalArgumentException("Ambiguous inverse rename at " + since + ": " + oldKey
+                            + " maps to both " + previous + " and " + newName);
+                }
+            });
+            return inverse.rows();
         }
 
         private static void requireQualifiedType(String type) {

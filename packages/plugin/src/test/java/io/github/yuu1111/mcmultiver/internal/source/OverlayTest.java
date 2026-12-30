@@ -39,7 +39,7 @@ class OverlayTest {
         var files = ProjectBuilder.builder().build().getObjects().sourceDirectorySet("java", "sources");
         var roots = roles.length == 0 ? List.of(src.toFile())
                 : List.of(roles).stream().map(role -> file("role/" + role)).toList();
-        new Overlay(roots, target, List.of("subset", "group")).apply(files, kind);
+        new Overlay(roots, target, List.of("before/1.21.2", "before/1.22", "before/26.4.1")).apply(files, kind);
         return files;
     }
 
@@ -50,9 +50,9 @@ class OverlayTest {
     @Test
     void moreSpecificLayersWinAtTheSamePath() throws IOException {
         var files = sources();
-        for (String layer : List.of("main", "loader/neoforge", "version-group/group",
-                "version-group/group/loader/neoforge", "version-group/subset", "version-group/subset/loader/neoforge",
-                "version/1.21.1", "node/1.21.1-neoforge")) {
+        for (String layer : List.of("main", "loader/neoforge", "before/26.4.1",
+                "before/26.4.1/loader/neoforge", "before/1.22", "before/1.22/loader/neoforge",
+                "before/1.21.2", "before/1.21.2/loader/neoforge")) {
             String path = layer + "/java/example/A.java";
             write(path, layer);
             assertEquals(Set.of(file(path)), files.getFiles(), layer);
@@ -62,14 +62,14 @@ class OverlayTest {
     @Test
     void higherFileShadowsMethodsButEqualPriorityIsAmbiguous() throws IOException {
         write("main/java/A.java", "base");
-        write("version-group/group/methods/A.java", "partial");
+        write("before/26.4.1/methods/A.java", "partial");
         var methods = tree("methods");
-        assertEquals(file("version-group/group/methods/A.java"), methods.getSingleFile());
-        write("version-group/subset/methods/A.java", "more specific");
-        assertEquals(file("version-group/subset/methods/A.java"), methods.getSingleFile());
-        write("version/1.21.1/java/A.java", "full");
+        assertEquals(file("before/26.4.1/methods/A.java"), methods.getSingleFile());
+        write("before/1.22/methods/A.java", "more specific");
+        assertEquals(file("before/1.22/methods/A.java"), methods.getSingleFile());
+        write("before/1.21.2/java/A.java", "full");
         assertTrue(methods.isEmpty());
-        write("version/1.21.1/methods/A.java", "conflict");
+        write("before/1.21.2/methods/A.java", "conflict");
         assertThrows(GradleException.class, methods::getFiles);
     }
 
@@ -77,9 +77,9 @@ class OverlayTest {
     void forgeResourcesPreferForgeWithinEachLayerAndFallBackToNeoForge() throws IOException {
         var files = ProjectBuilder.builder().build().getObjects().sourceDirectorySet("resources", "resources");
         var target = NodeTarget.forVersion("1.19.2", Loader.FORGE);
-        new Overlay(List.of(src.toFile()), target, List.of("group")).apply(files, "resources");
-        for (String layer : List.of("loader/neoforge", "loader/forge", "version-group/group",
-                "version-group/group/loader/neoforge", "version-group/group/loader/forge")) {
+        new Overlay(List.of(src.toFile()), target, List.of("before/26.4.1")).apply(files, "resources");
+        for (String layer : List.of("loader/neoforge", "loader/forge", "before/26.4.1",
+                "before/26.4.1/loader/neoforge", "before/26.4.1/loader/forge")) {
             String path = layer + "/resources/META-INF/mods.toml";
             write(path, layer);
             assertEquals(file(path), files.getSingleFile());
@@ -89,14 +89,14 @@ class OverlayTest {
     @Test
     void methodsCannotModifyAnotherRole() throws IOException {
         write("role/shared/main/java/A.java", "base");
-        write("role/client/version/1.21.1/methods/A.java", "wrong role");
+        write("role/client/before/1.21.2/methods/A.java", "wrong role");
         assertThrows(GradleException.class, () -> tree("methods", "shared", "client").getFiles());
     }
 
     @Test
     void roleCollisionsFailEvenAcrossDifferentLayers() throws IOException {
         write("role/shared/main/java/example/A.java", "common");
-        write("role/client/version-group/group/java/example/A.java", "client");
+        write("role/client/before/26.4.1/java/example/A.java", "client");
         var files = sources("client", "shared");
         var failure = assertThrows(GradleException.class, files::getFiles);
         assertTrue(failure.getMessage().contains("Conflicting role files"));
@@ -106,21 +106,21 @@ class OverlayTest {
     void replacingOneFilePreservesItsSiblings() throws IOException {
         write("main/java/example/A.java", "a");
         write("main/java/example/B.java", "b");
-        write("version/1.21.1/java/example/A.java", "new");
-        assertEquals(Set.of(file("main/java/example/B.java"), file("version/1.21.1/java/example/A.java")),
+        write("before/1.21.2/java/example/A.java", "new");
+        assertEquals(Set.of(file("main/java/example/B.java"), file("before/1.21.2/java/example/A.java")),
                 sources().getFiles());
     }
 
     @Test
     void otherNodesAreIsolated() throws IOException {
-        write("node/26.4.1-neoforge/java/Other.java", "unrelated");
+        write("since/26.4.1/loader/neoforge/java/Other.java", "unrelated");
         assertTrue(sources().isEmpty());
     }
 
     @Test
     void removingAnOverrideRevealsTheLowerLayer() throws IOException {
         var files = sources();
-        String path = "node/1.21.1-neoforge/java/A.java";
+        String path = "before/1.21.2/loader/neoforge/java/A.java";
         write("main/java/A.java", "fallback");
         write(path, "override");
         assertEquals(file(path), files.getSingleFile());

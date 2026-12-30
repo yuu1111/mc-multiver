@@ -43,6 +43,7 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
         if (target.legacyForge()) {
             properties.set("nodeLegacyForge", legacySettings(target));
         }
+        properties.set("nodeKnot", Knot.class);
         project.getPluginManager().withPlugin("java", ignored -> {
             JavaPluginExtension java = configureToolchain(project, target);
             Artifacts.register(project, target, nodes, java.getSourceSets().getByName("main"), "jar");
@@ -126,12 +127,12 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
         NodeTarget target = node.target();
         List<String> roles = node.roles().getOrDefault(path, List.of());
         Nodes.Registration reference = nodes.reference(target);
-        Nodes.Registration latest = nodes.latest(target, null);
-        List<String> rows = renames.rows(target.minecraft(), latest.target().minecraft());
+        List<SourcePipeline.Boundary> boundaries = nodes.boundaries(target.minecraft()).stream()
+                .map(layer -> new SourcePipeline.Boundary(layer.path(),
+                        nodes.reference(target, layer.origin()).referenceProject(roles),
+                        renames.rows(target.minecraft(), layer.origin()))).toList();
         Map<String, String> bindings = path.equals(node.sourceProject()) ? nodes.bindings(target.id()) : Map.of();
-        return new SourcePipeline(target, target.id().equals(selected), bindings,
-                latest.referenceProject(roles), rows, nodes.overlayGroupsFor(target.minecraft()), nodes.sourceRoots(roles),
-                reference == latest ? null : reference.referenceProject(roles),
-                renames.rows(target.minecraft(), reference.target().minecraft()));
+        return new SourcePipeline(target, target.id().equals(selected), bindings, reference.referenceProject(roles),
+                renames.rows(target.minecraft(), nodes.getBaseVersion()), boundaries, nodes.sourceRoots(roles));
     }
 }

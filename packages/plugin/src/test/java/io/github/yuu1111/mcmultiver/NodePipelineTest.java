@@ -28,6 +28,7 @@ class NodePipelineTest {
                 plugins { id 'io.github.yuu1111.mcmultiver' }
                 include 'forge', 'legacy', 'current', 'fabric'
                 nodes {
+                    baseVersion = '26.4.1'
                     node('1.18.2', forgeLoader('1.18.2'), [':forge'])
                     node('1.20.1', forgeLoader('1.20.1'), [':legacy'])
                     node('26.4.1', forgeLoader('26.4.1'), '26.4.1.7-beta', ':current')
@@ -49,6 +50,7 @@ class NodePipelineTest {
                 import io.github.yuu1111.mcmultiver.Loader
                 plugins { id 'io.github.yuu1111.mcmultiver' }
                 include 'mod'
+                nodes.baseVersion = '1.21.1'
                 nodes.node('1.21.1', Loader.NEOFORGE, '21.1.269', ':mod')
                 """);
         write("mod/build.gradle", """
@@ -67,17 +69,16 @@ class NodePipelineTest {
     }
 
     @Test
-    void groupReferenceAppliesRenamesThroughTheGroupLatestButNotBeyondIt() throws IOException {
+    void boundariesRenameFromTheirOwnOriginAndComposeFromTheBaseOutward() throws IOException {
         write("settings.gradle", """
                 import io.github.yuu1111.mcmultiver.Loader
                 plugins { id 'io.github.yuu1111.mcmultiver' }
-                include 'old', 'legacy', 'current'
+                include 'old', 'legacy', 'current', 'middle', 'other'
                 nodes {
-                    versionGroup('mc1182To1211', ['1.18.2', '1.19.2', '1.20.1', '1.21.1'])
-                    versionSubgroup('mc1182To1201', 'mc1182To1211', ['1.18.2', '1.19.2', '1.20.1'])
-                    versionSubgroup('mc1182To1192', 'mc1182To1201', ['1.18.2', '1.19.2'])
-                    referenceGroup('mc1182To1211')
+                    baseVersion = '26.4.1'
                     node('1.18.2', Loader.FABRIC, [':old'])
+                    node('1.19.2', Loader.FABRIC, [':middle'])
+                    node('1.20.1', Loader.FABRIC, [':other'])
                     node('1.21.1', Loader.FABRIC, [':legacy'])
                     node('26.4.1', Loader.FABRIC, [':current'])
                 }
@@ -87,20 +88,20 @@ class NodePipelineTest {
                 }
                 """);
         write("build.gradle", "subprojects { apply plugin: 'java' }");
-        for (String name : java.util.List.of("old", "legacy", "current")) {
+        for (String name : java.util.List.of("old", "legacy", "current", "middle", "other")) {
             createDirectories(root.resolve(name));
         }
         write("src/main/java/Global.java", "class Global { String clean(String s) { return s.strip(); } }");
-        write("src/version-group/mc1182To1211/java/Text.java", "@New class Text { int count; String clean(CharSequence s) { return s.strip(); } }");
-        write("src/version/1.18.2/methods/Text.java", "class Text { int value() { return early(); } }");
-        write("src/version-group/mc1182To1192/methods/Text.java", "class Text { int early() { return count; } }");
+        write("src/before/26.4.1/java/Text.java", "@New class Text { int count; String clean(CharSequence s) { return s.strip(); } }");
+        write("src/before/1.19.2/methods/Text.java", "class Text { int value() { return early(); } }");
+        write("src/before/1.20.1/methods/Text.java", "class Text { int early() { return count; } }");
         write("src/main/java/Shared.java", "class Shared {}");
-        write("src/version-group/mc1182To1201/methods/Shared.java", "class Shared { int value() { return 17; } }");
-        write("src/version-group/mc1182To1192/methods/Shared.java", "class Shared { int twice() { return value() * 2; } }");
-        write("src/version-group/mc1182To1201/methods/Cut.java", "invalid");
-        write("src/version-group/mc1182To1192/java/Cut.java", "class Cut {}");
-        write("src/version/1.18.2/methods/Cut.java", "class Cut { int value() { return 18; } }");
-        write("src/version-group/mc1182To1201/methods/Text.java", "@Deprecated class Text { String clean(String s); }");
+        write("src/before/1.21.1/methods/Shared.java", "class Shared { int value() { return 17; } }");
+        write("src/before/1.20.1/methods/Shared.java", "class Shared { int twice() { return value() * 2; } }");
+        write("src/before/1.21.1/methods/Cut.java", "invalid");
+        write("src/before/1.20.1/java/Cut.java", "class Cut {}");
+        write("src/before/1.19.2/methods/Cut.java", "class Cut { int value() { return 18; } }");
+        write("src/before/1.21.1/methods/Text.java", "@Deprecated class Text { String clean(String s); }");
         var result = GradleRunner.create().withProjectDir(root.toFile()).withPluginClasspath()
                 .withArguments(":old:jar", "--offline").build();
         assertNotNull(result.task(":legacy:multiverReference"));
@@ -124,7 +125,7 @@ class NodePipelineTest {
                 plugins { id 'io.github.yuu1111.mcmultiver' }
                 include 'client', 'server', 'oldClient', 'oldServer', 'oldApi', 'currentApi'
                 nodes {
-                    versionGroup("mc1201To1211", ["1.20.1", "1.21.1"])
+                    baseVersion = '26.4.1'
                     node("1.21.1", Loader.FABRIC, [":oldClient": ["common", "client"], ":oldServer": ["common", "server"]])
                     node("26.4.1", Loader.FABRIC, "custom", [":client": ["common", "client"], ":server": ["common", "server"]])
                     roleSource("server", "packages/agent-server/src/multiver")
@@ -146,12 +147,12 @@ class NodePipelineTest {
         write("src/main/java/Unassigned.java", "invalid");
         write("src/role/common/main/java/example/Shared.java", "package example; public class Shared {}");
         write("src/role/common/loader/fabric/resources/flavor", "fabric");
-        write("src/role/common/version-group/mc1201To1211/resources/flavor", "legacy");
+        write("src/role/common/before/26.4.1/resources/flavor", "legacy");
         write("src/role/client/main/java/example/Api.java", "package example; public interface Api {}");
         write("src/role/client/main/java/example/Client.java", "package example; public class Client implements Api {}");
         write("src/role/server/main/java/Unused.java", "invalid");
         write("packages/agent-server/src/multiver/main/java/example/Server.java", "package example; public class Server { game.Modern api; }");
-        write("packages/agent-server/src/multiver/version-group/mc1201To1211/java/example/Extra.java", "package example; public class Extra {}");
+        write("packages/agent-server/src/multiver/before/26.4.1/java/example/Extra.java", "package example; public class Extra {}");
         write("packages/agent-server/src/multiver/main/resources/server-only", "server");
         write("oldServer/src/main/java/Local.java", "class Local {}");
         GradleRunner.create().withProjectDir(root.toFile()).withPluginClasspath()
@@ -183,6 +184,7 @@ class NodePipelineTest {
                 rootProject.name = 'consumer'
                 include 'old', 'current', 'support', 'oldApi', 'currentApi'
                 nodes {
+                    baseVersion = '26.4.1'
                     node('1.21.1', Loader.NEOFORGE, [':old', ':support'])
                     node('26.4.1', Loader.NEOFORGE, '26.4.1.5-beta', ':current')
                     compat('example.Api') {
@@ -221,9 +223,9 @@ class NodePipelineTest {
                 }
                 """);
         write("src/main/resources/edition", "current");
-        write("src/version/1.21.1/resources/edition", "older");
-        write("src/node/1.21.1-neoforge/java/example/Older.java", "package example; public class Older implements Api {}");
-        write("src/node/26.4.1-neoforge/java/example/Newer.java", "package example; public class Newer implements Api {}");
+        write("src/before/26.4.1/resources/edition", "older");
+        write("src/before/26.4.1/loader/neoforge/java/example/Older.java", "package example; public class Older implements Api {}");
+        write("src/since/26.4.1/loader/neoforge/java/example/Newer.java", "package example; public class Newer implements Api {}");
         var result = GradleRunner.create().withProjectDir(root.toFile()).withPluginClasspath()
                 .withArguments("verifyAll", "switchNode", "-Pmultiver.active=1.21.1-neoforge", "--offline",
                         "--parallel", "--no-configuration-cache", "--max-workers=2", "--warning-mode=fail", "-Dorg.gradle.java.installations.fromEnv=JDK21,JAVA_HOME_21_X64,JAVA_HOME")

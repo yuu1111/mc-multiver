@@ -21,8 +21,21 @@ public final class Compat {
         this.nodes = nodes;
     }
 
-    public void bindGroup(String group, String implementation) {
-        bindMatching(version -> nodes.overlayGroupsFor(version).contains(group), "group " + group, implementation);
+    public void bindBefore(String version, String implementation) {
+        bindBoundary(version, false, implementation);
+    }
+
+    public void bindSince(String version, String implementation) {
+        bindBoundary(version, true, implementation);
+    }
+
+    private void bindBoundary(String version, boolean since, String implementation) {
+        if (nodes.registrations().stream().noneMatch(node -> node.target().minecraft().equals(version))) {
+            throw new GradleException("Unknown compatibility boundary: " + version);
+        }
+        ReleaseVersion pivot = ReleaseVersion.parse(version);
+        bindMatching(value -> (ReleaseVersion.parse(value).compareTo(pivot) >= 0) == since,
+                (since ? "since " : "before ") + version, implementation);
     }
 
     public void bindVersion(String version, String implementation) {

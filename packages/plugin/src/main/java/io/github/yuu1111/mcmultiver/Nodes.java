@@ -28,9 +28,6 @@ public final class Nodes {
     private final Set<String> assignedProjects = new HashSet<>();
     private final Map<String, Path> roleSources = new LinkedHashMap<>();
     private final Map<String, Compat> apis = new LinkedHashMap<>();
-    private final Map<String, List<String>> groups = new LinkedHashMap<>();
-    private final Set<String> groupNames = new HashSet<>();
-    private final Set<String> referenceGroups = new HashSet<>();
     private String active;
     private String modId;
 
@@ -53,52 +50,49 @@ public final class Nodes {
         active = id;
     }
 
-    public void versionGroup(String name, List<String> versions) {
-        registerGroup(name, null, versions);
+    private String baseVersion;
+
+    public String getBaseVersion() {
+        return baseVersion;
     }
 
-    public void versionSubgroup(String name, String parent, List<String> versions) {
-        if (!groupNames.contains(parent)) {
-            throw new GradleException("Unknown parent group: " + parent);
+    public void setBaseVersion(String version) {
+        if (baseVersion != null) {
+            throw new GradleException("Declare baseVersion only once");
         }
-        registerGroup(name, parent, versions);
+        ReleaseVersion.parse(version);
+        baseVersion = version;
     }
 
-    private void registerGroup(String name, String parent, List<String> versions) {
-        validateName(name);
-        if (versions.isEmpty() || groupNames.contains(name)) {
-            throw new GradleException("Empty or duplicate version group: " + name);
+    private List<String> versions() {
+        return registrations.values().stream().map(node -> node.target().minecraft()).distinct()
+                .sorted(Comparator.comparing(ReleaseVersion::parse)).toList();
+    }
+
+    record Boundary(String path, String origin) {}
+
+    List<Boundary> boundaries(String version) {
+        List<String> versions = versions();
+        int base = versions.indexOf(baseVersion);
+        int target = versions.indexOf(version);
+        if (base < 0 || target < 0) {
+            throw new GradleException("Expected registered baseVersion and target: " + baseVersion + ", " + version);
         }
-        Set<String> seen = new HashSet<>();
-        for (String version : versions) {
-            ReleaseVersion.parse(version);
-            List<String> chain = groups.get(version);
-            if (!seen.add(version) || (parent == null ? chain != null : chain == null || !parent.equals(chain.getFirst()))) {
-                throw new GradleException("Invalid version group membership: " + version + " in " + name);
+        List<Boundary> result = new ArrayList<>();
+        if (target < base) {
+            for (int i = target + 1; i <= base; i++) {
+                result.add(new Boundary("before/" + versions.get(i), versions.get(i - 1)));
+            }
+        } else {
+            for (int i = target; i >= base; i--) {
+                result.add(new Boundary("since/" + versions.get(i), versions.get(i)));
             }
         }
-        groupNames.add(name);
-        versions.forEach(version -> groups.computeIfAbsent(version, key -> new ArrayList<>()).addFirst(name));
-    }
-
-    public void referenceGroup(String name) {
-        if (groups.values().stream().noneMatch(chain -> chain.getLast().equals(name))) {
-            throw new GradleException("Unknown version group: " + name);
-        }
-        referenceGroups.add(name);
-    }
-
-    List<String> overlayGroupsFor(String minecraft) {
-        return List.copyOf(groups.getOrDefault(minecraft, List.of()));
-    }
-
-    private String versionGroupFor(String minecraft) {
-        List<String> chain = groups.get(minecraft);
-        return chain == null ? null : chain.getLast();
+        return result;
     }
 
     private static void validateName(String name) {
-        if (name == null || !name.matches("[a-zA-Z0-9_-][a-zA-Z0-9_.-]*")) {
+        if (name == null || name.matches("(?i)mc[0-9]+to[0-9]+") || !name.matches("[a-zA-Z0-9_-][a-zA-Z0-9_.-]*")) {
             throw new GradleException("Invalid overlay name: " + name);
         }
     }
@@ -123,6 +117,27 @@ public final class Nodes {
     }
 
     void validateRoleSources(Path root) throws IOException {
+        List<String> versions = versions();
+        if (baseVersion == null || !versions.contains(baseVersion)) {
+            throw new GradleException("Declare baseVersion matching a registered node: " + baseVersion);
+        }
+        Set<Path> trees = new HashSet<>();
+        for (Registration node : registrations.values()) {
+            if (node.roles().isEmpty()) {
+                trees.add(Path.of("src"));
+            }
+            node.roles().values().forEach(roles -> trees.addAll(sourceRoots(roles)));
+        }
+        for (Path tree : trees) {
+            Path directory = root.resolve(tree);
+            SourceLayout.validate(directory, new java.util.LinkedHashSet<>(versions));
+            for (String version : versions) {
+                String wrong = versions.indexOf(version) > versions.indexOf(baseVersion) ? "before" : "since";
+                if (!version.equals(baseVersion) && Files.exists(directory.resolve(wrong).resolve(version))) {
+                    throw new GradleException("Boundary points toward baseVersion: " + wrong + "/" + version);
+                }
+            }
+        }
         for (Map.Entry<String, Path> entry : roleSources.entrySet()) {
             String role = entry.getKey();
             if (registrations.values().stream().flatMap(node -> node.roles().values().stream())
@@ -134,6 +149,10 @@ public final class Nodes {
                 throw new GradleException("Expected a source directory inside the project for " + role + ": " + source);
             }
         }
+    }
+
+    boolean hasRole(String role) {
+        return roleSources.containsKey(role);
     }
 
     List<Path> sourceRoots(List<String> roles) {
@@ -219,18 +238,16 @@ public final class Nodes {
     }
 
     Registration reference(NodeTarget target) {
-        String group = versionGroupFor(target.minecraft());
-        return referenceGroups.contains(group) ? latest(target, group) : latest(target, null);
+        return reference(target, baseVersion);
     }
 
-    Registration latest(NodeTarget target, String group) {
-        Registration latest = registrations.values().stream()
-                .filter(node -> group == null || group.equals(versionGroupFor(node.target().minecraft())))
-                .max(Comparator.comparing(node -> ReleaseVersion.parse(node.target().minecraft())))
-                .orElseThrow();
-        String version = latest.target().minecraft();
-        Registration fallback = target.loader() == Loader.FORGE
-                ? registrations.getOrDefault(NodeTarget.id(version, Loader.NEOFORGE), latest) : latest;
+    Registration reference(NodeTarget target, String version) {
+        Registration fallback = registrations.values().stream()
+                .filter(node -> node.target().minecraft().equals(version)).findFirst()
+                .orElseThrow(() -> new GradleException("No node for reference version: " + version));
+        if (target.loader() == Loader.FORGE) {
+            fallback = registrations.getOrDefault(NodeTarget.id(version, Loader.NEOFORGE), fallback);
+        }
         return registrations.getOrDefault(NodeTarget.id(version, target.loader()), fallback);
     }
 

@@ -56,17 +56,20 @@ class NodesTest {
     }
 
     @Test
-    void groupMembershipMustBeUnambiguous() {
+    void baseMustBeDeclaredOnceAndResolveToANode(@TempDir Path root) {
         var nodes = new Nodes();
-        nodes.versionGroup("mc1201To1211", List.of("1.20.1", "1.21.1"));
-        assertThrows(GradleException.class, () -> nodes.versionGroup("mc1201To1211", List.of("26.4.1")));
-        assertThrows(GradleException.class, () -> nodes.versionGroup("other", List.of("26.4.1", "1.21.1")));
-        nodes.versionGroup("other", List.of("26.4.1"));
-        assertThrows(GradleException.class, () -> nodes.versionSubgroup("subset", "mc1201To1211", List.of("1.20.1", "26.4.1")));
-        nodes.versionSubgroup("subset", "mc1201To1211", List.of("1.20.1"));
-        assertThrows(GradleException.class, () -> nodes.versionSubgroup("duplicate", "mc1201To1211", List.of("1.20.1")));
-        assertThrows(GradleException.class, () -> nodes.versionGroup("subset", List.of("1.19.2")));
-        assertThrows(GradleException.class, () -> nodes.versionGroup("../escape", List.of("1.19.1")));
+        nodes.node("1.20.1", FABRIC);
+        assertThrows(GradleException.class, () -> nodes.validateRoleSources(root));
+        nodes.setBaseVersion("1.21.1");
+        assertThrows(GradleException.class, () -> nodes.validateRoleSources(root));
+        assertThrows(GradleException.class, () -> nodes.setBaseVersion("1.20.1"));
+        nodes.node("1.21.1", FABRIC);
+        nodes.node("26.4.1", FABRIC);
+        nodes.node("1.19.2", FABRIC);
+        assertEquals(List.of(new Nodes.Boundary("before/1.20.1", "1.19.2"),
+                new Nodes.Boundary("before/1.21.1", "1.20.1")), nodes.boundaries("1.19.2"));
+        assertEquals(List.of(new Nodes.Boundary("since/26.4.1", "26.4.1"),
+                new Nodes.Boundary("since/1.21.1", "1.21.1")), nodes.boundaries("26.4.1"));
     }
 
     @Test
@@ -93,6 +96,7 @@ class NodesTest {
     @Test
     void explicitSourcesRequireAnAssignedRoleAndExistingDirectory(@TempDir Path root) throws IOException {
         var nodes = new Nodes();
+        nodes.setBaseVersion("1.21.1");
         nodes.roleSource("server", "server");
         java.nio.file.Files.createDirectory(root.resolve("server"));
         nodes.node("1.21.1", FABRIC, Map.of(":client", List.of("client")));
@@ -113,32 +117,30 @@ class NodesTest {
     }
 
     @Test
-    void referenceUsesLatestRealSourceProjectOfTheSameLoader() {
+    void referenceUsesBaseRealSourceProjectOfTheSameLoader() {
         var nodes = new Nodes();
         nodes.node("1.21.1", FABRIC);
         nodes.node("26.4.1", NEOFORGE);
         nodes.node("26.4.1", FABRIC, "0.170.1+26.4.1", ":mods:fabric", ":mods:other");
+        nodes.setBaseVersion("26.4.1");
         var old = nodes.registration("1.21.1-fabric");
         assertEquals(":1.21.1-fabric", old.sourceProject());
         assertEquals(":mods:fabric", nodes.reference(old.target()).sourceProject());
     }
 
     @Test
-    void referenceGroupLimitsOnlyMembersAndPrefersTheirLoaderAtTheLatestRegisteredVersion() {
+    void referencePrefersTheSameLoaderInBothDirections() {
         var nodes = new Nodes();
-        assertThrows(GradleException.class, () -> nodes.referenceGroup("mc1201To12111"));
-        nodes.versionGroup("mc1201To12111", List.of("1.21.11", "1.21.1", "1.20.1"));
+        nodes.setBaseVersion("1.21.1");
         nodes.node("1.20.1", FABRIC);
         nodes.node("1.21.1", NEOFORGE);
         nodes.node("26.4.1", FABRIC);
         var old = nodes.registration("1.20.1-fabric").target();
-        assertEquals(":26.4.1-fabric", nodes.reference(old).sourceProject());
-        nodes.referenceGroup("mc1201To12111");
         assertEquals(":1.21.1-neoforge", nodes.reference(old).sourceProject());
         nodes.node("1.21.1", FABRIC);
         assertEquals(":1.21.1-fabric", nodes.reference(old).sourceProject());
         var current = nodes.registration("26.4.1-fabric").target();
-        assertEquals(current, nodes.reference(current).target());
+        assertEquals(":1.21.1-fabric", nodes.reference(current).sourceProject());
     }
 
     @Test
@@ -186,6 +188,7 @@ class NodesTest {
         nodes.node("1.19.2", FABRIC);
         nodes.node("1.20.1", FABRIC);
         nodes.node("1.20.1", NEOFORGE);
+        nodes.setBaseVersion("1.20.1");
         var forge = nodes.registration("1.19.2-forge").target();
         var fabric = nodes.registration("1.19.2-fabric").target();
         assertEquals(61, forge.profile().classMajor());

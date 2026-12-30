@@ -6,6 +6,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,11 +17,13 @@ import javax.inject.Inject;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.DirectoryProperty;
+import org.gradle.api.file.FileCollection;
 import org.gradle.api.file.FileSystemOperations;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.tasks.Classpath;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputFiles;
+import org.gradle.api.tasks.Nested;
 import org.gradle.api.tasks.OutputDirectory;
 import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
@@ -33,15 +36,32 @@ public abstract class RenameSources extends DefaultTask {
     @PathSensitive(PathSensitivity.RELATIVE)
     public abstract ConfigurableFileCollection getSources();
 
-    @InputFiles
-    @PathSensitive(PathSensitivity.RELATIVE)
-    public abstract ConfigurableFileCollection getGroupSources();
+    public interface Scope {
+        @InputFiles
+        @PathSensitive(PathSensitivity.RELATIVE)
+        ConfigurableFileCollection getSources();
 
-    @Classpath
-    public abstract ConfigurableFileCollection getGroupClasspath();
+        @Classpath
+        ConfigurableFileCollection getClasspath();
 
-    @Input
-    public abstract ListProperty<String> getGroupRows();
+        @Input
+        ListProperty<String> getRows();
+    }
+
+    private final List<Scope> scopes = new ArrayList<>();
+
+    @Nested
+    public List<Scope> getScopes() {
+        return scopes;
+    }
+
+    void addScope(FileCollection sources, FileCollection libraries, List<String> rows) {
+        Scope scope = getProject().getObjects().newInstance(Scope.class);
+        scope.getSources().from(sources);
+        scope.getClasspath().from(libraries);
+        scope.getRows().set(rows);
+        scopes.add(scope);
+    }
 
     @Classpath
     public abstract ConfigurableFileCollection getReferenceClasspath();
@@ -74,21 +94,23 @@ public abstract class RenameSources extends DefaultTask {
             return;
         }
 
-        Set<String> group = new HashSet<>();
-        getGroupSources().getAsFileTree().visit(entry -> {
-            if (!entry.isDirectory()) {
-                group.add(entry.getPath());
-            }
-        });
-        Map<Path, Path> scoped = new LinkedHashMap<>();
-        destinations.forEach((source, destination) -> {
-            if (group.contains(output.relativize(destination).toString().replace(File.separatorChar, '/'))) {
-                scoped.put(source, destination);
-            }
-        });
-        destinations.keySet().removeAll(scoped.keySet());
+        for (Scope scope : scopes) {
+            Set<String> paths = new HashSet<>();
+            scope.getSources().getAsFileTree().visit(entry -> {
+                if (!entry.isDirectory()) {
+                    paths.add(entry.getPath());
+                }
+            });
+            Map<Path, Path> scoped = new LinkedHashMap<>();
+            destinations.forEach((source, destination) -> {
+                if (paths.contains(output.relativize(destination).toString().replace(File.separatorChar, '/'))) {
+                    scoped.put(source, destination);
+                }
+            });
+            destinations.keySet().removeAll(scoped.keySet());
+            transform(scoped, scope.getClasspath(), scope.getRows().get());
+        }
         transform(destinations, getReferenceClasspath(), getRows().get());
-        transform(scoped, getGroupClasspath(), getGroupRows().get());
     }
 
     private static void transform(Map<Path, Path> destinations, ConfigurableFileCollection classpath,
