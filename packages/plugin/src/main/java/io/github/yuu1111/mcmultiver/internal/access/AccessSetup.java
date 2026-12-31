@@ -72,7 +72,7 @@ public final class AccessSetup {
             task.dependsOn(target.profile().mcpOnly() ? "prepareMcpBridge" : "prepareForgeGradle");
             task.getRows().addAll(SourcePipeline.mappingDirectory(project, target).map(dir -> {
                 try {
-                    return ForgeNames.rows(dir.getAsFile().toPath(), target.profile().mcpOnly());
+                    return ForgeNames.rows(dir.getAsFile().toPath(), target.minecraft());
                 } catch (IOException error) {
                     throw new UncheckedIOException(error);
                 }

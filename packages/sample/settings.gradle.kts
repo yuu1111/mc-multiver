@@ -31,6 +31,7 @@ nodes {
     val fabric115 = listOf("v1_15_2", "v1_15_2_fabric", "v1_16_5", "v1_16_5_fabric") + fabric120
     val forge115 = listOf("v1_15_2", "v1_15_2_forge", "v1_16_5", "v1_16_5_forge", "v1_20_1_entry") + forge
     val versions = listOf("1.14.4", "1.15.2", "1.16.5", "1.17.1", "1.18.2", "1.19.2", "1.20.1", "1.21.1", "26.4.1")
+    node("1.12.2", Loader.FORGE)
     node("1.13.2", Loader.FORGE)
     for (version in versions) {
         node(version, forgeLoader(version))
@@ -45,6 +46,7 @@ nodes {
     modules("1.20.1", Loader.FABRIC, fabric120 + "v1_21_1")
     modules("1.21.1", Loader.FABRIC, fabric + "v1_21_1")
     modules("26.4.1", Loader.FABRIC, fabric + "v26_4_1")
+    modules("1.12.2", Loader.FORGE, listOf("v1_12_2", "v1_15_2", "v1_20_1_entry"))
     modules("1.13.2", Loader.FORGE, listOf("v1_13_2", "v1_14_4_forge") + forge115)
     modules("1.14.4", Loader.FORGE, listOf("v1_14_4_forge") + forge115)
     modules("1.15.2", Loader.FORGE, forge115)
@@ -57,6 +59,7 @@ nodes {
     modules("26.4.1", Loader.NEOFORGE, listOf("v26_4_1_neoforge", "v26_4_1_entry", "v26_4_1") + forge)
     active = "26.4.1-neoforge"
     compat("example.platform.LoaderInfo") {
+        bind("1.12.2", Loader.FORGE, "example.platform.v1_12_2.LoaderInfoImpl")
         bind("1.13.2", Loader.FORGE, "example.platform.v26_4_1_forge.LoaderInfoImpl")
         for (version in versions) {
             bind(version, forgeLoader(version), "example.platform.v26_4_1_forge.LoaderInfoImpl")
@@ -64,6 +67,7 @@ nodes {
         }
     }
     compat("example.client.screen.GreetingScreen") {
+        bind("1.12.2", Loader.FORGE, "example.client.screen.v1_12_2.GreetingScreenImpl")
         bind("1.13.2", Loader.FORGE, "example.client.screen.v1_13_2.GreetingScreenImpl")
         for (version in versions) {
             val screen = when (version) {
@@ -77,6 +81,7 @@ nodes {
         }
     }
     compat("example.datagen.lang.Translations") {
+        bind("1.12.2", Loader.FORGE, "example.datagen.lang.v1_12_2.TranslationsImpl")
         bind("1.13.2", Loader.FORGE, "example.datagen.lang.v1_13_2.TranslationsImpl")
         for (version in versions) {
             val translations = when (version) {

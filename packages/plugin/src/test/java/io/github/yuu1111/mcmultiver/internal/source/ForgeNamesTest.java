@@ -28,7 +28,7 @@ class ForgeNamesTest {
                 + "b old/Server\n\ta ()La; func_4_a\n");
         Files.writeString(root.resolve("methods.csv"), "func_2_a,name,2,\nfunc_4_a,id,2,\n");
         Files.writeString(root.resolve("fields.csv"), "field_1_b,value,2,\n");
-        RenameMap map = new RenameMap(ForgeNames.rows(root, false));
+        RenameMap map = new RenameMap(ForgeNames.rows(root, "1.14.4"));
         assertEquals("old/Key", map.type("game/Key"));
         assertEquals("value", map.member("game/Key", "path", "Ljava/lang/String;"));
         assertEquals("name", map.member("game/Key", "getPath", "()Ljava/lang/String;"));

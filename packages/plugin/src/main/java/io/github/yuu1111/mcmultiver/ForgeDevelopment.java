@@ -27,7 +27,7 @@ final class ForgeDevelopment {
     private ForgeDevelopment() {}
 
     static boolean supports(NodeTarget target) {
-        return target.usesForgeGradle() && List.of("1.13.2", "1.14.4", "1.15.2", "1.16.5").contains(target.minecraft());
+        return target.usesForgeGradle() && List.of("1.12.2", "1.13.2", "1.14.4", "1.15.2", "1.16.5").contains(target.minecraft());
     }
 
     static List<File> direct(Project project, NodeTarget target, Directory output, List<String> mixins) {
@@ -37,6 +37,9 @@ final class ForgeDevelopment {
             configure(project, target, task, roots);
             task.args("-PexportRuns=" + output.getAsFile(), "-PmixinConfigs=" + String.join(",", mixins), "exportRuns");
             task.getOutputs().files(output.file("client.args"), output.file("server.args"));
+            if (target.profile().launchWrapper()) {
+                task.getOutputs().files(output.file("client.env"), output.file("server.env"));
+            }
             task.getOutputs().upToDateWhen(ignored -> false);
         });
         if (target.minecraft().equals("1.13.2")) {
@@ -72,7 +75,7 @@ final class ForgeDevelopment {
     }
 
     static void datagen(Project project, NodeTarget target, String modId, SourceSet main) {
-        if (target.minecraft().equals("1.13.2")) {
+        if (target.profile().mcpOnly()) {
             return;
         }
         Provider<Directory> output = project.getLayout().getBuildDirectory().dir("generated/datagen");

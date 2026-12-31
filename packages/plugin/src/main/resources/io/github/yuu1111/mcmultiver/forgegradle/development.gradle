@@ -4,6 +4,7 @@ import groovy.json.JsonOutput
 def modRoots = files(project.modClasses.split(Pattern.quote(File.pathSeparator)))
 def outputDir = file(project.exportRuns)
 def datagen = project.hasProperty("dataOutput")
+def legacy = project.hasProperty("launchWrapper")
 minecraft.runs {
     if (datagen) {
         data {
@@ -46,16 +47,29 @@ if (datagen) {
                     target = "forge25userdev${side}"
                     lines += ["-Dmcmultiver.mixinConfigs=${project.mixinConfigs}"]
                 }
-                lines += ["-classpath", JsonOutput.toJson(cp.asPath), mainClass,
-                          "--launchTarget", target, "--fml.mcVersion", env.MC_VERSION,
-                          "--fml.mcpVersion", env.MCP_VERSION, "--fml.forgeVersion", env.FORGE_VERSION,
-                          "--fml.forgeGroup", env.FORGE_GROUP]
+                lines += ["-classpath", JsonOutput.toJson(cp.asPath), mainClass]
+                if (legacy) {
+                    // LegacyDev reads these from the environment, not from JVM system properties.
+                    def keys = ["mainClass", "tweakClass", "MCP_TO_SRG", "MCP_MAPPINGS", "FORGE_VERSION", "FORGE_GROUP"]
+                    def values = keys.collect { key ->
+                        if (!env[key]) throw new GradleException("Missing LegacyDev variable: $key")
+                        "${key}=${env[key]}"
+                    }
+                    values += "MC_VERSION=${project.mcVersion}"
+                    new File(outputDir, side + ".env").setText(values.join("\n") + "\n", "UTF-8")
+                    lines += ["--tweakClass", "org.spongepowered.asm.launch.MixinTweaker"]
+                } else {
+                    lines += ["--launchTarget", target, "--fml.mcVersion", env.MC_VERSION,
+                              "--fml.mcpVersion", env.MCP_VERSION, "--fml.forgeVersion", env.FORGE_VERSION,
+                              "--fml.forgeGroup", env.FORGE_GROUP]
+                }
                 if (adapter) lines += ["--gameDir", "."]
                 if (side == "client") {
                     lines.add(0, "-Djava.library.path=${env.nativesDirectory}")
                     lines += ["--assetsDir", env.assetDirectory, "--assetIndex", env.assetIndex,
                               "--username", "Mce2eDev", "--uuid", "00000000-0000-4000-8000-000000000009"]
                     if (adapter) lines += ["--accessToken", "DONT_CRASH", "--version", "MOD_DEV", "--userProperties", "{}"]
+                    if (legacy) lines += ["--userProperties", "{}"]
                 }
                 if (!adapter) project.mixinConfigs.split(",").each { lines += ["--mixin.config", it] }
                 new File(outputDir, side + ".args").setText(lines.join("\n") + "\n", "UTF-8")

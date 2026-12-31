@@ -41,7 +41,7 @@ public abstract class RenameSources extends DefaultTask {
     public abstract ConfigurableFileCollection getSnapshot();
 
     @org.gradle.api.tasks.Input
-    public abstract org.gradle.api.provider.Property<Boolean> getMcpOnly();
+    public abstract org.gradle.api.provider.Property<String> getMappingVersion();
 
     public interface Scope {
         @Input
@@ -112,7 +112,7 @@ public abstract class RenameSources extends DefaultTask {
             transform(scoped, scope.getClasspath(), scope.getRows().get());
         }
         List<String> rows = getSnapshot().isEmpty() ? getRows().get()
-                : ForgeNames.members(getSnapshot().iterator().next().toPath().getParent(), getMcpOnly().get());
+                : ForgeNames.members(getSnapshot().iterator().next().toPath().getParent(), getMappingVersion().get());
         transform(destinations, getReferenceClasspath(), rows);
     }
 

@@ -147,7 +147,7 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
         TaskProvider<RenameSources> transform = project.getTasks().register(
                 "renameSources", RenameSources.class, task -> {
             task.getSources().from(sources);
-            task.getMcpOnly().set(target.profile().mcpOnly());
+            task.getMappingVersion().set(target.minecraft());
             scopes.forEach(scope -> task.addScope(scope.inputs(), scope.libraries(), scope.rows()));
             task.getRows().set(rows);
             task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/renames/java"));
@@ -166,7 +166,7 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
         return project.getTasks().register("mapSnapshotMembers", RenameSources.class, task -> {
             task.dependsOn(mcpReference == null ? "prepareForgeGradle" : "prepareMcpBridge");
             task.getSources().from(inputs);
-            task.getMcpOnly().set(target.profile().mcpOnly());
+            task.getMappingVersion().set(target.minecraft());
             task.getReferenceClasspath().from(named, project.getConfigurations().named("compileClasspath"));
             task.getSnapshot().from(mappingDirectory(project, target).map(dir ->
                     dir.getAsFileTree().matching(spec -> spec.include("joined.tsrg", "*_mappings.txt", "*.csv"))));
@@ -179,7 +179,7 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
         Object source = snapshotReference == null ? inputs : snapshotSources(project, inputs);
         TaskProvider<PrepareJava8> prepare = project.getTasks().register("prepareJava8", PrepareJava8.class, task -> {
             task.getSources().from(source);
-            task.getMcpOnly().set(target.profile().mcpOnly());
+            task.getMappingVersion().set(target.minecraft());
             if (project.hasProperty("nodeJavaSources")) {
                 task.getSources().from(project.property("nodeJavaSources"));
             }

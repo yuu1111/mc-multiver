@@ -43,6 +43,10 @@ public record MinecraftProfile(String version, int javaVersion, String forgeVers
         return Boolean.parseBoolean(DEFAULTS.getProperty(version + ".mcpOnly"));
     }
 
+    public boolean launchWrapper() {
+        return Boolean.parseBoolean(DEFAULTS.getProperty(version + ".launchWrapper"));
+    }
+
     public String forgeMixin() {
         return DEFAULTS.getProperty(version + ".forgeMixin");
     }

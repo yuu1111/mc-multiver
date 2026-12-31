@@ -16,17 +16,21 @@ import java.util.Map;
 public final class ForgeNames {
     private ForgeNames() {}
 
-    public static List<String> rows(Path directory, boolean mcpOnly) throws IOException {
-        Map<String, String> classes = read(directory, mcpOnly);
+    static boolean usesBridge(String version) {
+        return version.equals("1.13.2") || version.equals("1.12.2");
+    }
+
+    public static List<String> rows(Path directory, String version) throws IOException {
+        Map<String, String> classes = read(directory, version);
         List<String> rows = new ArrayList<>();
-        if (mcpOnly || Files.exists(directory.resolve("methods.csv"))) {
-            rows.addAll(members(directory, mcpOnly));
+        if (usesBridge(version) || Files.exists(directory.resolve("methods.csv"))) {
+            rows.addAll(members(directory, version));
         }
         classes.forEach((official, mcp) -> rows.add(String.join("\t", "mcp", "type", official, "-", "-", mcp)));
         return rows;
     }
 
-    static List<String> members(Path directory, boolean mcpOnly) throws IOException {
+    static List<String> members(Path directory, String version) throws IOException {
         IMappingFile client = IMappingFile.load(directory.resolve("client_mappings.txt").toFile());
         IMappingFile server = IMappingFile.load(directory.resolve("server_mappings.txt").toFile());
         IMappingFile joined = IMappingFile.load(directory.resolve("joined.tsrg").toFile());
@@ -40,7 +44,7 @@ public final class ForgeNames {
             }
         }
 
-        if (mcpOnly) {
+        if (usesBridge(version)) {
             snapshot.put("func_216350_a", required(snapshot, "func_178782_a"));
             snapshot.put("func_212866_a_", required(snapshot, "func_72964_e"));
             snapshot.put("field_223227_a_", "OVERWORLD");
@@ -50,11 +54,21 @@ public final class ForgeNames {
             snapshot.put("func_213162_bc", required(snapshot, "func_152345_ab"));
         }
         List<String> result = new ArrayList<>();
-        if (mcpOnly) {
+        if (usesBridge(version)) {
             result.add(String.join("\t", "snapshot", "method", "net.minecraft.client.resources.language.Language",
                     "getCode", "()Ljava/lang/String;", required(snapshot, "func_135034_a")));
             result.add(String.join("\t", "snapshot", "method", "net.minecraft.util.thread.BlockableEventLoop",
                     "execute", "(Ljava/lang/Runnable;)V", required(snapshot, "func_152344_a")));
+        }
+        if (version.equals("1.12.2")) {
+            snapshot.put("func_200301_q", required(snapshot, "func_82833_r"));
+            snapshot.put("func_195548_H", required(snapshot, "func_110438_M"));
+            snapshot.put("func_195588_v", required(snapshot, "func_175667_e"));
+            snapshot.put("func_195047_I_", required(snapshot, "func_70005_c_"));
+            result.add(String.join("\t", "snapshot", "method", "net.minecraft.network.chat.Component",
+                    "getString", "()Ljava/lang/String;", required(snapshot, "func_150260_c")));
+            result.add(String.join("\t", "snapshot", "method", "net.minecraft.world.item.crafting.Ingredient",
+                    "test", "(Lnet/minecraft/world/item/ItemStack;)Z", "apply"));
         }
         for (IMappingFile.IClass type : client.merge(server).chain(joined).getClasses()) {
             String owner = type.getOriginal().replace('/', '.');
@@ -71,7 +85,7 @@ public final class ForgeNames {
     private static String required(Map<String, String> snapshot, String srg) throws IOException {
         String name = snapshot.get(srg);
         if (name == null || name.isBlank()) {
-            throw new IOException("Missing Minecraft 1.13.2 MCP name for " + srg);
+            throw new IOException("Missing MCP name for " + srg);
         }
         return name;
     }
@@ -84,8 +98,8 @@ public final class ForgeNames {
         }
     }
 
-    private static Map<String, String> movedTypes() throws IOException {
-        String resource = "/io/github/yuu1111/mcmultiver/mcp-1.13.2.tsv";
+    private static Map<String, String> movedTypes(String version) throws IOException {
+        String resource = "/io/github/yuu1111/mcmultiver/mcp-" + version + ".tsv";
         Map<String, String> moves = new HashMap<>();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                 ForgeNames.class.getResourceAsStream(resource), StandardCharsets.UTF_8))) {
@@ -101,14 +115,16 @@ public final class ForgeNames {
         return moves;
     }
 
-    static Map<String, String> read(Path directory, boolean mcpOnly) throws IOException {
-        Map<String, String> moves = mcpOnly ? movedTypes() : Map.of();
+    static Map<String, String> read(Path directory, String version) throws IOException {
+        Map<String, String> moves = usesBridge(version) ? movedTypes("1.13.2") : Map.of();
+        Map<String, String> legacy = version.equals("1.12.2") ? movedTypes("1.12.2") : Map.of();
         Map<String, String> mcp = new HashMap<>();
         for (String line : Files.readAllLines(directory.resolve("joined.tsrg"))) {
             if (!line.isBlank() && !Character.isWhitespace(line.charAt(0))) {
                 String[] columns = line.split(" ");
                 String type = columns[1].replace('/', '.');
-                mcp.put(columns[0], moves.getOrDefault(type, type));
+                String adjacent = moves.getOrDefault(type, type);
+                mcp.put(columns[0], legacy.getOrDefault(adjacent, adjacent));
             }
         }
         Map<String, String> result = new java.util.TreeMap<>();
@@ -127,6 +143,8 @@ public final class ForgeNames {
         if (result.isEmpty()) {
             throw new IOException("No matching classes in " + directory);
         }
+        // Some overlays use adjacent MCP types that have no official name in the reference JAR.
+        legacy.forEach(result::putIfAbsent);
         return result;
     }
 }

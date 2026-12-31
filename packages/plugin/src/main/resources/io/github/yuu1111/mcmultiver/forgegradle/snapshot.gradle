@@ -9,6 +9,22 @@ buildscript {
     dependencies { classpath "net.minecraftforge.gradle:ForgeGradle:${fgVersion}" }
 }
 
+if (mcVersion == "1.12.2") {
+    // FG3 requests joined by game version, which loses the userdev merge options.
+    def mcp = net.minecraftforge.gradle.mcp.MCPRepo.create(project)
+    def fixed = net.minecraftforge.gradle.common.util.Artifact.from("net.minecraft:joined:1.12.2-20200226.224830")
+    def provider = { id ->
+        if (id.group == "net.minecraft" && id.name == "joined" && id.version == mcVersion && !id.classifier && id.extension == "jar") {
+            def joined = mcp.getArtifact(fixed)
+            if (!joined.present) throw new GradleException("Missing userdev joined JAR: $fixed")
+            return joined
+        }
+        return com.amadornes.artifactural.api.artifact.Artifact.none()
+    } as com.amadornes.artifactural.api.repository.ArtifactProvider
+    com.amadornes.artifactural.gradle.GradleRepositoryAdapter.add(repositories, "userdevJoined",
+            file("$buildDir/userdevJoined"), com.amadornes.artifactural.base.repository.SimpleRepository.of(provider))
+}
+
 apply plugin: "net.minecraftforge.gradle"
 sourceCompatibility = targetCompatibility = "1.8"
 minecraft {
@@ -19,15 +35,24 @@ repositories { mavenCentral() }
 configurations {
     processorTools { transitive = false }
     installerProcessors { transitive = false }
+    if (project.hasProperty("launchWrapper")) {
+        // Transitive org.scala-lang.modules artifacts shadow the two org.scala-lang JARs pinned by userdev3.
+        all {
+            exclude group: "org.scala-lang.modules", module: "scala-xml_2.11"
+            exclude group: "org.scala-lang.modules", module: "scala-parser-combinators_2.11"
+        }
+    }
 }
 dependencies {
     minecraft "net.minecraftforge:forge:${forgeVersion}"
     if (project.hasProperty("mixinVersion")) implementation "org.spongepowered:mixin:${mixinVersion}@jar"
-    processorTools "net.minecraftforge:installertools:${installerVersion}:fatjar@jar"
-    processorTools "${patcher}:fatjar@jar"
-    if (project.hasProperty("mcpOnly")) {
-        installerProcessors "net.minecraftforge:installertools:${installerVersion}@jar"
-        installerProcessors "${patcher}@jar"
+    if (!project.hasProperty("launchWrapper")) {
+        processorTools "net.minecraftforge:installertools:${installerVersion}:fatjar@jar"
+        processorTools "${patcher}:fatjar@jar"
+        if (project.hasProperty("mcpOnly")) {
+            installerProcessors "net.minecraftforge:installertools:${installerVersion}@jar"
+            installerProcessors "${patcher}@jar"
+        }
     }
 }
 
@@ -77,6 +102,31 @@ if (hasProperty("inputMod")) {
         args = getArgs().toList() + ["--live"]
         classpath = configurations.compileClasspath
         if (project.hasProperty("mixinSrg")) extraMapping(file(mixinSrg))
+    }
+}
+
+if (mcVersion == "1.12.2" && project.hasProperty("exportRuns")) {
+    // FG3 starts eight writers by asset name, even when names share one destination.
+    tasks.named("downloadAssets").configure {
+        doFirst { task ->
+            def json = new groovy.json.JsonSlurper()
+            def index = json.parse(task.meta).assetIndex
+            def sha = net.minecraftforge.gradle.common.util.HashFunction.SHA1
+            def ensure = { file, hash, url ->
+                if (file.isFile() && sha.hash(file) == hash) return
+                if (gradle.startParameter.offline || !net.minecraftforge.gradle.common.util.Utils.downloadFile(new URL(url), file, false) || sha.hash(file) != hash) {
+                    throw new GradleException("Missing or invalid asset: $file")
+                }
+            }
+            def manifest = new File(task.output, "indexes/${index.id}.json")
+            ensure(manifest, index.sha1, index.url)
+            json.parse(manifest).objects.values().countBy { it.hash }.each { hash, count ->
+                if (count > 1) {
+                    def path = "${hash.take(2)}/$hash"
+                    ensure(new File(task.output, "objects/$path"), hash, "https://resources.download.minecraft.net/$path")
+                }
+            }
+        }
     }
 }
 

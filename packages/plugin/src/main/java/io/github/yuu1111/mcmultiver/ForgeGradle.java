@@ -37,7 +37,7 @@ final class ForgeGradle {
         Directory export = project.getLayout().getBuildDirectory().dir("forgegradle").get();
         boolean snapshot = target.usesSnapshotMappings();
         project.getTasks().register(WRAPPER, Wrapper.class, task -> {
-            if (List.of("1.13.2", "1.14.4").contains(target.minecraft())) {
+            if (List.of("1.12.2", "1.13.2", "1.14.4").contains(target.minecraft())) {
                 task.setGradleVersion("4.9");
                 task.setDistributionSha256Sum(GRADLE_4_9_SHA);
             } else {
@@ -121,14 +121,23 @@ final class ForgeGradle {
             task.args("-PmixinVersion=" + target.profile().forgeMixin());
         }
         task.getInputs().file(backend.file("gradle-wrapper.properties"));
+        Path home = project.getGradle().getGradleUserHomeDir().toPath();
+        if (target.minecraft().equals("1.12.2")) {
+            // FG3 keys the mapped JAR by Forge and snapshot, not the joined input.
+            home = home.resolve("mcp-112-fixed");
+        }
         task.args("--no-daemon", "--max-workers=2", "--console=plain",
-                "--gradle-user-home", project.getGradle().getGradleUserHomeDir(),
+                "--gradle-user-home", home.toFile(),
                 "-Porg.gradle.java.installations.auto-download=false",
                 "-Porg.gradle.java.installations.paths=" + javaHome.get(),
                 "-PmcVersion=" + target.minecraft(), "-PforgeVersion=" + target.dependency(),
-                "-PfgVersion=" + target.profile().forgeGradle(),
-                "-PinstallerVersion=" + target.profile().installerTools().getFirst(),
-                "-Ppatcher=" + target.profile().binaryPatcher());
+                "-PfgVersion=" + target.profile().forgeGradle());
+        if (target.profile().launchWrapper()) {
+            task.args("-PlaunchWrapper");
+        } else {
+            task.args("-PinstallerVersion=" + target.profile().installerTools().getFirst(),
+                    "-Ppatcher=" + target.profile().binaryPatcher());
+        }
         if (project.getGradle().getStartParameter().isOffline()) {
             task.args("--offline");
         }

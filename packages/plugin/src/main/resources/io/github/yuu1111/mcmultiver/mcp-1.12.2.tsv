@@ -1,0 +1,21 @@
+# 1.13.2 MCP type	1.12.2 MCP type
+net.minecraft.client.MouseHelper	net.minecraft.util.MouseHelper
+net.minecraft.client.gui.GuiConnecting	net.minecraft.client.multiplayer.GuiConnecting
+net.minecraft.client.gui.GuiEventHandler	net.minecraft.client.gui.GuiScreen
+net.minecraft.client.gui.GuiScreenLoading	net.minecraft.client.gui.GuiScreenWorking
+net.minecraft.client.gui.IGuiEventListener	net.minecraft.client.gui.Gui
+net.minecraft.client.renderer.FirstPersonRenderer	net.minecraft.client.renderer.ItemRenderer
+net.minecraft.client.renderer.GameRenderer	net.minecraft.client.renderer.EntityRenderer
+net.minecraft.client.renderer.ItemRenderer	net.minecraft.client.renderer.RenderItem
+net.minecraft.client.renderer.WorldRenderer	net.minecraft.client.renderer.RenderGlobal
+net.minecraft.client.renderer.model.IBakedModel	net.minecraft.client.renderer.block.model.IBakedModel
+net.minecraft.command.ICommandSource	net.minecraft.command.ICommandSender
+net.minecraft.item.crafting.ShapedRecipe	net.minecraft.item.crafting.ShapedRecipes
+net.minecraft.item.crafting.ShapelessRecipe	net.minecraft.item.crafting.ShapelessRecipes
+net.minecraft.nbt.INBTBase	net.minecraft.nbt.NBTBase
+net.minecraft.state.IProperty	net.minecraft.block.properties.IProperty
+net.minecraft.state.properties.BedPart	net.minecraft.block.BlockBed$EnumPartType
+net.minecraft.state.properties.DoubleBlockHalf	net.minecraft.block.BlockDoor$EnumDoorHalf
+net.minecraft.world.dimension.DimensionType	net.minecraft.world.DimensionType
+net.minecraft.world.gen.FlatGenSettings	net.minecraft.world.gen.FlatGeneratorInfo
+net.minecraft.world.storage.SessionLockException	net.minecraft.world.MinecraftException

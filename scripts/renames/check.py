@@ -19,7 +19,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULTS = ROOT / "packages/plugin/src/main/resources/io/github/yuu1111/mcmultiver"
 TABLE = DEFAULTS / "renames.tsv"
-MCP_MOVES = DEFAULTS / "mcp-1.13.2.tsv"
+MCP_MOVES = {
+    ("1.12.2", "1.13.2"): DEFAULTS / "mcp-1.12.2.tsv",
+    ("1.13.2", "1.14.4"): DEFAULTS / "mcp-1.13.2.tsv",
+}
 PRIMITIVES = {
     "void": "V", "boolean": "Z", "byte": "B", "char": "C", "short": "S",
     "int": "I", "long": "J", "float": "F", "double": "D",
@@ -146,7 +149,7 @@ def checked_rows(pairs, jars, catalog=None):
 
 def check_mcp_moves(table, old_jar, new_jar):
     old, new = classes(old_jar), classes(new_jar)
-    seen = set()
+    moves = {}
     for number, line in enumerate(table.read_text(encoding="utf-8").splitlines(), 1):
         if not line or line.startswith("#"):
             continue
@@ -154,15 +157,26 @@ def check_mcp_moves(table, old_jar, new_jar):
         if len(columns) != 2:
             raise ValueError(f"{table}:{number}: expected two tab-separated MCP types")
         after, before = columns
-        if after in seen:
+        if after in moves:
             raise ValueError(f"{table}:{number}: duplicate MCP type {after}")
-        # A split can keep the old base class in the newer JAR, as with RayTraceResult.
-        if before not in old or after not in new or after in old:
+        if before not in old or after not in new or before == after:
             raise ValueError(f"{table}:{number}: not a type move: {before} -> {after}")
-        seen.add(after)
-    if not seen:
+        moves[after] = before
+    if not moves:
         raise ValueError(f"No MCP type moves in {table}")
-    return len(seen)
+    # A reused name like ItemRenderer must be reached from a new type, not a cycle of unchanged names.
+    reached = set()
+    for name in moves.keys() - old:
+        chain = set()
+        while name in moves and name not in reached:
+            if name in chain:
+                raise ValueError(f"{table}: cyclic MCP type move at {name}")
+            chain.add(name)
+            name = moves[name]
+        reached.update(chain)
+    if unchanged := moves.keys() - reached:
+        raise ValueError(f"{table}: unchanged MCP types: {sorted(unchanged)}")
+    return len(moves)
 
 
 def regenerate(paths, minecraft_jars=None):
@@ -185,7 +199,8 @@ def regenerate(paths, minecraft_jars=None):
         else:
             games = {v: minecraft(v, catalog) for v in versions}
         bundles = {v: fabric_api(catalog[f"{v}.fabricApi"]) for v in apis}
-    moves = check_mcp_moves(MCP_MOVES, games["1.13.2"], games["1.14.4"])
+    moves = {(old, new): check_mcp_moves(table, games[old], games[new])
+             for (old, new), table in MCP_MOVES.items()}
     rows = list(checked_rows(game, games, catalog))
     with TemporaryDirectory() as tmp:
         jars = {v: networking(bundle, Path(tmp) / f"{v}.jar") for v, bundle in bundles.items()}
@@ -201,7 +216,7 @@ def main():
     args = parser.parse_args()
     if args.minecraft_jars and args.jars:
         parser.error("Choose either positional JARs or --minecraft-jars")
-    if args.output and args.output.resolve() in (TABLE.resolve(), MCP_MOVES.resolve()):
+    if args.output and args.output.resolve() in {p.resolve() for p in (TABLE, *MCP_MOVES.values())}:
         parser.error("Choose a separate candidate file, not a bundled table")
     try:
         rows, moves = regenerate(args.jars, args.minecraft_jars)
@@ -214,7 +229,8 @@ def main():
     if rows != expected:
         print("\n".join(difflib.unified_diff(expected, rows, "bundled", "generated", lineterm="")), file=sys.stderr)
         return 1
-    print(f"Verified {len(rows)} rename rows against Minecraft and Fabric API; {moves} MCP type moves (1.13.2 -> 1.14.4)")
+    summaries = [f"{count} MCP type moves ({old} -> {new})" for (old, new), count in moves.items()]
+    print(f"Verified {len(rows)} rename rows against Minecraft and Fabric API; " + "; ".join(summaries))
     return 0
 
 
