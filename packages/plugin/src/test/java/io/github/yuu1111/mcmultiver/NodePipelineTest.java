@@ -211,10 +211,10 @@ class NodePipelineTest {
         write("common/src/main/java/example/Shared.java", "package example; public class Shared {}");
         write("common/src/main/resources/flavor", "general");
         write("common/src/main/resources/v1_21_1/flavor", "standard");
-        write("common/src/main/resources/v1_21_1_fabric/flavor", "fabric");
+        write("common/src/main/resources/v1_21_1/fabric/flavor", "fabric");
         write("ui/src/main/java/example/Api.java", "package example; public interface Api {}");
-        write("ui/src/main/java/example/v1_21_1_fabric/ApiImpl.java",
-                "package example.v1_21_1_fabric; public class ApiImpl implements example.Api {}");
+        write("ui/src/main/java/example/v1_21_1/fabric/ApiImpl.java",
+                "package example.v1_21_1.fabric; public class ApiImpl implements example.Api {}");
         write("ui/src/main/java/example/v26_4_1/ApiImpl.java",
                 "package example.v26_4_1; public class ApiImpl implements example.Api {}");
         write("backend/src/main/java/example/Unused.java", "package example; public class Unused {}");
@@ -240,7 +240,7 @@ class NodePipelineTest {
                 String implementation = old ? "example/v1_21_1_fabric/ApiImpl.class" : "example/v26_4_1/ApiImpl.class";
                 assertEquals(!server, jar.getEntry(implementation) != null, name);
                 assertEquals(!server, jar.getEntry("example/ApiBinding.class") != null, name);
-                assertNull(jar.getEntry("v1_21_1_fabric/flavor"));
+                assertNull(jar.getEntry("v1_21_1/fabric/flavor"));
                 assertNull(jar.getEntry("v1_21_1/flavor"));
                 try (var in = jar.getInputStream(jar.getEntry("flavor"))) {
                     assertEquals(old ? "fabric" : "general", new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));

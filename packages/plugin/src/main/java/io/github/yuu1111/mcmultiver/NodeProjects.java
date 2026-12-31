@@ -54,7 +54,7 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
                 main.getJava().setSrcDirs(List.of());
                 main.getResources().setSrcDirs(List.of());
             }
-            Artifacts.register(project, target, nodes, main, target.usesForgeGradle() ? "reobfJar" : "jar");
+            Artifacts.register(project, target, this, main, target.usesForgeGradle() ? "reobfJar" : "jar");
             project.getPluginManager().withPlugin("net.fabricmc.fabric-loom-remap", plugin ->
                     Artifacts.remapped(project, "remapJar"));
         });
@@ -90,7 +90,7 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
 
         if (node.projects().isEmpty()) {
             NodeTarget target = node.target();
-            new GeneratedNode(project, target, nodes).configure(sourcePipeline(node, project.getPath()));
+            new GeneratedNode(project, target, this).configure(sourcePipeline(node, project.getPath()));
         } else {
             aggregateProjects(project, node.projects());
         }
@@ -134,15 +134,23 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
     }
 
     private SourcePipeline sourcePipeline(Nodes.Registration node, String path) {
-        NodeTarget target = node.target();
         List<String> roles = node.roles().getOrDefault(path, List.of());
+        return pipeline(node, roles, nodes.modules(node.target()), path.equals(node.sourceProject()));
+    }
+
+    SourcePipeline additional(NodeTarget target, String role) {
+        return pipeline(nodes.registration(target.id()), List.of(role), nodes.modules(target, role), false);
+    }
+
+    private SourcePipeline pipeline(Nodes.Registration node, List<String> roles, List<String> names, boolean primary) {
+        NodeTarget target = node.target();
         Nodes.Registration reference = nodes.reference(target);
-        List<SourcePipeline.Module> modules = nodes.modules(target).stream()
+        List<SourcePipeline.Module> modules = names.stream()
                 .map(name -> new SourcePipeline.Module(name,
                         nodes.reference(target, SourceLayout.version(name)).referenceProject(roles),
                         renames.rows(target.minecraft(), SourceLayout.version(name)))).toList();
-        Map<String, String> bindings = path.equals(node.sourceProject()) ? nodes.bindings(target.id()) : Map.of();
-        return new SourcePipeline(target, target.id().equals(selected), bindings, reference.referenceProject(roles),
+        Map<String, String> bindings = primary ? nodes.bindings(target.id()) : Map.of();
+        return new SourcePipeline(nodes.layout(), target, target.id().equals(selected), bindings, reference.referenceProject(roles),
                 renames.rows(target.minecraft(), nodes.getBaseVersion()), modules, nodes.sourceRoots(roles),
                 snapshotReference(target, roles), target.profile().mcpOnly()
                         ? nodes.reference(target, "1.14.4").referenceProject(roles) : null);

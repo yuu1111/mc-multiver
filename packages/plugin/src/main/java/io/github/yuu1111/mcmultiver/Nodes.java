@@ -30,6 +30,21 @@ public final class Nodes {
     private final Map<String, Compat> apis = new LinkedHashMap<>();
     private String active;
     private String modId;
+    private String sourcePackage = "";
+
+    public void sourcePackage(String name) {
+        if (!sourcePackage.isEmpty() || !javax.lang.model.SourceVersion.isName(name)) {
+            throw new GradleException("Expected a single source package: " + name);
+        }
+        sourcePackage = name;
+    }
+
+    SourceLayout.Layout layout() {
+        Set<String> names = new HashSet<>();
+        selections.values().forEach(names::addAll);
+        roleSelections.values().forEach(byNode -> byNode.values().forEach(names::addAll));
+        return SourceLayout.Layout.of(sourcePackage, names);
+    }
 
     public String getModId() {
         return modId;
@@ -71,10 +86,27 @@ public final class Nodes {
 
     private final Map<String, List<String>> selections = new LinkedHashMap<>();
 
+    private final Map<String, Map<String, List<String>>> roleSelections = new LinkedHashMap<>();
+
+    public void roleModules(String role, String version, Loader loader, List<String> names) {
+        if (!hasRole(role)) {
+            throw new GradleException("Unknown source role: " + role);
+        }
+        select(roleSelections.computeIfAbsent(role, ignored -> new LinkedHashMap<>()), version, loader, names);
+    }
+
+    List<String> modules(NodeTarget target, String role) {
+        return roleSelections.getOrDefault(role, Map.of()).getOrDefault(target.id(), modules(target));
+    }
+
     public void modules(String version, Loader loader, List<String> names) {
+        select(selections, version, loader, names);
+    }
+
+    private static void select(Map<String, List<String>> selection, String version, Loader loader, List<String> names) {
         String id = NodeTarget.id(version, loader);
         if (names.isEmpty() || new HashSet<>(names).size() != names.size()
-                || selections.putIfAbsent(id, List.copyOf(names)) != null) {
+                || selection.putIfAbsent(id, List.copyOf(names)) != null) {
             throw new GradleException("Expected one ordered list of distinct modules: " + id);
         }
     }
@@ -140,8 +172,21 @@ public final class Nodes {
                 implementations.add(type);
             });
         }
+        for (Map<String, List<String>> byNode : roleSelections.values()) {
+            for (Map.Entry<String, List<String>> entry : byNode.entrySet()) {
+                if (!registrations.containsKey(entry.getKey())) {
+                    throw new GradleException("Unknown node: " + entry.getKey());
+                }
+                for (String name : entry.getValue()) {
+                    if (!versions.contains(SourceLayout.version(name))) {
+                        throw new GradleException("Unregistered module version: " + name);
+                    }
+                    names.add(name);
+                }
+            }
+        }
         for (Path tree : trees) {
-            SourceLayout.validate(root.resolve(tree), names, implementations);
+            SourceLayout.validate(root.resolve(tree), names, implementations, layout());
         }
         for (Map.Entry<String, Path> entry : roleSources.entrySet()) {
             String role = entry.getKey();

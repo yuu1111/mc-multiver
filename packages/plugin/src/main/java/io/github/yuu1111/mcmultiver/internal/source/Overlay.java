@@ -25,7 +25,10 @@ final class Overlay {
 
     private final Map<String, List<Entry>> files = new TreeMap<>();
 
-    Overlay(List<Path> roots, List<String> modules, Set<String> bindings) {
+    private final SourceLayout.Layout layout;
+
+    Overlay(SourceLayout.Layout layout, List<Path> roots, List<String> modules, Set<String> bindings) {
+        this.layout = layout;
         for (Path root : roots) {
             for (String kind : List.of("java", "resources")) {
                 Path dir = root.resolve("main").resolve(kind);
@@ -76,22 +79,19 @@ final class Overlay {
         });
     }
 
-    private static Entry resolve(Path relative, String kind, Path file, Set<String> bindings) {
+    private Entry resolve(Path relative, String kind, Path file, Set<String> bindings) {
         boolean isJava = kind.equals("java");
-        Path parent = relative.getParent();
-        String module = parent == null ? "" : (isJava ? parent.getFileName() : relative.getName(0)).toString();
-        if (!SourceLayout.module(module)) {
-            return new Entry("", relative.toString(), file, false);
-        }
-        if (!isJava) {
-            return new Entry(module, relative.subpath(1, relative.getNameCount()).toString(), file, false);
+        SourceLayout.Entry source = layout.resolve(relative, isJava);
+        String module = source.module();
+        if (module.isEmpty() || !isJava) {
+            return new Entry(module, source.output().toString(), file, false);
         }
         String name = relative.getFileName().toString();
         boolean patch = name.endsWith("Methods.java");
         if (patch) {
             name = name.substring(0, name.length() - "Methods.java".length()) + ".java";
         }
-        Path path = parent.resolveSibling(name);
+        Path path = source.output().resolveSibling(name);
         if (name.endsWith("Impl.java")) {
             String logical = path.toString().replace(java.io.File.separatorChar, '.');
             String prefix = logical.substring(0, logical.length() - name.length());

@@ -29,8 +29,77 @@ public final class SourceLayout {
         return name.matches("(?i)(?:.*_)?(?:legacy.*|early.*|before.*|since.*|.*[0-9]to[0-9]+.*|to[0-9]+.*|bridge)");
     }
 
-    public static boolean module(String name) {
-        return MODULE.matcher(name).matches();
+    private static final Pattern VERSION = Pattern.compile("v[0-9]+(?:_[0-9]+){1,2}");
+    private static final Set<String> LOADERS = Set.of("fabric", "forge", "neoforge");
+
+    public record Entry(String module, Path output) {
+        public String implementation() {
+            String name = output.getFileName().toString();
+            return output.resolveSibling(module).resolve(name.substring(0, name.length() - 5))
+                    .toString().replace(java.io.File.separatorChar, '.');
+        }
+    }
+
+    public record Layout(String namespace, Set<String> selectors) {
+        public Layout {
+            selectors = Set.copyOf(selectors);
+        }
+
+        public static Layout of(String namespace, Set<String> modules) {
+            Set<String> selectors = new java.util.HashSet<>(LOADERS);
+            for (String module : modules) {
+                String version = "v" + version(module).replace('.', '_');
+                if (!version.equals(module)) {
+                    selectors.add(module.substring(version.length() + 1));
+                }
+            }
+            return new Layout(namespace, selectors);
+        }
+
+        public Entry resolve(Path path, boolean javaSource) {
+            int start = -1;
+            for (int i = 0; i < path.getNameCount() - 1; i++) {
+                String part = path.getName(i).toString();
+                if (forbidden(part) || part.equals("tests") || part.endsWith("_tests")) {
+                    throw unexpected(path);
+                }
+                if (part.matches("v[0-9].*")) {
+                    if (start >= 0 || !VERSION.matcher(part).matches()) {
+                        throw unexpected(path);
+                    }
+                    start = i;
+                }
+            }
+            if (javaSource && !namespace.isEmpty()) {
+                Path base = Path.of(namespace.replace('.', '/'));
+                int depth = base.getNameCount();
+                if (!path.startsWith(base) || path.getNameCount() <= depth + 1) {
+                    throw unexpected(path);
+                }
+                if (start < 0 && path.getName(depth).toString().equals("common")) {
+                    return new Entry("", base.resolve(path.subpath(depth + 1, path.getNameCount())));
+                }
+                if (start != depth) {
+                    throw unexpected(path);
+                }
+            }
+            if (start < 0) {
+                return new Entry("", path);
+            }
+            Path prefix = start == 0 ? Path.of("") : path.subpath(0, start);
+            if (!javaSource && start != 0) {
+                throw unexpected(path);
+            }
+            String module = path.getName(start).toString();
+            int end = start + 1;
+            if (end < path.getNameCount() - 1 && selectors.contains(path.getName(end).toString())) {
+                module += "_" + path.getName(end++);
+            }
+            if (javaSource && end < path.getNameCount() - 1 && LOADERS.contains(path.getName(end).toString())) {
+                throw unexpected(path);
+            }
+            return new Entry(module, prefix.resolve(path.subpath(end, path.getNameCount())));
+        }
     }
 
     public static String implementation(String api, String type) {
@@ -45,7 +114,7 @@ public final class SourceLayout {
         return module;
     }
 
-    static void validate(Path root, Set<String> modules, Set<String> implementations) throws IOException {
+    static void validate(Path root, Set<String> modules, Set<String> implementations, Layout layout) throws IOException {
         if (Files.notExists(root)) {
             return;
         }
@@ -70,28 +139,28 @@ public final class SourceLayout {
                 if (!set.equals("main") || path.getNameCount() == 2) {
                     continue;
                 }
-                if (forbidden(name) || name.matches("v[0-9].*") && !modules.contains(name)) {
+                if (Files.isDirectory(file)) {
+                    continue;
+                }
+                if (forbidden(name) || name.endsWith("_tests") || name.equals("tests")
+                        || name.matches("v[0-9].*") && !VERSION.matcher(name).matches()) {
                     throw unexpected(file);
                 }
-                if (kind.equals("resources") && module(name) && path.getNameCount() != 3) {
+                Path relative = path.subpath(2, path.getNameCount());
+                Entry entry = layout.resolve(relative, kind.equals("java"));
+                if (!entry.module().isEmpty() && !modules.contains(entry.module())) {
                     throw unexpected(file);
                 }
                 if (kind.equals("java")) {
-                    validateJava(file, path.subpath(2, path.getNameCount()), implementations);
+                    validateJava(file, relative, implementations, entry);
                 }
             }
         }
     }
 
-    private static void validateJava(Path file, Path path, Set<String> implementations) throws IOException {
-        if (Files.isDirectory(file)) {
-            if (path.getNameCount() > 1 && module(path.getParent().getFileName().toString())) {
-                throw unexpected(file);
-            }
-            return;
-        }
+    private static void validateJava(Path file, Path path, Set<String> implementations, Entry entry) throws IOException {
         String name = file.getFileName().toString();
-        boolean variant = path.getParent() != null && module(path.getParent().getFileName().toString());
+        boolean variant = !entry.module().isEmpty();
         if (!name.endsWith(".java") || name.endsWith("Methods.java") && !variant) {
             throw unexpected(file);
         }
@@ -102,7 +171,7 @@ public final class SourceLayout {
         if (!variant && DIRECT.matcher(text).find()
                 || !pkg.equals(matcher.find() ? matcher.group(1) : "")
                 || variant && !Pattern.compile("\\b(?:class|record|interface|enum)\\s+" + Pattern.quote(type) + "\\b").matcher(text).find()
-                || type.endsWith("Impl") && !implementations.contains(pkg + "." + type)) {
+                || type.endsWith("Impl") && (!variant || !implementations.contains(entry.implementation()))) {
             throw unexpected(file);
         }
     }

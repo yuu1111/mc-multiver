@@ -19,8 +19,9 @@ import org.gradle.api.tasks.SourceSet;
 import org.gradle.jvm.tasks.Jar;
 import org.gradle.language.jvm.tasks.ProcessResources;
 
-record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
+record GeneratedNode(Project project, NodeTarget target, NodeProjects projects) {
     void configure(SourcePipeline sources) {
+        Nodes nodes = projects.nodes();
         String modId = nodes.getModId();
         project.getPluginManager().apply("java");
         boolean fabric = target.loader() == Loader.FABRIC;
@@ -114,6 +115,6 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
             task.getArchiveFileName().set(archive);
             task.getDestinationDirectory().set(root.getLayout().getBuildDirectory().dir("libs"));
         });
-        Artifacts.register(project, target, nodes, main, artifact);
+        Artifacts.register(project, target, projects, main, artifact);
     }
 }

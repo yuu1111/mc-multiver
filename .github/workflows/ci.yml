@@ -36,8 +36,10 @@ jobs:
       - id: minecraft
         run: python3 scripts/ci_cache.py build/mc-e2e
       - name: Cache Gradle dependencies and Minecraft tool outputs
+        id: dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           key: ubuntu-24.04-${{ runner.arch }}-${{ steps.minecraft.outputs.key }}
           path: ${{ steps.minecraft.outputs.paths }}
-      - run: python3 scripts/ci.py
+      - name: Verify (cache ${{ steps.dependencies.outputs.cache-hit == 'true' && 'hit' || 'miss' }})
+        run: python3 scripts/ci.py

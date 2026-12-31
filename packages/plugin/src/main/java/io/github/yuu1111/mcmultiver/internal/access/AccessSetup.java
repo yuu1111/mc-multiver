@@ -148,7 +148,7 @@ public final class AccessSetup {
     private static File accessFile(Project root, List<String> modules) {
         File access = root.file("src/main/access");
         for (String module : modules) {
-            File selected = accessFile(new File(access, module));
+            File selected = accessFile(new File(access, module.replaceFirst("_([a-z])", "/$1")));
             if (selected != null) {
                 return selected;
             }

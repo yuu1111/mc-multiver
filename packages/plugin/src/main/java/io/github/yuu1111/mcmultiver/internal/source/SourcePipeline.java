@@ -1,5 +1,6 @@
 package io.github.yuu1111.mcmultiver.internal.source;
 
+import io.github.yuu1111.mcmultiver.SourceLayout;
 import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
 import java.nio.file.Path;
@@ -9,32 +10,41 @@ import java.util.Map;
 
 import org.gradle.api.Project;
 import org.gradle.api.file.ConfigurableFileCollection;
+import org.gradle.api.file.Directory;
 import org.gradle.api.file.FileCollection;
 import org.gradle.api.file.SourceDirectorySet;
 import org.gradle.api.plugins.JavaPluginExtension;
-import org.gradle.api.file.Directory;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.SourceSet;
 import org.gradle.api.tasks.TaskProvider;
 import org.gradle.api.tasks.compile.JavaCompile;
 
-public record SourcePipeline(NodeTarget target, boolean active, Map<String, String> bindings,
+public record SourcePipeline(SourceLayout.Layout layout, NodeTarget target, boolean active, Map<String, String> bindings,
                              String referencePath, List<String> rows, List<Module> modules,
                              List<Path> sourceRoots, String snapshotReference, String mcpReference) {
     public record Module(String name, String reference, List<String> rows) {}
 
     private record Scope(List<String> inputs, FileCollection libraries, List<String> rows) {}
 
-    public static void attach(Project project, SourceSet set, List<Path> roots, List<String> modules) {
-        Overlay overlay = select(project, roots, modules, Map.of());
+    public void attach(Project project, SourceSet set) {
+        Overlay overlay = select(project);
         TaskProvider<ComposeSources> task = compose(project, set.getName(), overlay);
-        set.getJava().setSrcDirs(List.of(task.flatMap(t -> t.getOutput().dir("java"))));
+        Provider<Directory> java = task.flatMap(t -> t.getOutput().dir("java"));
+        if (!rows.isEmpty() && target.javaVersion() > 8) {
+            List<Scope> scopes = scopes(project, overlay);
+            String name = set.getName();
+            String transform = "rename" + Character.toUpperCase(name.charAt(0)) + name.substring(1) + "Sources";
+            java = rename(project, transform, java, referenceClasspath(project, referencePath), scopes,
+                    "generated/renames/" + name + "/java").flatMap(RenameSources::getOutput);
+        }
+        set.getJava().setSrcDirs(List.of(java));
         set.getResources().setSrcDirs(List.of(task.flatMap(t -> t.getOutput().dir("resources"))));
     }
 
-    private static Overlay select(Project project, List<Path> roots, List<String> modules, Map<String, String> bindings) {
+    private Overlay select(Project project) {
+        List<String> names = modules.stream().map(Module::name).toList();
         Path root = project.getRootDir().toPath();
-        return new Overlay(roots.stream().map(root::resolve).toList(), modules, java.util.Set.copyOf(bindings.values()));
+        return new Overlay(layout, sourceRoots.stream().map(root::resolve).toList(), names, java.util.Set.copyOf(bindings.values()));
     }
 
     private static TaskProvider<ComposeSources> compose(Project project, String name, Overlay overlay) {
@@ -73,7 +83,7 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
         }
         JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
         SourceSet main = java.getSourceSets().getByName("main");
-        Overlay overlay = select(project, sourceRoots, modules.stream().map(Module::name).toList(), bindings);
+        Overlay overlay = select(project);
         TaskProvider<ComposeSources> generator = compose(project, "main", overlay);
         SourceSet ide = active && !rows.isEmpty() ? java.getSourceSets().create("multiverIde") : null;
         SourceDirectorySet sources = ide == null ? project.getObjects().sourceDirectorySet("overlayJava", "Overlay Java")
@@ -89,27 +99,34 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
         exportClasspath(project, main);
         if (!rows.isEmpty()) {
             FileCollection classpath = referenceClasspath(project, referencePath);
-            List<Scope> scopes = new ArrayList<>();
-            FileCollection ideClasspath = classpath;
-            for (Module module : modules) {
-                List<String> inputs = overlay.sources(module.name());
-                if (inputs.isEmpty() || rows.equals(module.rows())) {
-                    continue;
-                }
-                FileCollection libraries = module.rows().isEmpty() ? project.files()
-                        : referenceClasspath(project, module.reference());
-                scopes.add(new Scope(inputs, libraries, module.rows()));
-                ideClasspath = ideClasspath.plus(libraries);
-            }
+            List<Scope> scopes = scopes(project, overlay);
             if (ide != null) {
+                FileCollection ideClasspath = classpath;
+                for (Scope scope : scopes) {
+                    ideClasspath = ideClasspath.plus(scope.libraries());
+                }
                 IdeSources.configure(project, main, ide, ideClasspath, rows, target.profile().classMajor());
             }
-            compileRenamed(project, sources, classpath, scopes);
+            compileTransformed(project, rename(project, "renameSources", sources, classpath, scopes,
+                    "generated/renames/java"));
         } else if (target.javaVersion() == 8) {
             compileJava8(project, sources);
         } else {
             main.getJava().source(sources);
         }
+    }
+
+    private List<Scope> scopes(Project project, Overlay overlay) {
+        List<Scope> scopes = new ArrayList<>();
+        for (Module module : modules) {
+            List<String> inputs = overlay.sources(module.name());
+            if (!inputs.isEmpty() && !rows.equals(module.rows())) {
+                FileCollection libraries = module.rows().isEmpty() ? project.files()
+                        : referenceClasspath(project, module.reference());
+                scopes.add(new Scope(inputs, libraries, module.rows()));
+            }
+        }
+        return scopes;
     }
 
     private void addBindings(Project project, SourceDirectorySet sources) {
@@ -142,17 +159,19 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
         return baseClasspath;
     }
 
-    private void compileRenamed(Project project, SourceDirectorySet sources, FileCollection baseClasspath,
-                                List<Scope> scopes) {
-        TaskProvider<RenameSources> transform = project.getTasks().register(
-                "renameSources", RenameSources.class, task -> {
+    private TaskProvider<RenameSources> rename(Project project, String name, Object sources,
+                                               FileCollection baseClasspath, List<Scope> scopes, String output) {
+        return project.getTasks().register(name, RenameSources.class, task -> {
             task.getSources().from(sources);
             task.getMappingVersion().set(target.minecraft());
             scopes.forEach(scope -> task.addScope(scope.inputs(), scope.libraries(), scope.rows()));
             task.getRows().set(rows);
-            task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/renames/java"));
+            task.getOutput().set(project.getLayout().getBuildDirectory().dir(output));
             task.getReferenceClasspath().from(baseClasspath);
         });
+    }
+
+    private void compileTransformed(Project project, TaskProvider<RenameSources> transform) {
         if (target.javaVersion() == 8) {
             compileJava8(project, transform.flatMap(RenameSources::getOutput));
         } else {

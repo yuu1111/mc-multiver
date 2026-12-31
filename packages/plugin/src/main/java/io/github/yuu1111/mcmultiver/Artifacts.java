@@ -3,8 +3,6 @@ package io.github.yuu1111.mcmultiver;
 import io.github.yuu1111.mcmultiver.internal.bytecode.VerifyArtifacts;
 import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
-import io.github.yuu1111.mcmultiver.internal.source.SourcePipeline;
-
 import java.io.File;
 import java.util.List;
 
@@ -21,12 +19,12 @@ public final class Artifacts {
     private static final String VERIFY_ARTIFACTS = "verifyArtifacts";
 
     private final Project project;
-    private final Nodes nodes;
+    private final NodeProjects projects;
     private final NodeTarget target;
 
-    Artifacts(Project project, Nodes nodes, NodeTarget target) {
+    Artifacts(Project project, NodeProjects projects, NodeTarget target) {
         this.project = project;
-        this.nodes = nodes;
+        this.projects = projects;
         this.target = target;
     }
 
@@ -41,8 +39,8 @@ public final class Artifacts {
         });
     }
 
-    static void register(Project project, NodeTarget target, Nodes nodes, SourceSet main, String artifact) {
-        Artifacts artifacts = new Artifacts(project, nodes, target);
+    static void register(Project project, NodeTarget target, NodeProjects projects, SourceSet main, String artifact) {
+        Artifacts artifacts = new Artifacts(project, projects, target);
         artifacts.registerVerification(VERIFY_ARTIFACTS, artifact, main, !artifact.equals("jar"));
         project.getExtensions().add("multiverArtifacts", artifacts);
     }
@@ -70,12 +68,11 @@ public final class Artifacts {
     }
 
     public void sources(String sourceSet, String role) {
-        if ("main".equals(sourceSet) || !nodes.hasRole(role)) {
+        if ("main".equals(sourceSet) || !projects.nodes().hasRole(role)) {
             throw new org.gradle.api.GradleException("Expected an additional source set and registered role: " + role);
         }
         SourceSet set = project.getExtensions().getByType(JavaPluginExtension.class).getSourceSets().getByName(sourceSet);
-        SourcePipeline.attach(project, set, nodes.sourceRoots(List.of(role)),
-                nodes.modules(target));
+        projects.additional(target, role).attach(project, set);
     }
 
     public void verify(String archive, String sourceSet) {
@@ -103,7 +100,7 @@ public final class Artifacts {
             task.getClasses().from(sources.getOutput().getClassesDirs());
             task.getMajor().set(target.profile().classMajor());
             task.getRemapped().set(remapped);
-            task.getForeignImplementations().set(nodes.foreignImplementations(target));
+            task.getForeignImplementations().set(projects.nodes().foreignImplementations(target));
         });
     }
 

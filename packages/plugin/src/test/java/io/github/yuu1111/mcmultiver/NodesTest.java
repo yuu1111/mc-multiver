@@ -18,6 +18,19 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class NodesTest {
     @Test
+    void additionalSourceSetDoesNotChangeTheMainOverlayOrder() {
+        var nodes = new Nodes();
+        nodes.roleSource("fixture", "fixture/src");
+        nodes.node("1.20.1", FABRIC);
+        var target = nodes.registration("1.20.1-fabric").target();
+        var extra = List.of("v1_20_1_fabric", "v1_20_1");
+        nodes.roleModules("fixture", "1.20.1", FABRIC, extra);
+        assertEquals(List.of("v1_20_1"), nodes.modules(target));
+        assertEquals(extra, nodes.modules(target, "fixture"));
+        assertThrows(GradleException.class, () -> nodes.roleModules("fixture", "1.20.1", FABRIC, extra));
+    }
+
+    @Test
     void forgeLoaderUsesTheCatalogRatherThanTheArtifactName() {
         var nodes = new Nodes();
         assertEquals(FORGE, nodes.forgeLoader("1.11.2"));
