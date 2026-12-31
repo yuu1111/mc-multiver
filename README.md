@@ -24,7 +24,7 @@ Windows では `./gradlew.bat` を使います。18 ノードのテストと JAR
 
 1.14.4 は MinecraftForge 28.2.26（ForgeGradle 3.0.197、Gradle 4.9、JDK 8、MCP snapshot 20190719-1.14.3）と Fabric Loader 0.20.1 / API 0.28.5+1.14 に対応します。Forge 28 には Mixin が同梱されないため、実配布の起動時は Gradle で解決した Mixin 0.8.2 と ASM 6.2 の `asm-util`・`asm-analysis` を ModLauncher のクラスパスに追加します。
 
-1.15.2 は MinecraftForge 31.2.57（ForgeGradle 3.0.197、Gradle 4.10.3、JDK 8、MCP snapshot 20200514-1.15.1）と Fabric Loader 0.20.1 / API 0.28.5+1.15 に対応します。MinecraftForge のメンバー名変換には同じ版の Fabric ノードを公式名の参照先として登録します。sample は 1.14.4 と 1.15.2 のみ `ResourceLocation.path` と `getPath()` で AT・AW・Mixin を検証します。1.15.2 の MinecraftForge では開発起動と `./gradlew -p packages/sample :1.15.2-forge:runData` が利用できます。1.14.4 の MinecraftForge は配布版で検証します。
+1.15.2 は MinecraftForge 31.2.57（ForgeGradle 3.0.197、Gradle 4.10.3、JDK 8、MCP snapshot 20200514-1.15.1）と Fabric Loader 0.20.1 / API 0.28.5+1.15 に対応します。MinecraftForge のメンバー名変換には同じ版の Fabric ノードを公式名の参照先として登録します。sample は 1.14.4 と 1.15.2 のみ `ResourceLocation.path` と `getPath()` で AT・AW・Mixin を検証します。1.14.4・1.15.2・1.16.5 の MinecraftForge では開発起動と `runData` が利用できます。例：`./gradlew -p packages/sample :1.14.4-forge:runData`。
 
 1.16.5 の MinecraftForge 36.2.34 は ForgeGradle 5.1.77 を別の Gradle 7.3.3（JDK 17）で実行し、開発用クラスパスと配布用の再難読化に使います。mc-e2e の開発起動用の引数は ForgeGradle のクライアント・サーバー設定から生成します。sample の言語ファイルは `./gradlew -p packages/sample :1.16.5-forge:runData` で生成できます。Fabric は Loader 0.20.1 と API 0.42.0+1.16 を使います。両ノードとも共通ソースのうち対応する構文と標準 API をビルド時に Java 8 向けに変換します。任意の新しい Java API を利用できるわけではありません。
 

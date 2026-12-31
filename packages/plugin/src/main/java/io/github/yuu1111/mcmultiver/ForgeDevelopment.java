@@ -25,7 +25,7 @@ final class ForgeDevelopment {
     private ForgeDevelopment() {}
 
     static boolean supports(NodeTarget target) {
-        return target.usesForgeGradle() && List.of("1.15.2", "1.16.5").contains(target.minecraft());
+        return target.usesForgeGradle() && List.of("1.14.4", "1.15.2", "1.16.5").contains(target.minecraft());
     }
 
     static List<File> direct(Project project, NodeTarget target, Directory output, List<String> mixins) {
