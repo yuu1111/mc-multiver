@@ -158,7 +158,7 @@ Ubuntu 24.04 で Python 3 と上記の JDK を用意し、`PATH` の `java` と 
 
 ```sh
 git clone --no-checkout https://github.com/yuu1111/mc-e2e.git build/mc-e2e
-git -C build/mc-e2e checkout --detach 290e99f335c11c30af776ca5a9969cac19b341f0
+git -C build/mc-e2e checkout --detach d2d7b8cdf224115ef2335a919f4c23b9e615bba9
 ```
 
 通常の CI では 18 ノードのビルド・検査とリネーム表の照合を行い、実ゲームは代表の 26.4.1 Fabric だけを起動します。`python3 scripts/ci.py` は次の検証を順に実行し、失敗した時点で停止します。`e2e` では `sudo apt-get` で Mesa、Xvfb、xauth をインストールします。APT は再試行せず、通信のタイムアウトは 30 秒、更新・インストールはそれぞれ 180 秒で打ち切ります。ゲームを起動しない場合は最初の 2 つだけを順に実行してください。
