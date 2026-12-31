@@ -26,21 +26,33 @@ class NodePipelineTest {
         write("settings.gradle", """
                 import io.github.yuu1111.mcmultiver.Loader
                 plugins { id 'io.github.yuu1111.mcmultiver' }
-                include 'v114', 'fabric114', 'snapshot', 'snapshotFabric', 'classic', 'forge', 'neo', 'current', 'fabric'
+                include 'v110', 'v111', 'v114', 'fabric114', 'snapshot', 'snapshotFabric', 'classic', 'forge', 'neoforge', 'current', 'fabric'
                 nodes {
                     baseVersion = '26.4.1'
+                    node('1.10.2', forgeLoader('1.10.2'), [':v110'])
+                    node('1.11.2', forgeLoader('1.11.2'), [':v111'])
                     node('1.14.4', forgeLoader('1.14.4'), [':v114'])
                     node('1.14.4', Loader.FABRIC, [':fabric114'])
                     node('1.15.2', forgeLoader('1.15.2'), [':snapshot'])
                     node('1.15.2', Loader.FABRIC, [':snapshotFabric'])
                     node('1.16.5', forgeLoader('1.16.5'), [':classic'])
                     node('1.18.2', forgeLoader('1.18.2'), [':forge'])
-                    node('1.20.1', forgeLoader('1.20.1'), [':neo'])
+                    node('1.20.1', forgeLoader('1.20.1'), [':neoforge'])
                     node('26.4.1', forgeLoader('26.4.1'), '26.4.1.7-beta', ':current')
                     node('1.16.5', Loader.FABRIC, [':fabric'])
                 }
                 """);
         write("build.gradle", "subprojects { apply plugin: 'java' }");
+        write("v110/build.gradle", """
+                assert nodeLoader == 'forge' && nodeLoaderMajor == '12'
+                assert nodeDependency == '1.10.2-12.18.3.2511'
+                afterEvaluate { assert tasks.names.contains('renameMcpMembers') }
+                assert java.toolchain.languageVersion.get().asInt() == 8
+                assert tasks.forgeGradleWrapper.gradleVersion == '2.14'
+                """);
+        write("v111/build.gradle", """
+                assert nodeLoader == 'forge' && nodeLoaderMajor == '13'
+                """);
         write("v114/build.gradle", """
                 assert nodeLoader == 'forge' && nodeLoaderMajor == '28'
                 assert nodeDependency == '1.14.4-28.2.26'
@@ -72,7 +84,7 @@ class NodePipelineTest {
                 assert tasks.names.containsAll(['prepareForgeGradle', 'reobfJar'])
                 """);
         write("forge/build.gradle", "assert !nodeForgeGradle && nodeLoader == 'forge' && nodeLoaderMajor == '40'");
-        write("neo/build.gradle", "assert nodeLoader == 'neoforge' && nodeLoaderMajor == '47'");
+        write("neoforge/build.gradle", "assert nodeLoader == 'neoforge' && nodeLoaderMajor == '47'");
         write("current/build.gradle", "assert nodeLoader == 'neoforge' && nodeLoaderMajor == '26'");
         write("fabric/build.gradle", """
                 assert nodeLoader == 'fabric' && !hasProperty('nodeLoaderMajor')

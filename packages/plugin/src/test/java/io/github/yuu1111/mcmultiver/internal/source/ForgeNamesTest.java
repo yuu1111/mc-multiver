@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class ForgeNamesTest {
     @Test
@@ -16,7 +17,11 @@ class ForgeNamesTest {
         Files.writeString(root.resolve("client_mappings.txt"), "net.minecraft.world.level.levelgen.FlatLevelSource -> byy:\n");
         Files.writeString(root.resolve("server_mappings.txt"), "");
         Files.writeString(root.resolve("joined.tsrg"), "byy net/minecraft/world/gen/FlatChunkGenerator\n");
+        var forge110 = ForgeNames.read(root, "1.10.2");
+        assertEquals("net.minecraft.world.gen.ChunkProviderFlat", forge110.get("net.minecraft.world.level.levelgen.FlatLevelSource"));
+        assertEquals("net.minecraft.util.math.Vec4b", forge110.get("net.minecraft.world.storage.MapDecoration"));
         var names = ForgeNames.read(root, "1.11.2");
+        assertNull(names.get("net.minecraft.world.storage.MapDecoration"));
         assertEquals("net.minecraft.world.gen.ChunkProviderFlat", names.get("net.minecraft.world.level.levelgen.FlatLevelSource"));
         assertEquals("net.minecraft.world.gen.ChunkProviderFlat", names.get("net.minecraft.world.gen.ChunkGeneratorFlat"));
         assertEquals("net.minecraft.world.gen.ChunkGeneratorFlat",

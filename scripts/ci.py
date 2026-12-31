@@ -36,8 +36,8 @@ def unique(directory, pattern):
 
 
 def verify():
-    run(ROOT / WRAPPER, *FLAGS, "-p", "packages/forge1112-mixin", "assemble")
-    run(ROOT / WRAPPER, *FLAGS, "-p", "packages/forge25-mixin", "assemble")
+    run(ROOT / WRAPPER, *FLAGS, "-p", "packages/forge-launchwrapper-1.12-mixin", "assemble")
+    run(ROOT / WRAPPER, *FLAGS, "-p", "packages/forge-modlauncher-2.1.5-mixin", "assemble")
     run(ROOT / WRAPPER, *FLAGS, "--parallel", "--no-build-cache", "--warning-mode=fail", JDKS,
         "-Dorg.gradle.jvmargs=-Xmx2304m", "-p", "packages/sample", "verifyAll")
 
@@ -68,7 +68,7 @@ def launch(icd, runner):
     run("xvfb-run", "-a", ROOT / WRAPPER, *FLAGS, "-p", "packages/sample", "mcE2e", JDKS,
         "-PmcE2e.node=26.4.1-fabric", f"-PmcE2e.repoRoot={RUNNER}",
         f"-PmcE2e.runnerJar={runner}",
-        f"-PmcE2e.scenario={RUNNER}/packages/scenario/examples/smoke/title-screen.json", env=env)
+        f"-PmcE2e.scenario={RUNNER}/packages/scenario/cases/smoke/title-screen.json", env=env)
 
 
 def e2e():

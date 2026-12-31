@@ -1,7 +1,6 @@
 package io.github.yuu1111.mcmultiver.internal.access;
 
 import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
-import io.github.yuu1111.mcmultiver.internal.source.ForgeNames;
 import io.github.yuu1111.mcmultiver.internal.source.SourcePipeline;
 
 import java.io.File;
@@ -70,13 +69,9 @@ public final class AccessSetup {
         TaskProvider<GenerateAccess> generation = registerGeneration(project, source, rows, false);
         generation.configure(task -> {
             task.dependsOn(target.profile().mcpOnly() ? "prepareMcpBridge" : "prepareForgeGradle");
-            task.getRows().addAll(SourcePipeline.mappingDirectory(project, target).map(dir -> {
-                try {
-                    return ForgeNames.rows(dir.getAsFile().toPath(), target.minecraft());
-                } catch (IOException error) {
-                    throw new UncheckedIOException(error);
-                }
-            }));
+            task.getMappingVersion().set(target.minecraft());
+            task.getMappings().from(SourcePipeline.mappingDirectory(project, target).map(dir ->
+                    dir.getAsFileTree().matching(spec -> spec.include("joined.tsrg", "*_mappings.txt", "*.csv"))));
         });
         project.getTasks().named("processResources", ProcessResources.class, task ->
                 task.from(generation.flatMap(GenerateAccess::getTransformer), spec -> spec.into("META-INF")));

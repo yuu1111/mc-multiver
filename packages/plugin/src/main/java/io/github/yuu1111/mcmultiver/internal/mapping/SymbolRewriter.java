@@ -152,7 +152,7 @@ public final class SymbolRewriter extends TreePathScanner<Void, Void> {
 
     @Override
     public Void visitMethod(MethodTree node, Void unused) {
-        if (mappings.snapshot() && trees.getElement(getCurrentPath()) instanceof ExecutableElement method) {
+        if (trees.getElement(getCurrentPath()) instanceof ExecutableElement method) {
             String target = symbols.overridden(method);
             if (target != null && !node.getName().contentEquals(target)) {
                 renameDeclaration(node, node.getReturnType(), node.getName(), target);

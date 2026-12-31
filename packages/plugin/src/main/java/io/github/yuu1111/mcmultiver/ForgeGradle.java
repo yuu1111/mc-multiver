@@ -38,7 +38,7 @@ final class ForgeGradle {
         Directory export = project.getLayout().getBuildDirectory().dir("forgegradle").get();
         boolean snapshot = target.usesSnapshotMappings();
         project.getTasks().register(WRAPPER, Wrapper.class, task -> {
-            if (target.minecraft().equals("1.11.2")) {
+            if (target.usesForgeGradle22()) {
                 task.setGradleVersion("2.14");
                 task.setDistributionSha256Sum(GRADLE_2_14_SHA);
             } else if (List.of("1.12.2", "1.13.2", "1.14.4").contains(target.minecraft())) {
@@ -85,7 +85,7 @@ final class ForgeGradle {
     }
 
     private static String script(NodeTarget target) {
-        String resource = target.minecraft().equals("1.11.2") ? "forgegradle/forge2.gradle"
+        String resource = target.usesForgeGradle22() ? "forgegradle/forge2.gradle"
                 : target.usesSnapshotMappings() ? "forgegradle/snapshot.gradle" : "forgegradle/build.gradle";
         try (InputStream script = ForgeGradle.class.getResourceAsStream(resource)) {
             return new String(Objects.requireNonNull(script).readAllBytes(), StandardCharsets.UTF_8);
@@ -127,8 +127,8 @@ final class ForgeGradle {
         }
         task.getInputs().file(backend.file("gradle-wrapper.properties"));
         Path home = project.getGradle().getGradleUserHomeDir().toPath();
-        if (target.minecraft().equals("1.11.2")) {
-            home = home.resolve("fg2-1112");
+        if (target.usesForgeGradle22()) {
+            home = home.resolve("fg2-2.2");
             task.setMaxHeapSize("2g");
         } else if (target.minecraft().equals("1.12.2")) {
             // FG3 keys the mapped JAR by Forge and snapshot, not the joined input.

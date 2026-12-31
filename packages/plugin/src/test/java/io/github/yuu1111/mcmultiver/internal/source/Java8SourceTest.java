@@ -25,12 +25,12 @@ class Java8SourceTest {
         var types = Map.of("net.minecraft.world.item.crafting.Recipe", "net.minecraft.item.crafting.IRecipe",
                 "net.minecraft.client.gui.screens.inventory.AbstractContainerScreen", "net.minecraft.client.gui.inventory.GuiContainer");
         var inputs = List.of(file.toFile());
-        String legacy = Java8Source.lower(inputs, List.of(), types, true).get(file);
-        String later = Java8Source.lower(inputs, List.of(), types, false).get(file);
+        String mcpOnly = Java8Source.lower(inputs, List.of(), types, true).get(file);
+        String generic = Java8Source.lower(inputs, List.of(), types, false).get(file);
         assertEquals("record Queries(java.util.List<IRecipe> recipes, GuiContainer screen) {}",
-                legacy.lines().toList().getLast());
+                mcpOnly.lines().toList().getLast());
         assertEquals("record Queries(java.util.List<IRecipe<?>> recipes, GuiContainer<?> screen) {}",
-                later.lines().toList().getLast());
+                generic.lines().toList().getLast());
     }
 
     @Test

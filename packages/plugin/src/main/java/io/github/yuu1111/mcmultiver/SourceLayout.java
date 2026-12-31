@@ -1,5 +1,7 @@
 package io.github.yuu1111.mcmultiver;
 
+import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -10,7 +12,7 @@ import java.util.regex.Pattern;
 import org.gradle.api.GradleException;
 
 public final class SourceLayout {
-    private static final Pattern MODULE = Pattern.compile("v([0-9]+(?:_[0-9]+){1,2})(?:_[a-z][a-z0-9]*)?");
+    private static final Pattern MODULE = Pattern.compile("v([0-9]+(?:_[0-9]+){1,2})(?:_([a-z][a-z0-9]*))?");
     private static final Pattern PACKAGE = Pattern.compile("(?m)^\\s*package\\s+([\\w.]+)\\s*;");
 
     private static final Pattern DIRECT = Pattern.compile("\\bv[0-9]+(?:_[0-9]+)+(?:_[a-z][a-z0-9]*)?\\s*\\.\\s*(?:\\w+Impl\\b|\\*)");
@@ -22,7 +24,12 @@ public final class SourceLayout {
         if (!matcher.matches() || forbidden(module)) {
             throw new GradleException("Invalid implementation module: " + module);
         }
-        return matcher.group(1).replace('_', '.');
+        String version = matcher.group(1).replace('_', '.');
+        String selector = matcher.group(2);
+        if (selector != null && LOADERS.contains(selector)) {
+            NodeTarget.forVersion(version, Loader.valueOf(selector.toUpperCase(java.util.Locale.ROOT)));
+        }
+        return version;
     }
 
     private static boolean forbidden(String name) {

@@ -35,6 +35,23 @@ class SymbolRewriterTest {
                 rules.rows("1.21.1", "26.4.1")).get(use);
     }
 
+    @Test void renamesOverridesAndTheirCallsAtAnExplicitVersionBoundary() throws IOException {
+        rules.since("1.11.2", b -> b.method("api.Sender#addChatMessage", "sendMessage", "(Ljava/lang/String;)V"));
+        var sender = Files.writeString(src.resolve("Sender.java"),
+                "package api; public interface Sender { void sendMessage(String message); }");
+        String source = """
+                class Output implements api.Sender {
+                    @Override public void sendMessage(String message) {}
+                    void sendMessage(int level) {}
+                    void write() { sendMessage("text"); sendMessage(1); }
+                }
+                """;
+        var output = Files.writeString(src.resolve("Output.java"), source);
+        String expected = source.replace("sendMessage(String", "addChatMessage(String").replace("sendMessage(\"", "addChatMessage(\"");
+        assertEquals(expected, SymbolRewriter.rewrite(List.of(sender.toFile(), output.toFile()), List.of(),
+                rules.rows("1.10.2", "1.11.2")).get(output));
+    }
+
     @Test void inferredTypeHasNoSourceToken() throws IOException {
         rules.since("26.1", b -> b.type("api.Original", "api.Modern"));
         String input = "class Use { void test(api.Modern a) { var value = a.next(); } }";

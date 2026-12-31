@@ -1,4 +1,20 @@
 # since	kind	owner-or-new-type	new-name	new-descriptor	old-name-or-type
+1.11.2	field	net.minecraft.client.Minecraft	player	Lnet/minecraft/client/entity/EntityPlayerSP;	thePlayer
+1.11.2	field	net.minecraft.client.Minecraft	world	Lnet/minecraft/client/multiplayer/WorldClient;	theWorld
+1.11.2	field	net.minecraft.server.MinecraftServer	worlds	[Lnet/minecraft/world/WorldServer;	worldServers
+1.11.2	field	net.minecraft.inventory.Slot	xPos	I	xDisplayPosition
+1.11.2	field	net.minecraft.inventory.Slot	yPos	I	yDisplayPosition
+1.11.2	method	net.minecraft.command.ICommandSender	sendMessage	(Lnet/minecraft/util/text/ITextComponent;)V	addChatMessage
+1.11.2	method	net.minecraft.command.ICommandSender	canUseCommand	(ILjava/lang/String;)Z	canCommandSenderUseCommand
+1.11.2	method	net.minecraft.server.MinecraftServer	sendMessage	(Lnet/minecraft/util/text/ITextComponent;)V	addChatMessage
+1.11.2	method	net.minecraft.server.MinecraftServer	canUseCommand	(ILjava/lang/String;)Z	canCommandSenderUseCommand
+1.11.2	method	net.minecraft.block.state.IBlockState	getPropertyKeys	()Ljava/util/Collection;	getPropertyNames
+1.11.2	method	net.minecraft.server.management.PlayerList	getPlayers	()Ljava/util/List;	getPlayerList
+1.11.2	method	net.minecraft.world.WorldType	getName	()Ljava/lang/String;	getWorldTypeName
+1.11.2	method	net.minecraft.world.chunk.IChunkProvider	tick	()Z	unloadQueuedChunks
+1.11.2	method	net.minecraft.world.gen.ChunkProviderServer	tick	()Z	unloadQueuedChunks
+1.11.2	method	net.minecraft.command.ICommand	getName	()Ljava/lang/String;	getCommandName
+1.11.2	method	net.minecraft.command.ICommand	getUsage	(Lnet/minecraft/command/ICommandSender;)Ljava/lang/String;	getCommandUsage
 1.15.2	type	net.minecraft.client.multiplayer.ClientLevel	-	-	net.minecraft.client.multiplayer.MultiPlayerLevel
 1.16.5	type	net.minecraft.world.item.context.BlockPlaceContext	-	-	net.minecraft.world.item.BlockPlaceContext
 1.16.5	type	net.minecraft.world.item.context.UseOnContext	-	-	net.minecraft.world.item.UseOnContext

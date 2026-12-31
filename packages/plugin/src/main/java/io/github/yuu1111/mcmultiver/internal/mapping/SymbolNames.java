@@ -26,7 +26,7 @@ final class SymbolNames {
     }
 
     String replacement(Element symbol) {
-        if (symbol instanceof ExecutableElement method && names.snapshot()) {
+        if (symbol instanceof ExecutableElement method) {
             String inherited = overridden(method);
             if (inherited != null) {
                 return inherited;

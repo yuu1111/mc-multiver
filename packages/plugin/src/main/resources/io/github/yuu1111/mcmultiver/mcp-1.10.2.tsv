@@ -1,0 +1,5 @@
+# 1.11.2 MCP type	1.10.2 MCP type
+net.minecraft.client.renderer.entity.layers.LayerStrayClothing	net.minecraft.client.renderer.entity.layers.LayerSkeletonType
+net.minecraft.inventory.ContainerHorseChest	net.minecraft.inventory.AnimalChest
+net.minecraft.tileentity.BannerPattern	net.minecraft.tileentity.TileEntityBanner$EnumBannerPattern
+net.minecraft.world.storage.MapDecoration	net.minecraft.util.math.Vec4b

@@ -69,8 +69,8 @@ if (project.hasProperty("exportRuns")) {
     // FG2 only tries HTTP and reports success even when Mojang rejects missing objects.
     tasks.getAssets.doFirst { task ->
         def index = task.assetsIndex
-        if (Constants.hash(index, "SHA-1") != "c64959fe73672e9b053b157f57b6aba318d0b3b5") {
-            throw new GradleException("Unexpected Minecraft 1.11 asset index: $index")
+        if (Constants.hash(index, "SHA-1") != project.assetIndexSha1) {
+            throw new GradleException("Unexpected Minecraft ${project.mcVersion} asset index: $index")
         }
         def objects = new File(task.assetsDir, "objects")
         def hashes = new groovy.json.JsonSlurper().parse(index).objects.values()*.hash.toSet()
@@ -99,7 +99,7 @@ if (project.hasProperty("exportRuns")) {
     }
     def outputDir = file(project.exportRuns)
     def roots = files(project.modClasses.split(Pattern.quote(File.pathSeparator)))
-    def launcher = new File(project.forge1112Adapter, "forge1112-launcher.jar")
+    def launcher = new File(project.forgeAdapter, "forge-launchwrapper-1.12-launcher.jar")
     task exportRuns(dependsOn: "setupDevWorkspace") {
         inputs.file(launcher)
         doLast {
@@ -121,7 +121,7 @@ if (project.hasProperty("exportRuns")) {
                              "-Dmcmultiver.mixinConfigs=${project.mixinConfigs}",
                              "-classpath", JsonOutput.toJson(cp.asPath),
                              side == "client" ? "GradleStart" : "GradleStartServer",
-                             "--tweakClass", "io.github.yuu1111.mcmultiver.v1_11_2.launcher.Forge1112MixinTweaker"]
+                             "--tweakClass", "io.github.yuu1111.mcmultiver.launchwrapper.v1_12.launcher.ForgeMixinTweaker"]
                 if (side == "client") {
                     lines += ["--username", "Mce2eDev", "--uuid", "00000000-0000-4000-8000-000000000009"]
                 }

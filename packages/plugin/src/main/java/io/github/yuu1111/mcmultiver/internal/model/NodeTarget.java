@@ -28,6 +28,10 @@ public record NodeTarget(MinecraftProfile profile, Loader loader, String depende
         return loader == Loader.FORGE && profile.forgeGradle() != null;
     }
 
+    public boolean usesForgeGradle22() {
+        return usesForgeGradle() && "2.2-SNAPSHOT".equals(profile.forgeGradle());
+    }
+
     public boolean usesSnapshotMappings() {
         return usesForgeGradle() && profile.mcpSnapshot() != null;
     }

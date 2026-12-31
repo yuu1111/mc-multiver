@@ -1,5 +1,6 @@
 package io.github.yuu1111.mcmultiver;
 
+import io.github.yuu1111.mcmultiver.internal.access.AccessSetup;
 import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 import io.github.yuu1111.mcmultiver.internal.source.SourcePipeline;
 
@@ -53,6 +54,11 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
                     .map(project.getRootDir().toPath()::resolve).anyMatch(project.file("src").toPath()::equals)) {
                 main.getJava().setSrcDirs(List.of());
                 main.getResources().setSrcDirs(List.of());
+            }
+            if (target.usesForgeGradle()) {
+                AccessSetup.configureForgeGradle(project, target, renames.rows(target.minecraft(), nodes.getBaseVersion()),
+                        nodes.modules(target));
+                ForgeGradle.compileWithAccess(project, target);
             }
             Artifacts.register(project, target, this, main, target.usesForgeGradle() ? "reobfJar" : "jar");
             project.getPluginManager().withPlugin("net.fabricmc.fabric-loom-remap", plugin ->
@@ -150,8 +156,11 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
                         nodes.reference(target, SourceLayout.version(name)).referenceProject(roles),
                         renames.rows(target.minecraft(), SourceLayout.version(name)))).toList();
         Map<String, String> bindings = primary ? nodes.bindings(target.id()) : Map.of();
+        SourcePipeline.Module mcpMembers = target.minecraft().equals("1.10.2")
+                ? new SourcePipeline.Module("v1_11_2", nodes.reference(target, "1.11.2").referenceProject(roles),
+                        renames.rows(target.minecraft(), "1.11.2")) : null;
         return new SourcePipeline(nodes.layout(), target, target.id().equals(selected), bindings, reference.referenceProject(roles),
-                renames.rows(target.minecraft(), nodes.getBaseVersion()), modules, nodes.sourceRoots(roles),
+                renames.rows(target.minecraft(), nodes.getBaseVersion()), modules, nodes.sourceRoots(roles), mcpMembers,
                 snapshotReference(target, roles), target.profile().mcpOnly()
                         ? nodes.reference(target, "1.14.4").referenceProject(roles) : null);
     }

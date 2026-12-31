@@ -21,7 +21,7 @@ import org.gradle.api.tasks.compile.JavaCompile;
 
 public record SourcePipeline(SourceLayout.Layout layout, NodeTarget target, boolean active, Map<String, String> bindings,
                              String referencePath, List<String> rows, List<Module> modules,
-                             List<Path> sourceRoots, String snapshotReference, String mcpReference) {
+                             List<Path> sourceRoots, Module mcpMembers, String snapshotReference, String mcpReference) {
     public record Module(String name, String reference, List<String> rows) {}
 
     private record Scope(List<String> inputs, FileCollection libraries, List<String> rows) {}
@@ -210,6 +210,16 @@ public record SourcePipeline(SourceLayout.Layout layout, NodeTarget target, bool
             }
             task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/java8"));
         });
-        project.getTasks().named("compileJava", JavaCompile.class, task -> task.source(prepare.flatMap(PrepareJava8::getOutput)));
+        Provider<Directory> lowered = prepare.flatMap(PrepareJava8::getOutput);
+        if (mcpMembers != null) {
+            // Composed overlays still use official types until ForgeImports resolves them to MCP names.
+            FileCollection reference = referenceClasspath(project, mcpMembers.reference());
+            TaskProvider<RenameSources> mapped = rename(project, "renameMcpMembers", lowered, reference,
+                    List.of(), "generated/mcp-members/java");
+            mapped.configure(task -> task.getRows().set(mcpMembers.rows()));
+            project.getTasks().named("compileJava", JavaCompile.class, task -> task.source(mapped.flatMap(RenameSources::getOutput)));
+        } else {
+            project.getTasks().named("compileJava", JavaCompile.class, task -> task.source(lowered));
+        }
     }
 }

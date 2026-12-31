@@ -25,11 +25,13 @@ fun JarFile.readClass(path: String) = ClassNode().also { node ->
 
 fun AnnotationNode.argument(key: String) = values.chunked(2).single { it.first() == key }.last()
 
-fun String.isLaunchWrapperNode() = this == "1.11.2-forge" || this == "1.12.2-forge"
+fun String.usesMcpResourcePath() = this == "1.10.2-forge" || this == "1.11.2-forge"
+
+fun String.isLaunchWrapperNode() = usesMcpResourcePath() || this == "1.12.2-forge"
 
 fun JarFile.verifyResourceAccess(node: String) {
     val fabric = node.endsWith("-fabric")
-    val location = node.substringBefore('-') in setOf("1.11.2", "1.12.2", "1.13.2", "1.14.4", "1.15.2")
+    val location = node.substringBefore('-') in setOf("1.10.2", "1.11.2", "1.12.2", "1.13.2", "1.14.4", "1.15.2")
     val (owner, id, field, method) = when {
         location && fabric -> listOf("net/minecraft/class_2960", "Ljava/lang/String;", "field_13355", "method_12832")
         location -> listOf("net/minecraft/util/ResourceLocation", "Ljava/lang/String;",
@@ -68,7 +70,9 @@ fun JarFile.verifyResourceAccess(node: String) {
         check("$prefix$field" in rules && "$prefix$method()$id" in rules) { "$name: invalid SRG access rules" }
         val config = "hello_multiver.mixins.json"
         check(manifest.mainAttributes.getValue("MixinConfigs") == config)
-        if (node == "1.11.2-forge") {
+        if (node.usesMcpResourcePath()) {
+            val mod = entry.visibleAnnotations.single { it.desc == "Lnet/minecraftforge/fml/common/Mod;" }
+            check(mod.argument("acceptedMinecraftVersions") == "[${node.substringBefore('-')}]")
             val injection = readClass("example/mixin/ResourceKeyMixin.class").methods
                 .flatMap { it.visibleAnnotations.orEmpty() }
                 .single { it.desc == "Lorg/spongepowered/asm/mixin/injection/Inject;" }
@@ -76,13 +80,15 @@ fun JarFile.verifyResourceAccess(node: String) {
         }
         if (node.isLaunchWrapperNode()) {
             check(manifest.mainAttributes.getValue("FMLAT") == "accesstransformer.cfg")
-            check("hello_multiver.greeting=Hello from Minecraft %s!" in text("assets/hello_multiver/lang/en_us.lang").lines())
+            val (language, japanese) = if (node == "1.10.2-forge") "en_US" to "ja_JP" else "en_us" to "ja_jp"
+            check("hello_multiver.greeting=こんにちは、Minecraft！" in text("assets/hello_multiver/lang/$japanese.lang").lines())
+            check("hello_multiver.greeting=Hello from Minecraft %s!" in text("assets/hello_multiver/lang/$language.lang").lines())
         }
         val refmap = (JsonSlurper().parseText(text(config)) as Map<*, *>)["refmap"] as String
         val mappings = (JsonSlurper().parseText(text(refmap)) as Map<*, *>)["mappings"] as Map<*, *>
         val mixin = mappings["example/mixin/ResourceKeyMixin"] as Map<*, *>
         val (namedMethod, namedField) = when {
-            node == "1.11.2-forge" -> "getResourcePath" to "resourcePath"
+            node.usesMcpResourcePath() -> "getResourcePath" to "resourcePath"
             location -> "getPath" to "path"
             else -> "location" to "location"
         }
@@ -92,19 +98,19 @@ fun JarFile.verifyResourceAccess(node: String) {
 }
 
 subprojects {
-    if (name.substringBefore('-') in setOf("1.11.2", "1.12.2", "1.13.2", "1.14.4", "1.15.2", "1.16.5", "1.17.1", "1.18.2", "1.19.2", "1.20.1")) {
+    if (name.substringBefore('-') in setOf("1.10.2", "1.11.2", "1.12.2", "1.13.2", "1.14.4", "1.15.2", "1.16.5", "1.17.1", "1.18.2", "1.19.2", "1.20.1")) {
         val node = name
         tasks.withType<VerifyArtifacts>().configureEach {
             doLast { JarFile(archive.get().asFile).use { it.verifyResourceAccess(node) } }
         }
     }
-    if (name in setOf("1.11.2-forge", "1.12.2-forge", "1.13.2-forge", "1.14.4-forge", "1.15.2-forge", "1.16.5-forge")) {
+    if (name.isLaunchWrapperNode() || name in setOf("1.13.2-forge", "1.14.4-forge", "1.15.2-forge", "1.16.5-forge")) {
         afterEvaluate {
             extensions.getByType<Artifacts>().forgeMixin("hello_multiver.refmap.json")
-            val legacy = name.isLaunchWrapperNode()
+            val launchWrapper = name.isLaunchWrapperNode()
             tasks.named<Jar>("jar") {
                 manifest.attributes("MixinConfigs" to "hello_multiver.mixins.json")
-                if (legacy) manifest.attributes("FMLAT" to "accesstransformer.cfg")
+                if (launchWrapper) manifest.attributes("FMLAT" to "accesstransformer.cfg")
             }
         }
     } else if (!name.endsWith("-fabric")) {
@@ -147,10 +153,15 @@ subprojects {
     }
     pluginManager.withPlugin("java") {
         val javaVersion = extensions.getByType<JavaPluginExtension>().toolchain.languageVersion
-        val legacy = name.isLaunchWrapperNode()
+        val launchWrapper = project.name.isLaunchWrapperNode()
+        val mixedCaseLocales = project.name == "1.10.2-forge"
         tasks.named<ProcessResources>("processResources") {
-            if (legacy) {
+            if (launchWrapper) {
                 exclude("assets/hello_multiver/lang/*.json")
+            }
+            if (mixedCaseLocales) {
+                rename("en_us\\.lang", "en_US.lang")
+                rename("ja_jp\\.lang", "ja_JP.lang")
             }
             inputs.property("mixinJava", javaVersion.map { it.asInt() })
             filesMatching("hello_multiver.mixins.json") {

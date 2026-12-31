@@ -1,4 +1,20 @@
 # since oldFQCN[#member] newFQCN-or-member [method|field]
+1.11.2 net.minecraft.client.Minecraft#thePlayer player field
+1.11.2 net.minecraft.client.Minecraft#theWorld world field
+1.11.2 net.minecraft.server.MinecraftServer#worldServers worlds field
+1.11.2 net.minecraft.inventory.Slot#xDisplayPosition xPos field
+1.11.2 net.minecraft.inventory.Slot#yDisplayPosition yPos field
+1.11.2 net.minecraft.command.ICommandSender#addChatMessage sendMessage method
+1.11.2 net.minecraft.command.ICommandSender#canCommandSenderUseCommand canUseCommand method
+1.11.2 net.minecraft.server.MinecraftServer#addChatMessage sendMessage method
+1.11.2 net.minecraft.server.MinecraftServer#canCommandSenderUseCommand canUseCommand method
+1.11.2 net.minecraft.block.state.IBlockState#getPropertyNames getPropertyKeys method
+1.11.2 net.minecraft.server.management.PlayerList#getPlayerList getPlayers method
+1.11.2 net.minecraft.world.WorldType#getWorldTypeName getName method
+1.11.2 net.minecraft.world.chunk.IChunkProvider#unloadQueuedChunks tick method
+1.11.2 net.minecraft.world.gen.ChunkProviderServer#unloadQueuedChunks tick method
+1.11.2 net.minecraft.command.ICommand#getCommandName getName method
+1.11.2 net.minecraft.command.ICommand#getCommandUsage getUsage method
 1.15.2 net.minecraft.client.multiplayer.MultiPlayerLevel net.minecraft.client.multiplayer.ClientLevel
 1.16.5 net.minecraft.world.item.BlockPlaceContext net.minecraft.world.item.context.BlockPlaceContext
 1.16.5 net.minecraft.world.item.UseOnContext net.minecraft.world.item.context.UseOnContext

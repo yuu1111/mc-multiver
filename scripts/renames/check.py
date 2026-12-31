@@ -20,6 +20,7 @@ ROOT = HERE.parents[1]
 DEFAULTS = ROOT / "packages/plugin/src/main/resources/io/github/yuu1111/mcmultiver"
 TABLE = DEFAULTS / "renames.tsv"
 MCP_MOVES = {
+    ("1.10.2", "1.11.2"): DEFAULTS / "mcp-1.10.2.tsv",
     ("1.11.2", "1.12.2"): DEFAULTS / "mcp-1.11.2.tsv",
     ("1.12.2", "1.13.2"): DEFAULTS / "mcp-1.12.2.tsv",
     ("1.13.2", "1.14.4"): DEFAULTS / "mcp-1.13.2.tsv",

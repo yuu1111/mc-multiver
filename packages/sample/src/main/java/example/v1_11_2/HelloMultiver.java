@@ -8,7 +8,7 @@ import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLLoadCompleteEvent;
 
-@Mod(modid = "hello_multiver", name = "Hello Multiver", version = "1.0", acceptedMinecraftVersions = "[1.11.2]")
+@Mod(modid = "hello_multiver", name = "Hello Multiver", version = "1.0", acceptedMinecraftVersions = "[" + Loader.MC_VERSION + "]")
 public final class HelloMultiver {
     @Mod.EventHandler
     public void loaded(FMLLoadCompleteEvent event) {

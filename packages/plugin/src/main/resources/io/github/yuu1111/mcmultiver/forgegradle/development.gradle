@@ -4,7 +4,7 @@ import groovy.json.JsonOutput
 def modRoots = files(project.modClasses.split(Pattern.quote(File.pathSeparator)))
 def outputDir = file(project.exportRuns)
 def datagen = project.hasProperty("dataOutput")
-def legacy = project.hasProperty("launchWrapper")
+def launchWrapper = project.hasProperty("launchWrapper")
 minecraft.runs {
     if (datagen) {
         data {
@@ -33,26 +33,26 @@ if (datagen) {
                 def run = tasks.getByName("run" + side.capitalize())
                 def env = run.environment
                 def cp = modRoots + run.classpath.filter { it.isFile() }
-                def adapter = project.hasProperty("forge25Adapter")
+                def adapter = project.hasProperty("forgeAdapter")
                 def mainClass = project.hasProperty("mcpSnapshot") ? run.main : run.mainClass.get()
                 def target = env.target
                 def lines = ["-Dfile.encoding=UTF-8", "-Dmixin.env.disableRefMap=true"]
                 if (adapter) {
                     // LaunchTesting rejects custom launch targets, and Mixin publishes newer ModLauncher services.
-                    def required = ["forge25-launcher.jar", "forge25-userdev.jar", "asm-util-6.2.jar", "asm-analysis-6.2.jar"]
-                    def runtime = files(required.collect { new File(project.forge25Adapter, it) })
-                    runtime.each { if (!it.isFile()) throw new GradleException("Missing Forge 25 runtime: $it") }
+                    def required = ["forge-modlauncher-2.1.5-launcher.jar", "forge-modlauncher-2.1.5-userdev.jar", "asm-util-6.2.jar", "asm-analysis-6.2.jar"]
+                    def runtime = files(required.collect { new File(project.forgeAdapter, it) })
+                    runtime.each { if (!it.isFile()) throw new GradleException("Missing ModLauncher 2.1.5 runtime: $it") }
                     cp = runtime + cp.filter { it.name != "mixin-${project.mixinVersion}.jar" && !required.contains(it.name) }
                     mainClass = "cpw.mods.modlauncher.Launcher"
-                    target = "forge25userdev${side}"
+                    target = "forgeModLauncher215userdev${side}"
                     lines += ["-Dmcmultiver.mixinConfigs=${project.mixinConfigs}"]
                 }
                 lines += ["-classpath", JsonOutput.toJson(cp.asPath), mainClass]
-                if (legacy) {
-                    // LegacyDev reads these from the environment, not from JVM system properties.
+                if (launchWrapper) {
+                    // LaunchWrapper reads these from the environment, not from JVM system properties.
                     def keys = ["mainClass", "tweakClass", "MCP_TO_SRG", "MCP_MAPPINGS", "FORGE_VERSION", "FORGE_GROUP"]
                     def values = keys.collect { key ->
-                        if (!env[key]) throw new GradleException("Missing LegacyDev variable: $key")
+                        if (!env[key]) throw new GradleException("Missing LaunchWrapper variable: $key")
                         "${key}=${env[key]}"
                     }
                     values += "MC_VERSION=${project.mcVersion}"
@@ -69,7 +69,7 @@ if (datagen) {
                     lines += ["--assetsDir", env.assetDirectory, "--assetIndex", env.assetIndex,
                               "--username", "Mce2eDev", "--uuid", "00000000-0000-4000-8000-000000000009"]
                     if (adapter) lines += ["--accessToken", "DONT_CRASH", "--version", "MOD_DEV", "--userProperties", "{}"]
-                    if (legacy) lines += ["--userProperties", "{}"]
+                    if (launchWrapper) lines += ["--userProperties", "{}"]
                 }
                 if (!adapter) project.mixinConfigs.split(",").each { lines += ["--mixin.config", it] }
                 new File(outputDir, side + ".args").setText(lines.join("\n") + "\n", "UTF-8")

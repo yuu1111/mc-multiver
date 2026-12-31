@@ -47,6 +47,14 @@ public record MinecraftProfile(String version, int javaVersion, String forgeVers
         return Boolean.parseBoolean(DEFAULTS.getProperty(version + ".launchWrapper"));
     }
 
+    public String assetIndexSha1() {
+        return Objects.requireNonNull(DEFAULTS.getProperty(version + ".assetIndexSha1"), "Missing asset index for " + version);
+    }
+
+    public String forgeAdapter() {
+        return DEFAULTS.getProperty(version + ".forgeAdapter");
+    }
+
     public String forgeMixin() {
         return DEFAULTS.getProperty(version + ".forgeMixin");
     }

@@ -39,6 +39,12 @@ class SourceLayoutTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"v1_10_2_fabric", "v1_10_2_neoforge", "v1_20_1_forge", "v26_4_1_forge"})
+    void rejectsLoaderSelectorsNotDistributedForTheirSourceVersion(String module) {
+        assertThrows(GradleException.class, () -> SourceLayout.version(module));
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"mod.GuiImpl", "mod.v1_21_1.ScreenImpl", "mod.v1_21_1.early.GuiImpl",
             "other.v1_21_1.GuiImpl", "mod.v1_21_1_legacy.GuiImpl", "mod.v1_21_1to26.GuiImpl"})
     void rejectsImplementationOutsideApiConvention(String type) {

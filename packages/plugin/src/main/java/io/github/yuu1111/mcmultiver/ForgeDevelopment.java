@@ -27,7 +27,7 @@ final class ForgeDevelopment {
     private ForgeDevelopment() {}
 
     static boolean supports(NodeTarget target) {
-        return target.usesForgeGradle() && List.of("1.11.2", "1.12.2", "1.13.2", "1.14.4", "1.15.2", "1.16.5").contains(target.minecraft());
+        return target.usesForgeGradle() && List.of("1.10.2", "1.11.2", "1.12.2", "1.13.2", "1.14.4", "1.15.2", "1.16.5").contains(target.minecraft());
     }
 
     static List<File> direct(Project project, NodeTarget target, Directory output, List<String> mixins) {
@@ -42,10 +42,9 @@ final class ForgeDevelopment {
             }
             task.getOutputs().upToDateWhen(ignored -> false);
         });
-        if (target.minecraft().equals("1.11.2")) {
-            forgeAdapter(project, export, "1112", false);
-        } else if (target.minecraft().equals("1.13.2")) {
-            forgeAdapter(project, export, "25", true);
+        String adapter = target.profile().forgeAdapter();
+        if (adapter != null) {
+            forgeAdapter(project, export, adapter, !target.profile().launchWrapper());
         }
         for (String side : List.of("Client", "Server")) {
             project.getTasks().register("direct" + side, task -> task.dependsOn(export));
@@ -53,21 +52,36 @@ final class ForgeDevelopment {
         return List.copyOf(roots.getFiles());
     }
 
-    private static void forgeAdapter(Project project, TaskProvider<JavaExec> export, String generation,
+    private static void forgeAdapter(Project project, TaskProvider<JavaExec> export, String module,
                                      boolean userdevJar) {
         File multiver = project.getGradle().includedBuild("mc-multiver").getProjectDir();
-        File adapter = new File(multiver, "packages/forge" + generation + "-mixin");
+        File adapter = new File(multiver, "packages/" + module);
         File libraries = new File(adapter, "build/libs");
         File minecraft = project.getLayout().getBuildDirectory().file("forgegradle/minecraft.jar").get().getAsFile();
-        TaskProvider<JavaExec> build = project.getTasks().register("prepareForge" + generation + "Adapter", JavaExec.class, task -> {
-            task.dependsOn("prepareForgeGradle");
+        Project owner = userdevJar ? project : project.getRootProject();
+        String name = userdevJar ? "prepareForgeModLauncherAdapter" : "prepareForgeLaunchWrapperAdapter";
+        if (!owner.getTasks().getNames().contains(name)) {
             JavaToolchainService tools = project.getExtensions().getByType(JavaToolchainService.class);
+            registerAdapter(owner, name, multiver, adapter, libraries, tools, userdevJar ? minecraft : null);
+        }
+        TaskProvider<JavaExec> build = owner.getTasks().named(name, JavaExec.class);
+        export.configure(task -> {
+            task.dependsOn(build);
+            task.getInputs().dir(libraries);
+            task.args("-PforgeAdapter=" + libraries);
+        });
+    }
+
+    private static void registerAdapter(Project project, String name, File multiver, File adapter,
+                                        File libraries, JavaToolchainService tools, File minecraft) {
+        project.getTasks().register(name, JavaExec.class, task -> {
             task.getJavaLauncher().set(tools.launcherFor(spec -> spec.getLanguageVersion().set(JavaLanguageVersion.of(25))));
             task.setWorkingDir(adapter);
             task.classpath(new File(multiver, "gradle/wrapper/gradle-wrapper.jar"));
             task.getMainClass().set("org.gradle.wrapper.GradleWrapperMain");
             task.args("--no-daemon", "--max-workers=2");
-            if (userdevJar) {
+            if (minecraft != null) {
+                task.dependsOn("prepareForgeGradle");
                 task.args("-PuserdevMinecraft=" + minecraft, "userdevJar");
                 task.getInputs().file(minecraft);
             } else {
@@ -75,11 +89,6 @@ final class ForgeDevelopment {
             }
             task.getInputs().files(new File(adapter, "src"), new File(adapter, "build.gradle.kts"));
             task.getOutputs().dir(libraries);
-        });
-        export.configure(task -> {
-            task.dependsOn(build);
-            task.getInputs().dir(libraries);
-            task.args("-Pforge" + generation + "Adapter=" + libraries);
         });
     }
 
@@ -92,12 +101,6 @@ final class ForgeDevelopment {
         TaskProvider<JavaExec> run = project.getTasks().register("runData", JavaExec.class, task -> {
             configure(project, target, task, roots);
             task.setGroup("mc-multiver");
-            if (project.getTasks().getNames().contains("forgeAccessRules")) {
-                task.dependsOn("forgeAccessRules");
-                File rules = project.getLayout().getBuildDirectory().file("forge-rules/accesstransformer.cfg").get().getAsFile();
-                task.getInputs().file(rules);
-                task.args("-PaccessFile=" + rules);
-            }
             task.args("-PexportRuns=true", "-PdataMod=" + modId,
                     "-PdataOutput=" + output.get().getAsFile(), "runData");
         });
@@ -113,9 +116,16 @@ final class ForgeDevelopment {
     private static void configure(Project project, NodeTarget target, JavaExec task, FileCollection roots) {
         ForgeGradle.launcher(project, target, task);
         task.dependsOn("classes", "prepareForgeGradle");
+        if (project.getTasks().getNames().contains("forgeAccessRules")) {
+            task.dependsOn("forgeAccessRules");
+            File rules = project.getLayout().getBuildDirectory().file("forge-rules/accesstransformer.cfg").get().getAsFile();
+            task.getInputs().file(rules);
+            task.args("-PaccessFile=" + rules);
+        }
         task.getInputs().files(roots);
         task.args("-PmodClasses=" + roots.getAsPath());
-        if (target.minecraft().equals("1.11.2")) {
+        if (target.usesForgeGradle22()) {
+            task.args("-PassetIndexSha1=" + target.profile().assetIndexSha1());
             return;
         }
         String script = script();

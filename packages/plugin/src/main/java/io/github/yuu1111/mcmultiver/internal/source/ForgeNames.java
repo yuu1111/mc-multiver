@@ -14,14 +14,15 @@ import java.util.List;
 import java.util.Map;
 
 public final class ForgeNames {
+    private static final Map<String, List<String>> SNAPSHOT_STEPS = Map.of(
+            "1.12.2", List.of("1.12.2"),
+            "1.11.2", List.of("1.12.2", "1.11.2"),
+            "1.10.2", List.of("1.12.2", "1.11.2", "1.10.2"));
+
     private ForgeNames() {}
 
     static boolean usesBridge(String version) {
-        return version.equals("1.13.2") || usesLegacyNames(version);
-    }
-
-    private static boolean usesLegacyNames(String version) {
-        return version.equals("1.12.2") || version.equals("1.11.2");
+        return version.equals("1.13.2") || SNAPSHOT_STEPS.containsKey(version);
     }
 
     public static List<String> rows(Path directory, String version) throws IOException {
@@ -64,7 +65,7 @@ public final class ForgeNames {
             result.add(String.join("\t", "snapshot", "method", "net.minecraft.util.thread.BlockableEventLoop",
                     "execute", "(Ljava/lang/Runnable;)V", required(snapshot, "func_152344_a")));
         }
-        if (usesLegacyNames(version)) {
+        if (SNAPSHOT_STEPS.containsKey(version)) {
             snapshot.put("func_200301_q", required(snapshot, "func_82833_r"));
             snapshot.put("func_195548_H", required(snapshot, "func_110438_M"));
             snapshot.put("func_195588_v", required(snapshot, "func_175667_e"));
@@ -123,11 +124,11 @@ public final class ForgeNames {
 
     static Map<String, String> read(Path directory, String version) throws IOException {
         Map<String, String> moves = usesBridge(version) ? movedTypes("1.13.2") : Map.of();
-        Map<String, String> legacy = usesLegacyNames(version) ? movedTypes("1.12.2") : Map.of();
-        if (version.equals("1.11.2")) {
-            Map<String, String> previous = movedTypes(version);
-            legacy.replaceAll((name, target) -> previous.getOrDefault(target, target));
-            previous.forEach(legacy::putIfAbsent);
+        Map<String, String> snapshots = new HashMap<>();
+        for (String step : SNAPSHOT_STEPS.getOrDefault(version, List.of())) {
+            Map<String, String> adjacent = movedTypes(step);
+            snapshots.replaceAll((name, target) -> adjacent.getOrDefault(target, target));
+            adjacent.forEach(snapshots::putIfAbsent);
         }
         Map<String, String> mcp = new HashMap<>();
         for (String line : Files.readAllLines(directory.resolve("joined.tsrg"))) {
@@ -135,7 +136,7 @@ public final class ForgeNames {
                 String[] columns = line.split(" ");
                 String type = columns[1].replace('/', '.');
                 String adjacent = moves.getOrDefault(type, type);
-                mcp.put(columns[0], legacy.getOrDefault(adjacent, adjacent));
+                mcp.put(columns[0], snapshots.getOrDefault(adjacent, adjacent));
             }
         }
         Map<String, String> result = new java.util.TreeMap<>();
@@ -155,7 +156,7 @@ public final class ForgeNames {
             throw new IOException("No matching classes in " + directory);
         }
         // Some overlays use adjacent MCP types that have no official name in the reference JAR.
-        legacy.forEach(result::putIfAbsent);
+        snapshots.forEach(result::putIfAbsent);
         return result;
     }
 }
