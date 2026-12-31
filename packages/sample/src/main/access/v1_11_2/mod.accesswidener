@@ -1,0 +1,4 @@
+accessWidener v2 named
+accessible class net/minecraft/util/ResourceLocation
+accessible field net/minecraft/util/ResourceLocation resourcePath Ljava/lang/String;
+accessible method net/minecraft/util/ResourceLocation getResourcePath ()Ljava/lang/String;

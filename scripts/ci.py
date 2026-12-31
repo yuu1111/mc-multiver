@@ -25,6 +25,7 @@ def unique(directory, pattern):
 
 
 def verify():
+    run(ROOT / WRAPPER, *FLAGS, "-p", "packages/forge1112-mixin", "assemble")
     run(ROOT / WRAPPER, *FLAGS, "-p", "packages/forge25-mixin", "assemble")
     run(ROOT / WRAPPER, *FLAGS, "--parallel", "--no-build-cache", "--warning-mode=fail", JDKS,
         "-Dorg.gradle.jvmargs=-Xmx2304m", "-p", "packages/sample", "verifyAll")

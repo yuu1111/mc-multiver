@@ -1,0 +1,132 @@
+import groovy.json.JsonOutput
+import java.util.regex.Pattern
+import net.minecraftforge.gradle.common.Constants
+import net.minecraftforge.gradle.user.TaskSingleReobf
+
+buildscript {
+    repositories {
+        mavenCentral()
+        maven { url = "https://maven.minecraftforge.net/" }
+    }
+    dependencies { classpath "net.minecraftforge.gradle:ForgeGradle:${fgVersion}" }
+}
+
+// Forge Maven would otherwise proxy every Central dependency before Gradle queries Central.
+repositories { mavenCentral() }
+apply plugin: "net.minecraftforge.gradle.forge"
+sourceCompatibility = targetCompatibility = "1.8"
+minecraft {
+    version = project.forgeVersion
+    mappings = "snapshot_${project.mcpSnapshot.split('-')[0]}"
+    runDir = "run"
+    if (project.hasProperty("accessFile")) accessTransformer file(project.accessFile)
+}
+configurations { mixinApi }
+dependencies { mixinApi "org.spongepowered:mixin:${mixinVersion}@jar" }
+
+def access = project.hasProperty("accessFile")
+def exported = file(access ? "../forge-access" : "../forgegradle")
+// forgeGradleMcDeps already inherits forgeGradleMcDepsClient. Adding both duplicates client JARs.
+def libraries = configurations.forgeGradleMcDeps
+def mappingsTask = tasks.genSrgs
+
+task exportClasspath(dependsOn: "setupCiWorkspace") {
+    doLast {
+        copy {
+            from(tasks.deobfMcMCP.outJar) { rename { "minecraft.jar" } }
+            from(mappingsTask.inSrg) { rename { "joined.srg" } }
+            from(mappingsTask.mcpToSrg) { rename { "named.srg" } }
+            from(mappingsTask.methodsCsv, mappingsTask.fieldsCsv)
+            into exported
+        }
+        if (!access) {
+            project.sync {
+                from(libraries, configurations.mixinApi)
+                into new File(exported, "libraries")
+                duplicatesStrategy = DuplicatesStrategy.FAIL
+            }
+        }
+    }
+}
+
+if (project.hasProperty("inputMod")) {
+    def source = file(project.inputMod)
+    def target = file(project.outputMod)
+    task reobfuscate(type: TaskSingleReobf, dependsOn: "setupCiWorkspace") {
+        jar = target
+        primarySrg = { mappingsTask.mcpToSrg }
+        classpath = files({ tasks.deobfMcMCP.outJar }) + libraries + configurations.mixinApi
+        if (project.hasProperty("mixinSrg")) addSecondarySrgFile(file(project.mixinSrg))
+        doFirst {
+            // TaskSingleReobf overwrites its input, which the parent still needs as the named JAR.
+            target.parentFile.mkdirs()
+            java.nio.file.Files.copy(source.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+}
+
+if (project.hasProperty("exportRuns")) {
+    // FG2 only tries HTTP and reports success even when Mojang rejects missing objects.
+    tasks.getAssets.doFirst { task ->
+        def index = task.assetsIndex
+        if (Constants.hash(index, "SHA-1") != "c64959fe73672e9b053b157f57b6aba318d0b3b5") {
+            throw new GradleException("Unexpected Minecraft 1.11 asset index: $index")
+        }
+        def objects = new File(task.assetsDir, "objects")
+        def hashes = new groovy.json.JsonSlurper().parse(index).objects.values()*.hash.toSet()
+        def offline = gradle.startParameter.offline
+        def workers = java.util.concurrent.Executors.newFixedThreadPool(2)
+        try {
+            def downloads = hashes.collect { hash ->
+                workers.submit({
+                    def path = hash.substring(0, 2) + "/" + hash
+                    def target = new File(objects, path)
+                    if (target.isFile() && Constants.hash(target, "SHA-1") == hash) return
+                    if (offline) throw new GradleException("Missing or invalid asset: $path")
+                    def connection = new URL("https://resources.download.minecraft.net/$path").openConnection()
+                    connection.connectTimeout = 30000
+                    connection.readTimeout = 120000
+                    def bytes = connection.inputStream.bytes
+                    if (Constants.hash(bytes, "SHA-1") != hash) throw new GradleException("Invalid asset: $path")
+                    target.parentFile.mkdirs()
+                    target.bytes = bytes
+                } as Runnable)
+            }
+            downloads.each { it.get() }
+        } finally {
+            workers.shutdownNow()
+        }
+    }
+    def outputDir = file(project.exportRuns)
+    def roots = files(project.modClasses.split(Pattern.quote(File.pathSeparator)))
+    def launcher = new File(project.forge1112Adapter, "forge1112-launcher.jar")
+    task exportRuns(dependsOn: "setupDevWorkspace") {
+        inputs.file(launcher)
+        doLast {
+            outputDir.mkdirs()
+            def logging = new File(outputDir, "log4j2_17-111.xml")
+            def sha1 = "4bb89a97a66f350bc9f73b3ca8509632682aea2e"
+            if (!logging.isFile() || Constants.hash(logging, "SHA-1") != sha1) {
+                if (gradle.startParameter.offline) throw new GradleException("Missing or invalid Log4j config: $logging")
+                def url = new URL("https://launcher.mojang.com/v1/objects/$sha1/${logging.name}")
+                logging.bytes = url.bytes
+                if (Constants.hash(logging, "SHA-1") != sha1) throw new GradleException("Invalid Log4j config: $logging")
+            }
+            // The adapter loads Mixin in isolation; putting mixinApi here would expose it to LaunchWrapper.
+            def cp = roots + files(launcher, tasks.makeStart.startOut, tasks.deobfMcMCP.outJar) + libraries
+            for (def side : ["client", "server"]) {
+                def lines = ["-Dfile.encoding=UTF-8", "-Dmixin.env.disableRefMap=true",
+                             "-Dlog4j.configurationFile=${logging.toURI().toASCIIString()}",
+                             "-Dmcmultiver.side=${side.toUpperCase(Locale.ROOT)}",
+                             "-Dmcmultiver.mixinConfigs=${project.mixinConfigs}",
+                             "-classpath", JsonOutput.toJson(cp.asPath),
+                             side == "client" ? "GradleStart" : "GradleStartServer",
+                             "--tweakClass", "io.github.yuu1111.mcmultiver.v1_11_2.launcher.Forge1112MixinTweaker"]
+                if (side == "client") {
+                    lines += ["--username", "Mce2eDev", "--uuid", "00000000-0000-4000-8000-000000000009"]
+                }
+                new File(outputDir, side + ".args").setText(lines.join("\n") + "\n", "UTF-8")
+            }
+        }
+    }
+}

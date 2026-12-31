@@ -12,6 +12,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ForgeNamesTest {
     @Test
+    void followsAdjacentMovesOnlyToTheTargetSnapshot(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("client_mappings.txt"), "net.minecraft.world.level.levelgen.FlatLevelSource -> byy:\n");
+        Files.writeString(root.resolve("server_mappings.txt"), "");
+        Files.writeString(root.resolve("joined.tsrg"), "byy net/minecraft/world/gen/FlatChunkGenerator\n");
+        var names = ForgeNames.read(root, "1.11.2");
+        assertEquals("net.minecraft.world.gen.ChunkProviderFlat", names.get("net.minecraft.world.level.levelgen.FlatLevelSource"));
+        assertEquals("net.minecraft.world.gen.ChunkProviderFlat", names.get("net.minecraft.world.gen.ChunkGeneratorFlat"));
+        assertEquals("net.minecraft.world.gen.ChunkGeneratorFlat",
+                ForgeNames.read(root, "1.12.2").get("net.minecraft.world.level.levelgen.FlatLevelSource"));
+    }
+
+    @Test
     void joinsSnapshotByOwnerAndObfuscatedSignature(@TempDir Path root) throws Exception {
         Files.writeString(root.resolve("client_mappings.txt"), """
                 game.Key -> a:

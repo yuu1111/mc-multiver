@@ -20,6 +20,9 @@ class NodesTest {
     @Test
     void forgeLoaderUsesTheCatalogRatherThanTheArtifactName() {
         var nodes = new Nodes();
+        assertEquals(FORGE, nodes.forgeLoader("1.11.2"));
+        assertThrows(GradleException.class, () -> nodes.node("1.11.2", FABRIC));
+        assertThrows(GradleException.class, () -> nodes.node("1.11.2", NEOFORGE));
         assertEquals(FORGE, nodes.forgeLoader("1.18.2"));
         assertEquals(FORGE, nodes.forgeLoader("1.19.2"));
         assertEquals(NEOFORGE, nodes.forgeLoader("1.20.1"));

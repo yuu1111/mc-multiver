@@ -13,6 +13,7 @@ CACHE = (
     "wrapper/dists", "caches/modules-2", "caches/forge_gradle",
     "caches/neoformruntime/artifacts", "caches/neoformruntime/intermediate_results",
     "caches/fabric-loom/minecraftMaven",
+    "fg2-1112/wrapper/dists", "fg2-1112/caches/modules-2", "fg2-1112/caches/minecraft",
     "mcp-112-fixed/wrapper/dists", "mcp-112-fixed/caches/modules-2", "mcp-112-fixed/caches/forge_gradle",
 )
 
