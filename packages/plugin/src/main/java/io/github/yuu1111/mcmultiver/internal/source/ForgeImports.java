@@ -10,6 +10,8 @@ import javax.tools.*;
 
 final class ForgeImports extends TreeScanner<Void, Void> {
     private static final Pattern DESCRIPTOR = Pattern.compile("L([a-zA-Z0-9_/$]+);");
+    private final boolean mcpOnly;
+    private final Map<String, String> binaryNames;
     private final Map<String, String> names;
     private final Map<String, String> imports = new HashMap<>();
     private final SourcePositions positions;
@@ -17,22 +19,25 @@ final class ForgeImports extends TreeScanner<Void, Void> {
     private final Map<Integer, Runnable> edits = new TreeMap<>(Comparator.reverseOrder());
     private final StringBuilder text;
 
-    private ForgeImports(Map<String, String> names, SourcePositions positions, CompilationUnitTree unit) throws IOException {
+    private ForgeImports(Map<String, String> names, Map<String, String> binaryNames, boolean mcpOnly,
+                         SourcePositions positions, CompilationUnitTree unit) throws IOException {
+        this.binaryNames = binaryNames;
         this.names = names;
+        this.mcpOnly = mcpOnly;
         this.positions = positions;
         this.unit = unit;
         text = new StringBuilder(unit.getSourceFile().getCharContent(true));
     }
 
     static List<JavaFileObject> remap(JavaCompiler compiler, Iterable<? extends JavaFileObject> files,
-                                      Map<String, String> mapping) throws IOException {
+                                      Map<String, String> mapping, boolean mcpOnly) throws IOException {
         List<JavaFileObject> result = new ArrayList<>();
         Map<String, String> names = new HashMap<>(mapping);
         mapping.forEach((key, value) -> names.put(key.replace('$', '.'), value.replace('$', '.')));
         JavacTask task = (JavacTask) compiler.getTask(null, null, null, List.of("-proc:none"), null, files);
         SourcePositions positions = Trees.instance(task).getSourcePositions();
         for (CompilationUnitTree unit : task.parse()) {
-            ForgeImports pass = new ForgeImports(names, positions, unit);
+            ForgeImports pass = new ForgeImports(names, mapping, mcpOnly, positions, unit);
             pass.scan(unit, null);
             pass.edits.values().forEach(Runnable::run);
             result.add(new SimpleJavaFileObject(unit.getSourceFile().toUri(), JavaFileObject.Kind.SOURCE) {
@@ -49,6 +54,20 @@ final class ForgeImports extends TreeScanner<Void, Void> {
         int start = (int) positions.getStartPosition(unit, node);
         int end = (int) positions.getEndPosition(unit, node);
         edits.put(start, () -> text.replace(start, end, replacement));
+    }
+
+    @Override
+    public Void visitParameterizedType(ParameterizedTypeTree node, Void unused) {
+        String type = node.getType().toString();
+        String mapped = names.get(imports.getOrDefault(type, type));
+        if (mcpOnly && ("net.minecraft.item.crafting.IRecipe".equals(mapped)
+                || "net.minecraft.client.gui.inventory.GuiContainer".equals(mapped))) {
+            int start = (int) positions.getEndPosition(unit, node.getType());
+            int end = (int) positions.getEndPosition(unit, node);
+            edits.put(start, () -> text.delete(start, end));
+            return scan(node.getType(), unused);
+        }
+        return super.visitParameterizedType(node, unused);
     }
 
     @Override
@@ -95,7 +114,7 @@ final class ForgeImports extends TreeScanner<Void, Void> {
                 if (literal.getValue() instanceof String value) {
                     String mapped = DESCRIPTOR.matcher(value).replaceAll(match -> {
                         String name = match.group(1).replace('/', '.');
-                        return Matcher.quoteReplacement("L" + names.getOrDefault(name, name).replace('.', '/') + ";");
+                        return Matcher.quoteReplacement("L" + binaryNames.getOrDefault(name, name).replace('.', '/') + ";");
                     });
                     mapped = names.getOrDefault(mapped, mapped);
                     if (!mapped.equals(value)) {

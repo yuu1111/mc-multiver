@@ -6,13 +6,13 @@
 
 ## サンプルを試す
 
-JDK 8・16・17・21・25 をインストールし、`JAVA_HOME` と IDE の Gradle JVM を JDK 25 に設定します。1.14.4・1.15.2・1.16.5 のゲームは Java 8、1.17.1 のゲームは Java 16、JUnit 6 のテストは Java 17 で動きます。初回は依存関係と Minecraft の取得にネットワークが必要です。リポジトリのルートで次を実行してください。
+JDK 8・16・17・21・25 をインストールし、`JAVA_HOME` と IDE の Gradle JVM を JDK 25 に設定します。1.13.2・1.14.4・1.15.2・1.16.5 のゲームは Java 8、1.17.1 のゲームは Java 16、JUnit 6 のテストは Java 17 で動きます。初回は依存関係と Minecraft の取得にネットワークが必要です。リポジトリのルートで次を実行してください。
 
 ```sh
 ./gradlew -p packages/sample verifyAll
 ```
 
-Windows では `./gradlew.bat` を使います。18 ノードのテストと JAR 検査が通ると、配布物が `packages/sample/build/libs/` にそろいます。編集対象を変えるには次を実行し、IDE で Gradle プロジェクトを再読込してください。
+Windows では `./gradlew.bat` を使います。19 ノードのテストと JAR 検査が通ると、配布物が `packages/sample/build/libs/` にそろいます。編集対象を変えるには次を実行し、IDE で Gradle プロジェクトを再読込してください。
 
 ```sh
 ./gradlew -p packages/sample switchNode '-Pmultiver.active=1.21.1-neoforge'
@@ -22,13 +22,17 @@ Windows では `./gradlew.bat` を使います。18 ノードのテストと JAR
 
 ## 自分の Mod に導入する
 
+1.13.2 は MinecraftForge 25.0.223 専用です。ForgeGradle 3.0.197、Gradle 4.9、JDK 8 と MCP snapshot 20180921-1.13 を使います。公式名の配布がないため、1.14.4 の公式名から SRG を介して MCP 名に変換し、[型の移動表](packages/plugin/src/main/resources/io/github/yuu1111/mcmultiver/mcp-1.13.2.tsv) を両版の実 JAR と照合します。
+
+Forge 25 の開発起動と実配布には [専用アダプター](packages/forge25-mixin) を使います。公式 Mixin 0.8.5 のエンジンは別のクラスローダーに置き、ModLauncher 2.1.5 の公開サービスから呼び出します。配布用のビルドは `./gradlew -p packages/forge25-mixin assemble` です。Forge 25 の userdev にはデータ生成用の起動定義と `GatherDataEvent` がないため、`runData` は提供しません。
+
 1.14.4 は MinecraftForge 28.2.26（ForgeGradle 3.0.197、Gradle 4.9、JDK 8、MCP snapshot 20190719-1.14.3）と Fabric Loader 0.20.1 / API 0.28.5+1.14 に対応します。Forge 28 には Mixin が同梱されないため、実配布の起動時は Gradle で解決した Mixin 0.8.2 と ASM 6.2 の `asm-util`・`asm-analysis` を ModLauncher のクラスパスに追加します。
 
-1.15.2 は MinecraftForge 31.2.57（ForgeGradle 3.0.197、Gradle 4.10.3、JDK 8、MCP snapshot 20200514-1.15.1）と Fabric Loader 0.20.1 / API 0.28.5+1.15 に対応します。MinecraftForge のメンバー名変換には同じ版の Fabric ノードを公式名の参照先として登録します。sample は 1.14.4 と 1.15.2 のみ `ResourceLocation.path` と `getPath()` で AT・AW・Mixin を検証します。1.14.4・1.15.2・1.16.5 の MinecraftForge では開発起動と `runData` が利用できます。例：`./gradlew -p packages/sample :1.14.4-forge:runData`。
+1.15.2 は MinecraftForge 31.2.57（ForgeGradle 3.0.197、Gradle 4.10.3、JDK 8、MCP snapshot 20200514-1.15.1）と Fabric Loader 0.20.1 / API 0.28.5+1.15 に対応します。1.14.4・1.15.2 の MinecraftForge のメンバー名変換には同じ版の Fabric ノードを公式名の参照先として登録します。sample は 1.13.2・1.14.4・1.15.2 で `ResourceLocation.path` と `getPath()` で AT・AW・Mixin を検証します（1.13.2 は AW 対象外）。1.14.4・1.15.2・1.16.5 の MinecraftForge では開発起動と `runData` が利用できます。例：`./gradlew -p packages/sample :1.14.4-forge:runData`。
 
 1.16.5 の MinecraftForge 36.2.34 は ForgeGradle 5.1.77 を別の Gradle 7.3.3（JDK 17）で実行し、開発用クラスパスと配布用の再難読化に使います。mc-e2e の開発起動用の引数は ForgeGradle のクライアント・サーバー設定から生成します。sample の言語ファイルは `./gradlew -p packages/sample :1.16.5-forge:runData` で生成できます。Fabric は Loader 0.20.1 と API 0.42.0+1.16 を使います。両ノードとも共通ソースのうち対応する構文と標準 API をビルド時に Java 8 向けに変換します。任意の新しい Java API を利用できるわけではありません。
 
-ビルドする Minecraft の版とローダーの組み合わせを `nodes` に登録します。各組み合わせをノードと呼びます。Fabric は 1.14.4・1.15.2・1.16.5・1.17.1・1.18.2・1.19.2・1.20.1・1.21.1・26.4.1 に対応します。Forge 系は 1.14.4・1.15.2・1.16.5・1.17.1・1.18.2・1.19.2 では MinecraftForge（`Loader.FORGE`）、1.20.1 では NeoForged の旧版配布、1.21.1・26.4.1 では NeoForge（いずれも `Loader.NEOFORGE`）を使います。既定の依存版と Java の版は [minecraft.properties](packages/plugin/src/main/resources/io/github/yuu1111/mcmultiver/minecraft.properties) にあります。
+ビルドする Minecraft の版とローダーの組み合わせを `nodes` に登録します。各組み合わせをノードと呼びます。Fabric は 1.14.4・1.15.2・1.16.5・1.17.1・1.18.2・1.19.2・1.20.1・1.21.1・26.4.1 に対応します。Forge 系は 1.13.2・1.14.4・1.15.2・1.16.5・1.17.1・1.18.2・1.19.2 では MinecraftForge（`Loader.FORGE`）、1.20.1 では NeoForged の旧版配布、1.21.1・26.4.1 では NeoForge（いずれも `Loader.NEOFORGE`）を使います。既定の依存版と Java の版は [minecraft.properties](packages/plugin/src/main/resources/io/github/yuu1111/mcmultiver/minecraft.properties) にあります。
 
 Gradle 9.9.4 を使い、Mod プロジェクトと `mc-multiver` を同じディレクトリの下に置きます。Mod 側の `settings.gradle.kts` に次のように記述します。
 
@@ -161,7 +165,7 @@ git clone --no-checkout https://github.com/yuu1111/mc-e2e.git build/mc-e2e
 git -C build/mc-e2e checkout --detach 2a70e72670e3f33251dcf6ba27ee38cd0d6db5b8
 ```
 
-通常の CI では 18 ノードのビルド・検査とリネーム表の照合を行い、実ゲームは代表の 26.4.1 Fabric だけを起動します。`python3 scripts/ci.py` は次の検証を順に実行し、失敗した時点で停止します。`e2e` では `sudo apt-get` で Mesa、Xvfb、xauth をインストールします。APT は再試行せず、通信のタイムアウトは 30 秒、更新・インストールはそれぞれ 180 秒で打ち切ります。ゲームを起動しない場合は最初の 2 つだけを順に実行してください。
+通常の CI では 19 ノードのビルド・検査とリネーム表の照合を行い、実ゲームは代表の 26.4.1 Fabric だけを起動します。`python3 scripts/ci.py` は次の検証を順に実行し、失敗した時点で停止します。`e2e` では `sudo apt-get` で Mesa、Xvfb、xauth をインストールします。APT は再試行せず、通信のタイムアウトは 30 秒、更新・インストールはそれぞれ 180 秒で打ち切ります。ゲームを起動しない場合は最初の 2 つだけを順に実行してください。
 
 | コマンド | 検証内容 |
 | --- | --- |

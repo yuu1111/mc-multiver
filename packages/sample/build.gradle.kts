@@ -27,7 +27,7 @@ fun AnnotationNode.argument(key: String) = values.chunked(2).single { it.first()
 
 fun JarFile.verifyResourceAccess(node: String) {
     val fabric = node.endsWith("-fabric")
-    val location = node.substringBefore('-') in setOf("1.14.4", "1.15.2")
+    val location = node.substringBefore('-') in setOf("1.13.2", "1.14.4", "1.15.2")
     val (owner, id, field, method) = when {
         location && fabric -> listOf("net/minecraft/class_2960", "Ljava/lang/String;", "field_13355", "method_12832")
         location -> listOf("net/minecraft/util/ResourceLocation", "Ljava/lang/String;",
@@ -60,6 +60,7 @@ fun JarFile.verifyResourceAccess(node: String) {
         val at = (inject.argument("at") as List<*>).single() as AnnotationNode
         check(at.argument("target") == "L$owner;$field:$id")
     } else {
+        check(entries().asSequence().none { it.name.endsWith(".accesswidener") }) { "$name: unexpected Fabric access widener" }
         val rules = text("META-INF/accesstransformer.cfg").lines().map { it.substringBefore("#").trim() }
         val prefix = "public ${owner.replace('/', '.')} "
         check("$prefix$field" in rules && "$prefix$method()$id" in rules) { "$name: invalid SRG access rules" }
@@ -76,13 +77,13 @@ fun JarFile.verifyResourceAccess(node: String) {
 }
 
 subprojects {
-    if (name.substringBefore('-') in setOf("1.14.4", "1.15.2", "1.16.5", "1.17.1", "1.18.2", "1.19.2", "1.20.1")) {
+    if (name.substringBefore('-') in setOf("1.13.2", "1.14.4", "1.15.2", "1.16.5", "1.17.1", "1.18.2", "1.19.2", "1.20.1")) {
         val node = name
         tasks.withType<VerifyArtifacts>().configureEach {
             doLast { JarFile(archive.get().asFile).use { it.verifyResourceAccess(node) } }
         }
     }
-    if (name in setOf("1.14.4-forge", "1.15.2-forge", "1.16.5-forge")) {
+    if (name in setOf("1.13.2-forge", "1.14.4-forge", "1.15.2-forge", "1.16.5-forge")) {
         afterEvaluate {
             extensions.getByType<Artifacts>().forgeMixin("hello_multiver.refmap.json")
             tasks.named<Jar>("jar") { manifest.attributes("MixinConfigs" to "hello_multiver.mixins.json") }

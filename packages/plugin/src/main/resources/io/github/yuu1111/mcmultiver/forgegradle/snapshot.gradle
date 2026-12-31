@@ -16,12 +16,19 @@ minecraft {
     if (project.hasProperty("accessFile")) accessTransformer = file(project.accessFile)
 }
 repositories { mavenCentral() }
-configurations { processorTools { transitive = false } }
+configurations {
+    processorTools { transitive = false }
+    installerProcessors { transitive = false }
+}
 dependencies {
     minecraft "net.minecraftforge:forge:${forgeVersion}"
     if (project.hasProperty("mixinVersion")) implementation "org.spongepowered:mixin:${mixinVersion}@jar"
     processorTools "net.minecraftforge:installertools:${installerVersion}:fatjar@jar"
     processorTools "${patcher}:fatjar@jar"
+    if (project.hasProperty("mcpOnly")) {
+        installerProcessors "net.minecraftforge:installertools:${installerVersion}@jar"
+        installerProcessors "${patcher}@jar"
+    }
 }
 
 def exported = file(project.hasProperty("accessFile") ? "../forge-access" : "../forgegradle")
@@ -30,7 +37,7 @@ named.format = "SRG"
 def obfuscated = tasks.extractSrg
 tasks.register("exportClasspath") {
     dependsOn named, obfuscated
-    inputs.files(configurations.processorTools, configurations.compileClasspath)
+    inputs.files(configurations.processorTools, configurations.installerProcessors, configurations.compileClasspath)
     doLast {
         def files = configurations.compileClasspath.files
         def game = files.findAll { it.name == "${it.parentFile.parentFile.name}-${it.parentFile.name}.jar" &&
@@ -42,7 +49,9 @@ tasks.register("exportClasspath") {
             from(obfuscated.output) { rename { "joined.tsrg" } }
             from(named.output) { rename { "named.srg" } }
             from(zipTree(snapshot)) { include "fields.csv", "methods.csv" }
-            ["client", "server"].each { side ->
+            if (project.hasProperty("mcpOnly")) {
+                from(configurations.installerProcessors) { into "processors" }
+            } else ["client", "server"].each { side ->
                 def mappings = MavenArtifactDownloader.generate(project, "net.minecraft:${side}:${mcVersion}:mappings@txt", false)
                 if (!mappings) throw new GradleException("No official mappings for $side $mcVersion")
                 from(mappings) { rename { "${side}_mappings.txt" } }

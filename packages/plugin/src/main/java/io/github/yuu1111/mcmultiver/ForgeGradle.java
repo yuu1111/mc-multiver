@@ -37,7 +37,7 @@ final class ForgeGradle {
         Directory export = project.getLayout().getBuildDirectory().dir("forgegradle").get();
         boolean snapshot = target.usesSnapshotMappings();
         project.getTasks().register(WRAPPER, Wrapper.class, task -> {
-            if (target.minecraft().equals("1.14.4")) {
+            if (List.of("1.13.2", "1.14.4").contains(target.minecraft())) {
                 task.setGradleVersion("4.9");
                 task.setDistributionSha256Sum(GRADLE_4_9_SHA);
             } else {
@@ -113,6 +113,9 @@ final class ForgeGradle {
         task.getInputs().property("forgeGradleBuild", script(snapshot != null));
         if (snapshot != null) {
             task.args("-PmcpSnapshot=" + snapshot);
+        }
+        if (target.profile().mcpOnly()) {
+            task.args("-PmcpOnly");
         }
         if (target.profile().forgeMixin() != null) {
             task.args("-PmixinVersion=" + target.profile().forgeMixin());

@@ -35,7 +35,7 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
         if (fabric) {
             FabricAdapter.access(project, target, sources.rows(), nodes.modules(target));
         } else if (target.usesForgeGradle()) {
-            AccessSetup.configureForgeGradle(project, sources.rows(), nodes.modules(target));
+            AccessSetup.configureForgeGradle(project, target, sources.rows(), nodes.modules(target));
             ForgeGradle.compileWithAccess(project, target);
         } else {
             ModDevExtension neo = neoForge();

@@ -39,6 +39,10 @@ public record MinecraftProfile(String version, int javaVersion, String forgeVers
         return DEFAULTS.getProperty(version + ".mcpSnapshot");
     }
 
+    public boolean mcpOnly() {
+        return Boolean.parseBoolean(DEFAULTS.getProperty(version + ".mcpOnly"));
+    }
+
     public String forgeMixin() {
         return DEFAULTS.getProperty(version + ".forgeMixin");
     }
@@ -65,7 +69,7 @@ public record MinecraftProfile(String version, int javaVersion, String forgeVers
     }
 
     static MinecraftProfile forVersion(String version, Loader loader) {
-        if (forgeLoader(version) != loader && loader != Loader.FABRIC) {
+        if (forgeLoader(version) != loader && (loader != Loader.FABRIC || !DEFAULTS.containsKey(version + ".fabricApi"))) {
             throw new GradleException("No toolchain profile for " + version + " / " + loader);
         }
         String[] module = DEFAULTS.getProperty(version + ".forgeModule").split(":");

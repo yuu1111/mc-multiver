@@ -144,14 +144,15 @@ record NodeProjects(Nodes nodes, Renames renames, String selected) {
         Map<String, String> bindings = path.equals(node.sourceProject()) ? nodes.bindings(target.id()) : Map.of();
         return new SourcePipeline(target, target.id().equals(selected), bindings, reference.referenceProject(roles),
                 renames.rows(target.minecraft(), nodes.getBaseVersion()), modules, nodes.sourceRoots(roles),
-                snapshotReference(target, roles));
+                snapshotReference(target, roles), target.profile().mcpOnly()
+                        ? nodes.reference(target, "1.14.4").referenceProject(roles) : null);
     }
 
     private String snapshotReference(NodeTarget target, List<String> roles) {
         if (!target.usesSnapshotMappings()) {
             return null;
         }
-        String named = NodeTarget.id(target.minecraft(), Loader.FABRIC);
+        String named = NodeTarget.id(target.profile().mcpOnly() ? "1.14.4" : target.minecraft(), Loader.FABRIC);
         Nodes.Registration reference = nodes.registration(named);
         if (reference == null) {
             throw new GradleException(target.id() + " requires " + named

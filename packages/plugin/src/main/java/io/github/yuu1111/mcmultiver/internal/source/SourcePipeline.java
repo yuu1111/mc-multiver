@@ -12,13 +12,15 @@ import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.FileCollection;
 import org.gradle.api.file.SourceDirectorySet;
 import org.gradle.api.plugins.JavaPluginExtension;
+import org.gradle.api.file.Directory;
+import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.SourceSet;
 import org.gradle.api.tasks.TaskProvider;
 import org.gradle.api.tasks.compile.JavaCompile;
 
 public record SourcePipeline(NodeTarget target, boolean active, Map<String, String> bindings,
                              String referencePath, List<String> rows, List<Module> modules,
-                             List<Path> sourceRoots, String snapshotReference) {
+                             List<Path> sourceRoots, String snapshotReference, String mcpReference) {
     public record Module(String name, String reference, List<String> rows) {}
 
     private record Scope(List<String> inputs, FileCollection libraries, List<String> rows) {}
@@ -44,11 +46,31 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
         });
     }
 
+    public static Provider<Directory> mappingDirectory(Project project, NodeTarget target) {
+        return project.getLayout().getBuildDirectory().dir(target.profile().mcpOnly() ? "mcp-bridge" : "forgegradle");
+    }
+
+    private void configureMcpBridge(Project project) {
+        Project adjacent = project.project(mcpReference);
+        Provider<Directory> names = adjacent.getLayout().getBuildDirectory().dir("forgegradle");
+        Provider<Directory> snapshot = project.getLayout().getBuildDirectory().dir("forgegradle");
+        Provider<Directory> output = mappingDirectory(project, target);
+        project.getTasks().register("prepareMcpBridge", org.gradle.api.tasks.Sync.class, task -> {
+            task.dependsOn("prepareForgeGradle", mcpReference + ":prepareForgeGradle");
+            task.from(names, files -> files.include("joined.tsrg", "*_mappings.txt"));
+            task.from(snapshot, files -> files.include("fields.csv", "methods.csv"));
+            task.into(output);
+        });
+    }
+
     public void configureGenerated(Project project) {
         configureExisting(project);
     }
 
     public void configureExisting(Project project) {
+        if (mcpReference != null) {
+            configureMcpBridge(project);
+        }
         JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
         SourceSet main = java.getSourceSets().getByName("main");
         Overlay overlay = select(project, sourceRoots, modules.stream().map(Module::name).toList(), bindings);
@@ -125,6 +147,7 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
         TaskProvider<RenameSources> transform = project.getTasks().register(
                 "renameSources", RenameSources.class, task -> {
             task.getSources().from(sources);
+            task.getMcpOnly().set(target.profile().mcpOnly());
             scopes.forEach(scope -> task.addScope(scope.inputs(), scope.libraries(), scope.rows()));
             task.getRows().set(rows);
             task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/renames/java"));
@@ -141,10 +164,11 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
     private Object snapshotSources(Project project, Object inputs) {
         FileCollection named = referenceClasspath(project, snapshotReference);
         return project.getTasks().register("mapSnapshotMembers", RenameSources.class, task -> {
-            task.dependsOn("prepareForgeGradle");
+            task.dependsOn(mcpReference == null ? "prepareForgeGradle" : "prepareMcpBridge");
             task.getSources().from(inputs);
+            task.getMcpOnly().set(target.profile().mcpOnly());
             task.getReferenceClasspath().from(named, project.getConfigurations().named("compileClasspath"));
-            task.getSnapshot().from(project.getLayout().getBuildDirectory().dir("forgegradle").map(dir ->
+            task.getSnapshot().from(mappingDirectory(project, target).map(dir ->
                     dir.getAsFileTree().matching(spec -> spec.include("joined.tsrg", "*_mappings.txt", "*.csv"))));
             task.getRows().empty();
             task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/snapshot/java"));
@@ -155,13 +179,14 @@ public record SourcePipeline(NodeTarget target, boolean active, Map<String, Stri
         Object source = snapshotReference == null ? inputs : snapshotSources(project, inputs);
         TaskProvider<PrepareJava8> prepare = project.getTasks().register("prepareJava8", PrepareJava8.class, task -> {
             task.getSources().from(source);
+            task.getMcpOnly().set(target.profile().mcpOnly());
             if (project.hasProperty("nodeJavaSources")) {
                 task.getSources().from(project.property("nodeJavaSources"));
             }
             task.getLibraries().from(project.getConfigurations().named("compileClasspath"));
             if (target.usesForgeGradle()) {
-                task.dependsOn("prepareForgeGradle");
-                task.getMappings().from(project.getLayout().getBuildDirectory().dir("forgegradle").map(dir ->
+                task.dependsOn(mcpReference == null ? "prepareForgeGradle" : "prepareMcpBridge");
+                task.getMappings().from(mappingDirectory(project, target).map(dir ->
                         dir.getAsFileTree().matching(spec -> spec.include("joined.tsrg", "*_mappings.txt"))));
             }
             task.getOutput().set(project.getLayout().getBuildDirectory().dir("generated/java8"));

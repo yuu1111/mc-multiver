@@ -1,6 +1,8 @@
 package io.github.yuu1111.mcmultiver.internal.access;
 
+import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 import io.github.yuu1111.mcmultiver.internal.source.ForgeNames;
+import io.github.yuu1111.mcmultiver.internal.source.SourcePipeline;
 
 import java.io.File;
 import java.io.IOException;
@@ -59,7 +61,7 @@ public final class AccessSetup {
         }
     }
 
-    public static void configureForgeGradle(Project project, List<String> rows, List<String> modules) {
+    public static void configureForgeGradle(Project project, NodeTarget target, List<String> rows, List<String> modules) {
         File source = accessFile(project.getRootProject(), modules);
         if (source == null) {
             return;
@@ -67,10 +69,10 @@ public final class AccessSetup {
         Provider<Directory> directory = project.getLayout().getBuildDirectory().dir("forgegradle");
         TaskProvider<GenerateAccess> generation = registerGeneration(project, source, rows, false);
         generation.configure(task -> {
-            task.dependsOn("prepareForgeGradle");
-            task.getRows().addAll(directory.map(dir -> {
+            task.dependsOn(target.profile().mcpOnly() ? "prepareMcpBridge" : "prepareForgeGradle");
+            task.getRows().addAll(SourcePipeline.mappingDirectory(project, target).map(dir -> {
                 try {
-                    return ForgeNames.rows(dir.getAsFile().toPath());
+                    return ForgeNames.rows(dir.getAsFile().toPath(), target.profile().mcpOnly());
                 } catch (IOException error) {
                     throw new UncheckedIOException(error);
                 }

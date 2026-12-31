@@ -20,12 +20,14 @@ import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.JavaExec;
 import org.gradle.api.tasks.SourceSet;
 import org.gradle.api.tasks.TaskProvider;
+import org.gradle.jvm.toolchain.JavaLanguageVersion;
+import org.gradle.jvm.toolchain.JavaToolchainService;
 
 final class ForgeDevelopment {
     private ForgeDevelopment() {}
 
     static boolean supports(NodeTarget target) {
-        return target.usesForgeGradle() && List.of("1.14.4", "1.15.2", "1.16.5").contains(target.minecraft());
+        return target.usesForgeGradle() && List.of("1.13.2", "1.14.4", "1.15.2", "1.16.5").contains(target.minecraft());
     }
 
     static List<File> direct(Project project, NodeTarget target, Directory output, List<String> mixins) {
@@ -37,13 +39,42 @@ final class ForgeDevelopment {
             task.getOutputs().files(output.file("client.args"), output.file("server.args"));
             task.getOutputs().upToDateWhen(ignored -> false);
         });
+        if (target.minecraft().equals("1.13.2")) {
+            forge25Adapter(project, export);
+        }
         for (String side : List.of("Client", "Server")) {
             project.getTasks().register("direct" + side, task -> task.dependsOn(export));
         }
         return List.copyOf(roots.getFiles());
     }
 
+    private static void forge25Adapter(Project project, TaskProvider<JavaExec> export) {
+        File multiver = project.getGradle().includedBuild("mc-multiver").getProjectDir();
+        File adapter = new File(multiver, "packages/forge25-mixin");
+        File libraries = new File(adapter, "build/libs");
+        File minecraft = project.getLayout().getBuildDirectory().file("forgegradle/minecraft.jar").get().getAsFile();
+        TaskProvider<JavaExec> build = project.getTasks().register("prepareForge25Adapter", JavaExec.class, task -> {
+            task.dependsOn("prepareForgeGradle");
+            JavaToolchainService tools = project.getExtensions().getByType(JavaToolchainService.class);
+            task.getJavaLauncher().set(tools.launcherFor(spec -> spec.getLanguageVersion().set(JavaLanguageVersion.of(25))));
+            task.setWorkingDir(adapter);
+            task.classpath(new File(multiver, "gradle/wrapper/gradle-wrapper.jar"));
+            task.getMainClass().set("org.gradle.wrapper.GradleWrapperMain");
+            task.args("--no-daemon", "--max-workers=2", "-PuserdevMinecraft=" + minecraft, "userdevJar");
+            task.getInputs().files(minecraft, new File(adapter, "src"), new File(adapter, "build.gradle.kts"));
+            task.getOutputs().dir(libraries);
+        });
+        export.configure(task -> {
+            task.dependsOn(build);
+            task.getInputs().dir(libraries);
+            task.args("-Pforge25Adapter=" + libraries);
+        });
+    }
+
     static void datagen(Project project, NodeTarget target, String modId, SourceSet main) {
+        if (target.minecraft().equals("1.13.2")) {
+            return;
+        }
         Provider<Directory> output = project.getLayout().getBuildDirectory().dir("generated/datagen");
         FileCollection roots = roots(project, main);
         TaskProvider<JavaExec> run = project.getTasks().register("runData", JavaExec.class, task -> {

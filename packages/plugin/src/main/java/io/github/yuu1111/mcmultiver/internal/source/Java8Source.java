@@ -32,14 +32,15 @@ final class Java8Source extends TreePathScanner<Void, Void> {
         source = unit.getSourceFile().getCharContent(true).toString();
     }
 
-    static Map<Path, String> lower(Collection<File> inputs, Collection<File> classpath, Map<String, String> names) throws IOException {
+    static Map<Path, String> lower(Collection<File> inputs, Collection<File> classpath, Map<String, String> names,
+                                    boolean mcpOnly) throws IOException {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
         try (StandardJavaFileManager files = compiler.getStandardFileManager(diagnostics, Locale.ROOT, StandardCharsets.UTF_8)) {
             files.setLocation(StandardLocation.CLASS_PATH, classpath);
             Iterable<? extends JavaFileObject> sources = files.getJavaFileObjectsFromFiles(inputs);
             if (!names.isEmpty()) {
-                sources = ForgeImports.remap(compiler, sources, names);
+                sources = ForgeImports.remap(compiler, sources, names, mcpOnly);
             }
             JavacTask task = (JavacTask) compiler.getTask(null, files, diagnostics,
                     List.of("-proc:none", "-implicit:none"), null, sources);

@@ -30,6 +30,9 @@ public abstract class PrepareJava8 extends DefaultTask {
     @PathSensitive(PathSensitivity.NAME_ONLY)
     public abstract ConfigurableFileCollection getMappings();
 
+    @org.gradle.api.tasks.Input
+    public abstract org.gradle.api.provider.Property<Boolean> getMcpOnly();
+
     @Classpath
     public abstract ConfigurableFileCollection getLibraries();
 
@@ -45,8 +48,8 @@ public abstract class PrepareJava8 extends DefaultTask {
         getFiles().delete(spec -> spec.delete(output));
         Set<File> inputs = getSources().getAsFileTree().matching(spec -> spec.include("**/*.java")).getFiles();
         Map<String, String> names = getMappings().isEmpty() ? Map.of()
-                : ForgeNames.read(getMappings().iterator().next().toPath().getParent());
-        Map<Path, String> transformed = Java8Source.lower(inputs, getLibraries().getFiles(), names);
+                : ForgeNames.read(getMappings().iterator().next().toPath().getParent(), getMcpOnly().get());
+        Map<Path, String> transformed = Java8Source.lower(inputs, getLibraries().getFiles(), names, getMcpOnly().get());
         for (Map.Entry<Path, String> entry : transformed.entrySet()) {
             String text = entry.getValue();
             if (text.contains("record ")) {

@@ -40,6 +40,9 @@ public abstract class RenameSources extends DefaultTask {
     @PathSensitive(PathSensitivity.NAME_ONLY)
     public abstract ConfigurableFileCollection getSnapshot();
 
+    @org.gradle.api.tasks.Input
+    public abstract org.gradle.api.provider.Property<Boolean> getMcpOnly();
+
     public interface Scope {
         @Input
         ListProperty<String> getSources();
@@ -109,7 +112,7 @@ public abstract class RenameSources extends DefaultTask {
             transform(scoped, scope.getClasspath(), scope.getRows().get());
         }
         List<String> rows = getSnapshot().isEmpty() ? getRows().get()
-                : ForgeNames.members(getSnapshot().iterator().next().toPath().getParent());
+                : ForgeNames.members(getSnapshot().iterator().next().toPath().getParent(), getMcpOnly().get());
         transform(destinations, getReferenceClasspath(), rows);
     }
 

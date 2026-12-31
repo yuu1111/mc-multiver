@@ -35,13 +35,15 @@ def key(runner, versions):
 
 
 if __name__ == "__main__":
-    versions = [line.split(".forgeLoader=")[0] for line in CATALOG.read_text().splitlines() if ".forgeLoader=" in line]
+    catalog = CATALOG.read_text().splitlines()
+    versions = [line.split(".forgeLoader=")[0] for line in catalog if ".forgeLoader=" in line]
+    fabric = [line.split(".fabricApi=")[0] for line in catalog if ".fabricApi=" in line]
     fingerprint = key(Path(sys.argv[1]), versions)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
         print("key=" + fingerprint, file=out)
         print("paths<<EOF", file=out)
         for directory in CACHE:
             print("~/.gradle/" + directory, file=out)
-        for version in versions:
+        for version in fabric:
             print("~/.gradle/caches/fabric-loom/" + version, file=out)
         print("!~/.gradle/**/*.lock\n!~/.gradle/**/*.lck\n!~/.gradle/**/gc.properties\nEOF", file=out)

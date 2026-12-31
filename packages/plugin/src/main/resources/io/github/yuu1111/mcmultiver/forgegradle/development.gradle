@@ -32,18 +32,32 @@ if (datagen) {
                 def run = tasks.getByName("run" + side.capitalize())
                 def env = run.environment
                 def cp = modRoots + run.classpath.filter { it.isFile() }
-                def lines = ["-Dfile.encoding=UTF-8", "-Dmixin.env.disableRefMap=true",
-                             "-classpath",
-                             JsonOutput.toJson(cp.asPath), project.hasProperty("mcpSnapshot") ? run.main : run.mainClass.get(),
-                             "--launchTarget", env.target, "--fml.mcVersion", env.MC_VERSION,
-                             "--fml.mcpVersion", env.MCP_VERSION, "--fml.forgeVersion", env.FORGE_VERSION,
-                             "--fml.forgeGroup", env.FORGE_GROUP]
+                def adapter = project.hasProperty("forge25Adapter")
+                def mainClass = project.hasProperty("mcpSnapshot") ? run.main : run.mainClass.get()
+                def target = env.target
+                def lines = ["-Dfile.encoding=UTF-8", "-Dmixin.env.disableRefMap=true"]
+                if (adapter) {
+                    // LaunchTesting rejects custom launch targets, and Mixin publishes newer ModLauncher services.
+                    def required = ["forge25-launcher.jar", "forge25-userdev.jar", "asm-util-6.2.jar", "asm-analysis-6.2.jar"]
+                    def runtime = files(required.collect { new File(project.forge25Adapter, it) })
+                    runtime.each { if (!it.isFile()) throw new GradleException("Missing Forge 25 runtime: $it") }
+                    cp = runtime + cp.filter { it.name != "mixin-${project.mixinVersion}.jar" && !required.contains(it.name) }
+                    mainClass = "cpw.mods.modlauncher.Launcher"
+                    target = "forge25userdev${side}"
+                    lines += ["-Dmcmultiver.mixinConfigs=${project.mixinConfigs}"]
+                }
+                lines += ["-classpath", JsonOutput.toJson(cp.asPath), mainClass,
+                          "--launchTarget", target, "--fml.mcVersion", env.MC_VERSION,
+                          "--fml.mcpVersion", env.MCP_VERSION, "--fml.forgeVersion", env.FORGE_VERSION,
+                          "--fml.forgeGroup", env.FORGE_GROUP]
+                if (adapter) lines += ["--gameDir", "."]
                 if (side == "client") {
                     lines.add(0, "-Djava.library.path=${env.nativesDirectory}")
                     lines += ["--assetsDir", env.assetDirectory, "--assetIndex", env.assetIndex,
                               "--username", "Mce2eDev", "--uuid", "00000000-0000-4000-8000-000000000009"]
+                    if (adapter) lines += ["--accessToken", "DONT_CRASH", "--version", "MOD_DEV", "--userProperties", "{}"]
                 }
-                project.mixinConfigs.split(",").each { lines += ["--mixin.config", it] }
+                if (!adapter) project.mixinConfigs.split(",").each { lines += ["--mixin.config", it] }
                 new File(outputDir, side + ".args").setText(lines.join("\n") + "\n", "UTF-8")
             }
         }

@@ -15,6 +15,25 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class Java8SourceTest {
     @Test
+    void stripsOnlyTypeArgumentsMissingFromForge25(@TempDir Path root) throws Exception {
+        Path file = root.resolve("Queries.java");
+        Files.writeString(file, """
+                import net.minecraft.world.item.crafting.Recipe;
+                import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+                record Queries(java.util.List<Recipe<?>> recipes, AbstractContainerScreen<?> screen) {}
+                """);
+        var types = Map.of("net.minecraft.world.item.crafting.Recipe", "net.minecraft.item.crafting.IRecipe",
+                "net.minecraft.client.gui.screens.inventory.AbstractContainerScreen", "net.minecraft.client.gui.inventory.GuiContainer");
+        var inputs = List.of(file.toFile());
+        String legacy = Java8Source.lower(inputs, List.of(), types, true).get(file);
+        String later = Java8Source.lower(inputs, List.of(), types, false).get(file);
+        assertEquals("record Queries(java.util.List<IRecipe> recipes, GuiContainer screen) {}",
+                legacy.lines().toList().getLast());
+        assertEquals("record Queries(java.util.List<IRecipe<?>> recipes, GuiContainer<?> screen) {}",
+                later.lines().toList().getLast());
+    }
+
+    @Test
     void preservesShortCircuitAndSingleEvaluationOnJava8(@TempDir Path root) throws Exception {
         Path file = root.resolve("Example.java");
         Files.writeString(file, """
@@ -35,7 +54,7 @@ class Java8SourceTest {
                     }
                 }
                 """);
-        String code = Java8Source.lower(List.of(file.toFile()), List.of(), Map.of()).get(file);
+        String code = Java8Source.lower(List.of(file.toFile()), List.of(), Map.of(), false).get(file);
         Files.writeString(file, code);
         assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null, "--release", "8", file.toString()));
         try (URLClassLoader loader = new URLClassLoader(new URL[]{root.toUri().toURL()})) {
