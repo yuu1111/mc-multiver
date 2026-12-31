@@ -56,7 +56,7 @@ public final class Artifacts {
     }
 
     public List<File> forgeDevelopment(Directory output, List<String> mixins) {
-        if (!target.usesForgeGradle() || !target.minecraft().equals("1.16.5")) {
+        if (!ForgeDevelopment.supports(target)) {
             throw new org.gradle.api.GradleException("Unsupported ForgeGradle development node: " + target.id());
         }
         return ForgeDevelopment.direct(project, target, output, mixins);
@@ -66,7 +66,7 @@ public final class Artifacts {
         if (!target.usesForgeGradle()) {
             throw new org.gradle.api.GradleException("Expected ForgeGradle node: " + target.id());
         }
-        ForgeGradle.mixin(project, refmap);
+        ForgeGradle.mixin(project, target, refmap);
     }
 
     public void sources(String sourceSet, String role) {

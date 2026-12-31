@@ -26,7 +26,8 @@ import org.gradle.jvm.toolchain.JavaToolchainService;
 final class ForgeGradle {
     private static final String PREPARE = "prepareForgeGradle";
     private static final String WRAPPER = "forgeGradleWrapper";
-    private static final String GRADLE_4_SHA = "8626cbf206b4e201ade7b87779090690447054bc93f052954c78480fa6ed186e";
+    private static final String GRADLE_4_9_SHA = "e66e69dce8173dd2004b39ba93586a184628bc6c28461bc771d6835f7f9b0d28";
+    private static final String GRADLE_4_10_SHA = "8626cbf206b4e201ade7b87779090690447054bc93f052954c78480fa6ed186e";
     private static final String GRADLE_7_SHA = "b586e04868a22fd817c8971330fec37e298f3242eb85c374181b12d637f80302";
 
     private ForgeGradle() {}
@@ -36,8 +37,13 @@ final class ForgeGradle {
         Directory export = project.getLayout().getBuildDirectory().dir("forgegradle").get();
         boolean snapshot = target.usesSnapshotMappings();
         project.getTasks().register(WRAPPER, Wrapper.class, task -> {
-            task.setGradleVersion(snapshot ? "4.10.3" : "7.3.3");
-            task.setDistributionSha256Sum(snapshot ? GRADLE_4_SHA : GRADLE_7_SHA);
+            if (target.minecraft().equals("1.14.4")) {
+                task.setGradleVersion("4.9");
+                task.setDistributionSha256Sum(GRADLE_4_9_SHA);
+            } else {
+                task.setGradleVersion(snapshot ? "4.10.3" : "7.3.3");
+                task.setDistributionSha256Sum(snapshot ? GRADLE_4_10_SHA : GRADLE_7_SHA);
+            }
             task.getValidateDistributionUrl().set(false);
             task.setScriptFile(backend.file("gradlew").getAsFile());
             task.setJarFile(backend.file("gradle-wrapper.jar").getAsFile());
@@ -108,6 +114,9 @@ final class ForgeGradle {
         if (snapshot != null) {
             task.args("-PmcpSnapshot=" + snapshot);
         }
+        if (target.profile().forgeMixin() != null) {
+            task.args("-PmixinVersion=" + target.profile().forgeMixin());
+        }
         task.getInputs().file(backend.file("gradle-wrapper.properties"));
         task.args("--no-daemon", "--max-workers=2", "--console=plain",
                 "--gradle-user-home", project.getGradle().getGradleUserHomeDir(),
@@ -122,9 +131,12 @@ final class ForgeGradle {
         }
     }
 
-    static void mixin(Project project, String refmap) {
+    static void mixin(Project project, NodeTarget target, String refmap) {
+        String external = target.profile().forgeMixin();
+        String processor = external == null ? "0.8.5" : external;
+        project.getDependencies().add("annotationProcessor", "org.spongepowered:mixin:" + processor + ":processor");
         project.getRepositories().maven(repo -> {
-            repo.setUrl("https://maven.neoforged.net/releases/");
+            repo.setUrl(external == null ? "https://maven.neoforged.net/releases/" : "https://maven.minecraftforge.net/");
             repo.content(content -> content.includeModule("org.spongepowered", "mixin"));
         });
         Directory export = project.getLayout().getBuildDirectory().dir("forgegradle").get();

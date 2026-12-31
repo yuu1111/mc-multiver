@@ -1,4 +1,5 @@
 # since	kind	owner-or-new-type	new-name	new-descriptor	old-name-or-type
+1.15.2	type	net.minecraft.client.multiplayer.ClientLevel	-	-	net.minecraft.client.multiplayer.MultiPlayerLevel
 1.16.5	type	net.minecraft.world.item.context.BlockPlaceContext	-	-	net.minecraft.world.item.BlockPlaceContext
 1.16.5	type	net.minecraft.world.item.context.UseOnContext	-	-	net.minecraft.world.item.UseOnContext
 1.16.5	type	net.minecraft.server.packs.PackResources	-	-	net.minecraft.server.packs.Pack

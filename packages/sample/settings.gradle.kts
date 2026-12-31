@@ -28,12 +28,15 @@ nodes {
     val forge = listOf("v26_4_1_forge")
     val forge119 = listOf("v1_19_2_forge", "v1_20_1_entry") + forge
     val forge118 = listOf("v1_18_2_forge") + forge119
-    val versions = listOf("1.15.2", "1.16.5", "1.17.1", "1.18.2", "1.19.2", "1.20.1", "1.21.1", "26.4.1")
+    val fabric115 = listOf("v1_15_2", "v1_15_2_fabric", "v1_16_5", "v1_16_5_fabric") + fabric120
+    val forge115 = listOf("v1_15_2", "v1_15_2_forge", "v1_16_5", "v1_16_5_forge", "v1_20_1_entry") + forge
+    val versions = listOf("1.14.4", "1.15.2", "1.16.5", "1.17.1", "1.18.2", "1.19.2", "1.20.1", "1.21.1", "26.4.1")
     for (version in versions) {
         node(version, forgeLoader(version))
         node(version, Loader.FABRIC)
     }
-    modules("1.15.2", Loader.FABRIC, listOf("v1_15_2", "v1_15_2_fabric", "v1_16_5", "v1_16_5_fabric") + fabric120)
+    modules("1.14.4", Loader.FABRIC, fabric115)
+    modules("1.15.2", Loader.FABRIC, fabric115)
     modules("1.16.5", Loader.FABRIC, listOf("v1_16_5", "v1_16_5_fabric", "v1_17_1_fabric") + fabric120 + "v1_19_2")
     modules("1.17.1", Loader.FABRIC, listOf("v1_17_1_fabric") + fabric118 + "v1_19_2")
     modules("1.18.2", Loader.FABRIC, fabric118 + "v1_19_2")
@@ -41,7 +44,8 @@ nodes {
     modules("1.20.1", Loader.FABRIC, fabric120 + "v1_21_1")
     modules("1.21.1", Loader.FABRIC, fabric + "v1_21_1")
     modules("26.4.1", Loader.FABRIC, fabric + "v26_4_1")
-    modules("1.15.2", Loader.FORGE, listOf("v1_15_2", "v1_15_2_forge", "v1_16_5", "v1_16_5_forge", "v1_20_1_entry") + forge)
+    modules("1.14.4", Loader.FORGE, listOf("v1_14_4_forge") + forge115)
+    modules("1.15.2", Loader.FORGE, forge115)
     modules("1.16.5", Loader.FORGE, listOf("v1_16_5", "v1_16_5_forge", "v1_20_1_entry", "v1_19_2") + forge)
     modules("1.17.1", Loader.FORGE, listOf("v1_17_1_forge") + forge118 + "v1_19_2")
     modules("1.18.2", Loader.FORGE, forge118 + "v1_19_2")
@@ -62,7 +66,7 @@ nodes {
                 "26.4.1" -> "v26_4_1"
                 "1.21.1", "1.20.1" -> "v1_21_1"
                 "1.19.2", "1.18.2", "1.17.1", "1.16.5" -> "v1_19_2"
-                "1.15.2" -> "v1_15_2"
+                "1.15.2", "1.14.4" -> "v1_15_2"
                 else -> error("Missing screen for $version")
             }
             bindVersion(version, "example.client.screen.$screen.GreetingScreenImpl")
@@ -75,12 +79,12 @@ nodes {
                 "1.21.1" -> "v1_21_1_neoforge"
                 "1.20.1" -> "v1_20_1_neoforge"
                 "1.19.2", "1.18.2", "1.17.1" -> "v1_19_2_forge"
-                "1.16.5", "1.15.2" -> "v1_16_5_forge"
+                "1.16.5", "1.15.2", "1.14.4" -> "v1_16_5_forge"
                 else -> error("Missing translations for $version")
             }
             bind(version, forgeLoader(version), "example.datagen.lang.$translations.TranslationsImpl")
             val fabricTranslations = when (version) {
-                "1.16.5", "1.15.2" -> "v1_16_5_fabric"
+                "1.16.5", "1.15.2", "1.14.4" -> "v1_16_5_fabric"
                 else -> "v26_4_1_fabric"
             }
             bind(version, Loader.FABRIC, "example.datagen.lang.$fabricTranslations.TranslationsImpl")

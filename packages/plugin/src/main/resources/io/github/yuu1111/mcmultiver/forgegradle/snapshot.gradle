@@ -19,6 +19,7 @@ repositories { mavenCentral() }
 configurations { processorTools { transitive = false } }
 dependencies {
     minecraft "net.minecraftforge:forge:${forgeVersion}"
+    if (project.hasProperty("mixinVersion")) implementation "org.spongepowered:mixin:${mixinVersion}@jar"
     processorTools "net.minecraftforge:installertools:${installerVersion}:fatjar@jar"
     processorTools "${patcher}:fatjar@jar"
 }
@@ -69,3 +70,5 @@ if (hasProperty("inputMod")) {
         if (project.hasProperty("mixinSrg")) extraMapping(file(mixinSrg))
     }
 }
+
+if (project.hasProperty("exportRuns")) apply from: "development.gradle"

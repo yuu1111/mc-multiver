@@ -34,7 +34,7 @@ if (datagen) {
                 def cp = modRoots + run.classpath.filter { it.isFile() }
                 def lines = ["-Dfile.encoding=UTF-8", "-Dmixin.env.disableRefMap=true",
                              "-classpath",
-                             JsonOutput.toJson(cp.asPath), run.mainClass.get(),
+                             JsonOutput.toJson(cp.asPath), project.hasProperty("mcpSnapshot") ? run.main : run.mainClass.get(),
                              "--launchTarget", env.target, "--fml.mcVersion", env.MC_VERSION,
                              "--fml.mcpVersion", env.MCP_VERSION, "--fml.forgeVersion", env.FORGE_VERSION,
                              "--fml.forgeGroup", env.FORGE_GROUP]

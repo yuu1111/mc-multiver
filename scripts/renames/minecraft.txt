@@ -1,4 +1,5 @@
 # since oldFQCN[#member] newFQCN-or-member [method|field]
+1.15.2 net.minecraft.client.multiplayer.MultiPlayerLevel net.minecraft.client.multiplayer.ClientLevel
 1.16.5 net.minecraft.world.item.BlockPlaceContext net.minecraft.world.item.context.BlockPlaceContext
 1.16.5 net.minecraft.world.item.UseOnContext net.minecraft.world.item.context.UseOnContext
 1.16.5 net.minecraft.server.packs.Pack net.minecraft.server.packs.PackResources

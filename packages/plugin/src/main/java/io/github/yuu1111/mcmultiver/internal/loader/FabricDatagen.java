@@ -2,6 +2,8 @@ package io.github.yuu1111.mcmultiver.internal.loader;
 
 import io.github.yuu1111.mcmultiver.internal.model.NodeTarget;
 
+import java.util.List;
+
 import net.fabricmc.loom.api.LoomGradleExtensionAPI;
 import org.gradle.api.Project;
 import org.gradle.api.file.Directory;
@@ -35,7 +37,7 @@ public final class FabricDatagen {
             run.getRunDirectory().set(runDirectory);
             MapProperty<String, String> properties = run.getSystemProperties();
             Provider<String> destination = output.map(dir -> dir.getAsFile().getAbsolutePath());
-            if (target.minecraft().equals("1.15.2") || target.minecraft().equals("1.16.5")) {
+            if (List.of("1.14.4", "1.15.2", "1.16.5").contains(target.minecraft())) {
                 properties.put(modId + ".datagen", destination);
                 properties.put(modId + ".datagen.only", "true");
             } else {

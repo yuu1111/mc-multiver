@@ -39,6 +39,10 @@ public record MinecraftProfile(String version, int javaVersion, String forgeVers
         return DEFAULTS.getProperty(version + ".mcpSnapshot");
     }
 
+    public String forgeMixin() {
+        return DEFAULTS.getProperty(version + ".forgeMixin");
+    }
+
     public String binaryPatcher() {
         return Objects.requireNonNull(DEFAULTS.getProperty(version + ".binaryPatcher"), "Missing binaryPatcher for " + version);
     }

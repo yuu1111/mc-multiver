@@ -25,7 +25,7 @@ def unique(directory, pattern):
 
 
 def verify():
-    run(ROOT / WRAPPER, *FLAGS, "--no-build-cache", "--warning-mode=fail", JDKS,
+    run(ROOT / WRAPPER, *FLAGS, "--parallel", "--no-build-cache", "--warning-mode=fail", JDKS,
         "-Dorg.gradle.jvmargs=-Xmx2304m", "-p", "packages/sample", "verifyAll")
 
 

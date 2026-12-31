@@ -69,7 +69,7 @@ record GeneratedNode(Project project, NodeTarget target, Nodes nodes) {
         if (target.loader() == Loader.FABRIC) {
             FabricAdapter.metadata(project, target, modId);
             FabricDatagen.configure(project, target, modId);
-        } else if (target.usesForgeGradle() && target.minecraft().equals("1.16.5")) {
+        } else if (ForgeDevelopment.supports(target)) {
             ForgeDevelopment.datagen(project, target, modId, main);
         } else if (!target.usesForgeGradle()) {
             ModDevExtension neo = neoForge();

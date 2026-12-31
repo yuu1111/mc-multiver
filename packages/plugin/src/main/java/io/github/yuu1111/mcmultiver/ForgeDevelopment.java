@@ -24,6 +24,10 @@ import org.gradle.api.tasks.TaskProvider;
 final class ForgeDevelopment {
     private ForgeDevelopment() {}
 
+    static boolean supports(NodeTarget target) {
+        return target.usesForgeGradle() && List.of("1.15.2", "1.16.5").contains(target.minecraft());
+    }
+
     static List<File> direct(Project project, NodeTarget target, Directory output, List<String> mixins) {
         SourceSet main = project.getExtensions().getByType(JavaPluginExtension.class).getSourceSets().getByName("main");
         FileCollection roots = roots(project, main);
